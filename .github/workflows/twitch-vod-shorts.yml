@@ -16,6 +16,7 @@ concurrency:
 
 jobs:
   make-shorts:
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
