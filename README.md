@@ -6,8 +6,8 @@ Local-first Windows application for automatic Twitch VOD and livestream highligh
 
 - **v0.19.0 Candidate Refinement & Creator Studio**
 - Artifact: `Twitch_AI_Clipper_v0.19.0_Candidate_Refinement.zip`
-- Package: 103 files; 339,790 bytes.
-- SHA-256: `a983b84023be687dce1fa7aa941f81d6b57e54cda0a16b3f7071efc082f58fff`
+- Package: 103 files; 339,784 bytes.
+- SHA-256: `8c25da7191a62dd6b4a15c8a30a9808fd4c9fa65d02f81d05c9897bc39b4feae`
 - **157/157 automated tests passed** in twelve isolated groups.
 - Python compile, JavaScript syntax, HTML/CSS parsing and ZIP integrity passed.
 - Interactive Chromium UI smoke was blocked by the execution environment's browser policy; Windows UI verification remains required.
