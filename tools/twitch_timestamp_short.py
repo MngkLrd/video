@@ -123,8 +123,14 @@ def make_caption_groups(words, clip_duration):
             or duration > 3.3
         )
         if should_flush:
-            groups.append(current)
-            current = [item]
+            connector = current[-1]["text"].strip(" ,.!?:;").lower() if current else ""
+            if len(current) > 1 and connector in {"и", "а", "но", "что", "как", "на", "в", "с", "по", "за", "из", "то", "к"}:
+                carry = current.pop()
+                groups.append(current)
+                current = [carry, item]
+            else:
+                groups.append(current)
+                current = [item]
         else:
             current = candidate
         if token.endswith((".", "!", "?", "…")) and len(current) >= 2:
