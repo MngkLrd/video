@@ -22,6 +22,19 @@ The feature is a second input mode, not a replacement for VOD mode.
 
 Do not capture the full desktop to approximate a window capture.
 
+## MVP decision: no Whisper or LLM during the live broadcast
+
+The first Live Scout MVP must not run Whisper or an LLM continuously during the stream. It should use inexpensive signal processing to detect candidate windows:
+
+- rolling audio loudness and transient changes;
+- lightweight voice activity detection (VAD) to estimate speech presence and uninterrupted speech duration;
+- chat message-rate bursts and unique participants;
+- low-rate visual change/motion sampling.
+
+This is an intentional product decision, not a temporary fallback. The objective during the live broadcast is event discovery, not full transcription or understanding every sentence. Whisper and semantic analysis run later, on selected candidate ranges downloaded from the archived VOD.
+
+A long, calm monologue must remain a candidate even without a loudness spike. A loud game sound without speech/chat corroboration must not automatically become a highlight. Chat and audio signals increase confidence when they coincide, but the fusion logic must not require every signal to be present.
+
 ## Signals
 
 ### Chat
@@ -34,6 +47,19 @@ Preferred sources, in order:
 OCR must detect new messages rather than count the same visible lines every frame. Keep a short deduplication cache and compute message-rate bursts over rolling windows. Distinguish unique-message bursts from spam/repeated emotes where the source allows it.
 
 ### Audio
+
+The first live pass uses signal processing, not ASR:
+
+- Rolling RMS / loudness and peak level over short windows.
+- Relative loudness change against an adaptive per-stream baseline; avoid fixed absolute thresholds because microphones and stream mixes vary.
+- Voice Activity Detection (VAD) to estimate speech probability, speech ratio and longest uninterrupted speech run. VAD is not transcription and does not need to identify words.
+- Speech density over rolling 15, 30 and 60 second windows.
+- Optional lightweight laughter / non-speech vocalization detector only if it can run without delaying capture.
+- Preserve a bounded rolling PCM buffer around candidate windows for recovery/alignment.
+
+Do not equate every loud transient with streamer excitement: game effects, music and alerts can create peaks. Prefer voice-aware features and corroboration from chat or visual activity. A long speech run can be a candidate without a volume spike.
+
+Whisper / ASR is deferred until after the live stream, and only selected VOD ranges are transcribed in detail.
 
 - Capture the selected source's audio when available.
 - Compute inexpensive rolling features first: RMS/loudness, speech activity, spectral change and short-term dynamics.
