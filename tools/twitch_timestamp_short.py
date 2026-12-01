@@ -20,7 +20,7 @@ SECTIONS = [
 # Source VOD is 1920x1080. The streamer webcam is the small room-camera
 # panel at the far upper-right of the broadcast frame, not the caster/player
 # camera overlay near the bottom.
-WEBCAM_PORTRAIT_CROP = (1671, 348, 94, 167)
+WEBCAM_PORTRAIT_CROP = (1704, 371, 81, 144)
 
 def run(args):
     print("$ " + " ".join(map(str, args)), flush=True)
