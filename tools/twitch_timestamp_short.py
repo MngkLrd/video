@@ -181,7 +181,8 @@ def ass_time(seconds):
     return f"{hours}:{minutes:02d}:{secs:02d}.{cs:02d}"
 
 def ass_escape(text):
-    return text.replace("\\", "\\\\").replace("{", "\\{").replace("}", "\\}")
+    # Keep ASS control sequences such as \\N intact; only escape override braces.
+    return text.replace("{", "\\{").replace("}", "\\}")
 
 def write_ass(path, captions, clip_start, clip_end):
     lines = [
