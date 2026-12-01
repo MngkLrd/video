@@ -1,78 +1,83 @@
 # Product roadmap
 
-## v0.11 — Progressive Discovery (packaged baseline)
+## v0.11 — Progressive Discovery
 
 - Stream audio from a Twitch VOD without downloading the full MP4.
 - Whisper processes bounded audio blocks.
 - Preliminary heuristic candidates and a draft Duration-First plan appear while scanning.
 - Global take correlation, optional Ollama review and final assembly remain post-scan.
-- The packaged QA report records 98 tests passed in groups; real six-hour Twitch/Windows performance remains unverified.
 
-## v0.12 — Progressive Semantic Review
+## v0.12 — Progressive Semantic Review architecture
 
-Goal: remove the post-scan semantic-review bottleneck without starving ASR.
-
-- Candidate/event store with stable IDs and idempotent updates.
-- Incremental candidate creation and context-window maturation.
-- Bounded asynchronous Ollama review queue.
-- Resource scheduler: capture/ASR priority, LLM throttling, memory/queue limits.
-- KEEP / DROP / UNCERTAIN editorial decisions with provenance.
-- Cache LLM decisions by content hash + model/prompt version.
-- Persistent queue and recovery after process restart.
-- Rolling Duration-First plan updates from reviewed candidates.
-- Preserve global reconciliation at end of VOD.
+- Defined durable candidate/event model, context maturation and bounded semantic queue.
+- Specified idempotent review cache and resource scheduler.
+- Full progressive Ollama implementation remains a separate source-code milestone; do not treat architecture notes as proof it shipped.
 
 ## v0.13 — Live Scout MVP
 
-Goal: discover moments while a Twitch broadcast is still live.
+- User-selected source capture.
+- Lightweight audio and speech-like activity.
+- OCR chat-region sampling and deduplication.
+- Low-rate local video sampling.
+- SQLite candidate timeline.
+- No Whisper/LLM during live capture.
 
-- User-selected single browser tab or application window.
-- Audio activity and speech monitoring.
-- Chat burst detection via Twitch EventSub/IRC where authorized; OCR fallback for a selected visible chat region.
-- Low-rate video sampling and scene/motion changes.
-- Shared capture timebase and event timeline.
-- Content profiles: Universal, Gaming, Conversational, Podcast/Reaction.
-- Bounded ring buffer for candidate pre-roll/post-roll only; no full-stream recording by default.
-- Candidate timeline visible before stream end.
+## v0.14 — Live-to-VOD Recovery
 
-## v0.14 — Live-to-VOD Recovery (implemented, real Twitch QA pending)
+- Attach the archived Twitch VOD to a stopped Live Scout session.
+- Estimate capture-to-VOD offset from Twitch VOD timestamp and configurable player delay.
+- Allow a manual offset when metadata estimate is unavailable or inaccurate.
+- Merge, rank and budget candidate ranges.
+- Download only selected ranges with yt-dlp `--download-sections`.
+- Concatenate sections with FFmpeg and register a new local source.
+- Real Twitch metadata/section-download seek accuracy remains unverified.
 
-- Attach the archived Twitch VOD to a stopped Live Scout session and register/reuse its source-library entry.
-- Estimate capture-to-VOD offset from the Twitch VOD timestamp and configurable player delay.
-- Allow a manual offset when the metadata estimate is unavailable or inaccurate.
-- Merge, rank and budget candidate ranges; split ranges longer than the downloader's per-section limit.
-- Download only selected ranges with yt-dlp `--download-sections`; do not fetch the full VOD.
-- Concatenate the sections with FFmpeg, verify join decoding and register the result as a new local source.
-- Wire all Live Scout capture, chat-region, VOD-attach, alignment and recovery controls in the UI.
-- Fix OCR chat deduplication and unique-user estimation; lower the minimum loudness spike floor for low-gain microphones.
-- **115 automated regression tests passed in four isolated groups.**
+## v0.15 — Managed Tab Capture
 
-Not yet complete:
-- Frame-accurate media-anchor/fingerprint matching and drift correction.
-- Candidate audio/video ring-buffer fallback if the VOD is unavailable.
-- Real Twitch metadata, section-download and seek-accuracy test on target Windows/Chrome.
+- Launch a dedicated persistent Playwright Chromium profile with the bundled MV3 extension.
+- Capture one explicitly selected Twitch tab using `chrome.tabCapture` + Offscreen Document.
+- Keep capture active while the user switches to other tabs/windows.
+- Route captured tab audio back to speakers.
+- Select a chat OCR region on the Twitch tab.
+- Protect extension-to-local-app API calls with a per-install token and fixed extension origin.
+- Real Windows tabCapture/audio smoke test remains pending.
+
+## v0.16 — Live Intelligence (implemented in packaged artifact)
+
+Goal: improve candidate quality using inexpensive, explainable signals and expose the timeline while the stream is running.
+
+- Browser sends continuous heuristic `speech_confidence` rather than only a boolean speech flag.
+- Server applies speech-state hysteresis and computes 15/30/60-second speech density plus uninterrupted speech duration.
+- Adaptive loudness baseline uses recent median and MAD; startup warm-up suppresses false loudness spikes.
+- Chat analysis distinguishes OCR message count from actual recognized usernames; repeated-message ratio and user coverage affect burst confidence.
+- Candidate score is decomposed into chat, speech, loudness, visual, cross-signal and profile components.
+- Calm long monologues remain candidates without chat or loudness spikes.
+- A single loud transient or visual change remains weak evidence.
+- Event evidence retains peaks and a short score observation history.
+- Latest signal state is persisted in SQLite.
+- Live Scout UI refreshes its event timeline every four seconds while open and exposes speech density, chat rate, loudness ratio and signal coincidence.
+- **129 automated tests passed in six isolated groups.**
+
+Not verified:
+- Real-world candidate precision/recall on labeled Twitch streams.
+- Real Windows/Chrome background capture, audio passthrough and OCR quality.
+- The heuristic speech-confidence score is not a trained VAD or transcription model.
+
+## v0.17 — Media Fingerprint Synchronization
+
+Goal: replace approximate wall-clock alignment with a confidence-rated mapping between live capture time and the archived VOD.
+
+- Generate compact audio fingerprints/landmarks from captured live audio and selected VOD sections.
+- Match multiple anchors across the session.
+- Estimate offset, drift and discontinuities; do not assume one constant offset if the stream or capture stalls.
+- Store mapping segments with confidence and residual error.
+- Refuse automatic range recovery when alignment confidence is too low; request a manual anchor/offset.
+- Validate on real Twitch VODs using known event markers before claiming frame-accurate or near-frame-accurate sync.
 
 ## Quality gates
 
-- No claim of live capture reliability until tested with a real Twitch stream and a real Windows machine.
+- No claim of live capture reliability until tested with a real Twitch stream and Windows machine.
 - No claim of selective-download savings until byte counts are measured against a full VOD download.
-- No claim of exact sync until the selected sections are checked against known event anchors.
-- Run the old VOD regression suite after each feature milestone.
-
-## v0.15 — Managed Tab Capture (implemented in packaged application; real Windows smoke test pending)
-
-- Launch a dedicated persistent Playwright Chromium profile with the bundled MV3 Live Scout extension.
-- Capture exactly one explicitly selected Twitch tab using chrome.tabCapture + Offscreen Document.
-- Keep capture active while the user switches to other tabs/windows; stop if the captured tab is closed or navigated away from Twitch.
-- Route captured tab audio back to the user's speakers through AudioContext.
-- Sample audio features at 100 ms and aggregate each second; sample video locally at low rate.
-- Select a chat OCR region directly on the captured Twitch tab.
-- Protect extension-to-local-app API calls with a per-install token and fixed extension origin.
-- Preserve the getDisplayMedia flow as a fallback.
-- Pending sessions remain armed for up to 30 minutes while the user signs into Twitch.
-- **119 automated regression tests passed in isolated groups.**
-
-Not yet verified:
-- Real Playwright Chromium extension loading and tabCapture on target Windows.
-- Audio passthrough, chat OCR and continued capture during tab/window switching.
-- Minimized-window and Windows sleep behavior.
+- No claim of exact sync until selected sections are checked against known event anchors.
+- Optimize candidate recall first, then reduce false positives without losing calm monologues.
+- Run the VOD regression suite after every feature milestone.
