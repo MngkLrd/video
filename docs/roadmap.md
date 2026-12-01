@@ -46,25 +46,28 @@
 - Calm long monologues remain candidates without chat or loudness spikes.
 - Event evidence retains peaks and a short score observation history.
 - Latest signal state is persisted in SQLite.
-- Live Scout UI refreshes its event timeline every four seconds while open.
+- Live Scout UI refreshes its event timeline while open.
+- v0.16.2 is the latest confirmed runnable archive; its extension UI/panel fix is included in that package.
 
-## v0.17 — Media Fingerprint Synchronization (implemented in packaged artifact)
+## v0.17 — Media Fingerprint Synchronization (planned; not shipped)
 
+Goal: improve Live-to-VOD time alignment without downloading the full VOD or recording raw audio.
+
+Planned implementation:
 - Extension computes a 16-band normalized log-spectral descriptor twice per second from the selected tab audio.
-- Only compact vectors and an audio-level quality value are stored in SQLite; no raw audio or full-stream recording is persisted.
-- After the stream, up to three separated 18-second live windows are selected as anchors.
-- FFmpeg decodes only bounded audio windows around the coarse VOD estimate; the full VOD is not downloaded for synchronization.
-- The matcher combines spectral cosine similarity and spectral-change similarity, applies an ambiguity margin and rejects low-variation audio such as a steady tone.
-- A robust multi-anchor fit estimates offset and drift; outliers are discarded.
-- Recovery ranges use anchor interpolation/extrapolation rather than a single constant offset.
-- A background job exposes progress and cancellation; failed matching leaves the previous wall-clock/manual alignment intact.
-- UI offers ±60/120/180/300-second search radii and shows anchor count, score, uncertainty and drift.
-- **148 automated tests passed in nine isolated groups.**
+- Store only compact vectors and an audio-quality value; do not persist raw audio or full-stream recordings.
+- Select up to three separated 18-second live windows as synchronization anchors.
+- Decode bounded VOD audio windows around the coarse timestamp/manual estimate with FFmpeg.
+- Combine spectral similarity and spectral-change similarity; reject ambiguous and low-variation matches.
+- Estimate offset and drift from multiple anchors, reject outliers and map recovery ranges piecewise.
+- Expose background-job progress/cancellation and a ±60/120/180/300-second search radius.
+- Preserve the existing wall-clock/manual alignment if fingerprint matching fails.
 
-Not verified:
-- Real Twitch HLS seek accuracy, CDN segment boundaries and six-hour live-player drift.
-- Actual background tab capture/audio on the target Windows/Chromium machine.
-- Near-frame-accurate synchronization on real broadcasts.
+Status:
+- Architecture and acceptance criteria are documented.
+- Runnable implementation has not been confirmed.
+- No v0.17 test run or release artifact has been verified.
+- Real Twitch HLS seeking and target-Windows capture remain future validation gates.
 
 ## Quality gates
 - No claim of live capture reliability until tested with a real Twitch stream and Windows machine.
