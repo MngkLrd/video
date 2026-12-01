@@ -49,7 +49,6 @@
 - v0.16.2 added the managed Chromium control panel and extension UI fixes.
 
 ## v0.17 — Media Fingerprint Synchronization (implemented in runnable archive)
-
 - Extension computes a 16-band normalized log-spectral descriptor twice per second from selected Twitch-tab audio.
 - Only compact vectors and RMS quality are stored in SQLite; no raw audio or full-stream recording is persisted.
 - Selects up to three separated 18-second live windows as synchronization anchors.
@@ -62,11 +61,30 @@
 
 Runnable artifact: `Twitch_AI_Clipper_v0.17.0_Media_Fingerprint_Sync.zip`. Package checksum and QA details are in `docs/artifacts/v0.17-release.md`.
 
+## v0.18 — Quick Scan & Creator Studio (implemented in runnable archive)
+- Quick Scan supports a full Twitch VOD or an absolute start/end range.
+- Radar performs bounded streaming audio analysis without Whisper; Deep Scan adds faster-whisper transcription for the selected range.
+- Partial rescans merge into the existing candidate ledger, replacing the scanned interval while preserving candidates and decisions outside it.
+- Candidate Browser exposes timecodes, duration, signal breakdown, transcript/reason and a real Twitch VOD preview at the candidate time.
+- Top-10 selection avoids heavily overlapping moments; users can select individual candidates and edit cut boundaries.
+- Quick Export downloads only selected HQ ranges and renders separate MP4s, default 9:16, with technical verification and an audit record.
+- Creator Studio adds a guided four-step workflow, reduced primary navigation, visual Radar/Deep modes, a VOD-scaled candidate timeline and a 10-clip mission counter.
+- **150/150 automated tests passed** in eleven isolated groups.
+
+Runnable artifact: `Twitch_AI_Clipper_v0.18.0_Quick_Scan_Creator_Studio.zip`. Package checksum and QA details are in `docs/artifacts/v0.18-release.md`.
+
 Not verified on real Twitch/Windows:
-- Twitch HLS seek accuracy and CDN segment boundaries.
-- Long-session player drift.
-- Background tab capture/audio on the target Windows/Chromium machine.
-- Near-frame-accurate synchronization on real broadcasts.
+- HLS seek boundaries and exact downloaded clip start/end.
+- Radar/Deep throughput on an eight-hour VOD on the target Windows PC.
+- Twitch player embed behavior for private/age-restricted/unavailable VODs.
+- Semantic recognition of CS2 events (aces, clutches, killfeed, score, comeback).
+- Automatic subtitle rendering and subject-aware reframing.
+
+## v0.19 — Candidate Refinement (planned)
+- Deepen only user-selected candidate windows rather than rerunning the whole VOD.
+- Add optional frame thumbnails generated from the real VOD and local frame inspection.
+- Add event grouping and stronger candidate diversity/quality review.
+- Keep CS2-specific CV recognition as a separate optional layer; do not conflate acoustic scores with game-event understanding.
 
 ## Quality gates
 - No claim of live capture reliability until tested with a real Twitch stream and Windows machine.
