@@ -12,27 +12,15 @@ All signals use one monotonic capture clock and emit timestamped measurements.
 
 ### 1. Audio
 
-Use rolling windows at multiple scales:
+**v0.13 implementation:** a browser AudioWorklet emits RMS, peak and zero-crossing measurements at roughly 100 ms intervals. Web Audio AnalyserNode supplies a broad speech-band energy ratio. The client aggregates these and sends scalar measurements to the local server about once per second.
 
-- 100–250 ms frames for RMS, peak and voice activity.
-- 2–5 s windows for short-term loudness change and speech ratio.
-- 15 s, 30 s and 60 s windows for speech density and uninterrupted speech runs.
-
-Measurements:
-
-- RMS / loudness and peak level.
-- Relative loudness change against an adaptive per-stream baseline (rolling median/percentiles), not fixed dB thresholds.
-- VAD speech probability and speech ratio.
-- Longest uninterrupted speech run.
-- Optional non-speech vocalization/laughter evidence if a cheap local detector is available.
-
-VAD is not ASR: it detects speech-like audio without transcribing words. Start with a lightweight CPU-capable VAD such as Silero VAD or WebRTC VAD and benchmark on the target machine.
+A heuristic estimates voice-like activity and uninterrupted speech runs. It is not a trained VAD and does not transcribe words. Silero/WebRTC VAD may be benchmarked later, but is not part of this release.
 
 Do not treat loudness spikes as proof of excitement. Game effects, music, alerts and microphone gain changes can all cause peaks. Voice-aware features and corroborating chat activity should raise confidence.
 
 ### 2. Chat
 
-Preferred input is a timestamped Twitch chat feed (IRC or authorized EventSub chat messages). OCR of a user-selected chat region is a fallback.
+**v0.13 implementation:** OCR of a user-selected chat region is the primary chat input. The browser sends a small JPEG crop to the local server about every two seconds; RapidOCR runs locally when installed. Direct Twitch chat via IRC/EventSub is a future optional adapter requiring Twitch authorization.
 
 Measurements per rolling 5 s, 15 s and 30 s window:
 
@@ -46,7 +34,7 @@ For OCR, deduplicate a message across frames using normalized text + region + sh
 
 ### 3. Video
 
-Sample a low-resolution frame at approximately 1 fps initially. Calculate scene-change and motion/activity features. Temporarily increase sampling around candidate windows. Do not run a vision-language model on every frame.
+**v0.13 implementation:** sample a low-resolution frame locally at approximately 1 fps and calculate a frame-difference score. The full frame is not uploaded or persisted. Only the user-selected chat ROI is sent to the local server for OCR. Game-event understanding and vision-language models are not implemented.
 
 ## Candidate rules
 
@@ -89,17 +77,16 @@ These are initial defaults for testing, not fixed editorial limits.
 
 ## Cheap live mode vs detailed post-stream mode
 
-### During stream
-- capture selected source;
-- chat ingestion / OCR;
-- RMS, peak and VAD;
-- low-rate video sampling;
-- event fusion and timeline persistence;
-- bounded ring buffer for candidate fallback.
+### During stream — implemented in v0.13
+- user-selected tab/window capture through `getDisplayMedia()`;
+- optional chat-region OCR;
+- RMS, peak, zero-crossing and heuristic voice-like activity;
+- low-rate local video sampling and frame-difference score;
+- event fusion and SQLite timeline persistence.
 
-No full transcription and no LLM by default.
+No full transcription, no Whisper, no LLM, and no full-stream recording. A candidate ring buffer is not implemented yet.
 
-### After stream
+### After stream — planned next milestone
 - resolve archived VOD;
 - align live timestamps to VOD timestamps using multiple anchors;
 - merge candidate windows and add editorial handles;
@@ -108,13 +95,15 @@ No full transcription and no LLM by default.
 - use Ollama for contextual review where needed;
 - run Duration-First Director and Fast Assembly.
 
+In v0.13 the user can save the VOD URL to the session, but automatic alignment and selective download are not yet connected.
+
 This is where word-level context and semantic understanding are worth the cost.
 
 ## Resource priorities
 
 1. Capture and timestamp continuity.
 2. Chat ingestion and cheap feature extraction.
-3. VAD and candidate event fusion.
+3. Lightweight voice-like activity and candidate event fusion.
 4. Low-rate visual sampling.
 5. Optional post-stream ASR / semantic review.
 
