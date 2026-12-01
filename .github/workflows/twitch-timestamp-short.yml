@@ -13,7 +13,7 @@ permissions:
 
 concurrency:
   group: twitch-timestamp-shorts-2945953946
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   cut-timestamped-moments:
