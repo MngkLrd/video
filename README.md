@@ -5,7 +5,8 @@ Local-first Windows application for automatic Twitch VOD and livestream highligh
 ## Current packaged release
 
 - **v0.17.0 Media Fingerprint Synchronization**
-- Artifact: `Twitch_AI_Clipper_v0.17.0_Media_Fingerprint_Sync.zip`
+- Artifact: `Twitch_AI_Clipper_v0.17.0_Media_Fingerprint_Sync.zip` (299,383 bytes; 97 files)
+- SHA-256: `3d983c9382821f8fa2680aae2e9bd227aff12762e4d06d924d14e64d7e4b1bdd`
 - The package contains the full runnable application snapshot; its source tree is not yet imported into this documentation repository.
 - **148 automated tests passed** in nine isolated groups.
 - Python compile, JavaScript syntax, extension manifest, HTML/CSS checks and ZIP integrity passed.
