@@ -13,10 +13,11 @@ permissions:
 
 concurrency:
   group: twitch-vod-shorts-pr
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   make-shorts:
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
