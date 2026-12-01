@@ -43,8 +43,8 @@ def render_normal(src, dest, duration=None):
         cmd += ["-t", str(duration)]
     filt = (
         "[0:v]split=2[bg][fg];"
-        "[bg]scale=1080:1920:force_original_aspect_ratio=increase,"
-        "crop=1080:1920,boxblur=34:14,eq=brightness=-0.10:saturation=0.84[bgv];"
+        "[bg]scale=540:960:force_original_aspect_ratio=increase,"
+        "crop=540:960,boxblur=20:8,scale=1080:1920,eq=brightness=-0.10:saturation=0.84[bgv];"
         "[fg]scale=1080:-2:flags=lanczos[fgv];"
         "[bgv][fgv]overlay=(W-w)/2:(H-h)/2:shortest=1[v]"
     )
@@ -123,8 +123,8 @@ def render_webcam_bass(src, dest, crop):
     x, y, w, h = crop
     filt = (
         f"[0:v]crop={w}:{h}:{x}:{y},split=2[bg][fg];"
-        "[bg]scale=1080:1920:force_original_aspect_ratio=increase,"
-        "crop=1080:1920,boxblur=38:16,eq=brightness=-0.08:saturation=0.90[bgv];"
+        "[bg]scale=540:960:force_original_aspect_ratio=increase,"
+        "crop=540:960,boxblur=22:9,scale=1080:1920,eq=brightness=-0.08:saturation=0.90[bgv];"
         "[fg]scale=1080:1920:flags=lanczos[fgv];"
         "[bgv][fgv]overlay=0:0[v]"
     )
