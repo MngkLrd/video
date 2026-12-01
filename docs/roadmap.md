@@ -46,28 +46,27 @@
 - Calm long monologues remain candidates without chat or loudness spikes.
 - Event evidence retains peaks and a short score observation history.
 - Latest signal state is persisted in SQLite.
-- Live Scout UI refreshes its event timeline while open.
-- v0.16.2 is the latest confirmed runnable archive; its extension UI/panel fix is included in that package.
+- v0.16.2 added the managed Chromium control panel and extension UI fixes.
 
-## v0.17 — Media Fingerprint Synchronization (planned; not shipped)
+## v0.17 — Media Fingerprint Synchronization (implemented in runnable archive)
 
-Goal: improve Live-to-VOD time alignment without downloading the full VOD or recording raw audio.
+- Extension computes a 16-band normalized log-spectral descriptor twice per second from selected Twitch-tab audio.
+- Only compact vectors and RMS quality are stored in SQLite; no raw audio or full-stream recording is persisted.
+- Selects up to three separated 18-second live windows as synchronization anchors.
+- Decodes bounded VOD audio windows around the coarse timestamp/manual estimate with FFmpeg.
+- Combines spectral similarity and spectral-change similarity; rejects ambiguous and low-variation matches.
+- Estimates offset and drift from multiple anchors, rejects outliers and maps recovery ranges piecewise.
+- Exposes background-job progress/cancellation and a ±60/120/180/300-second search radius.
+- Preserves the existing wall-clock/manual alignment if fingerprint matching fails.
+- **144/144 automated tests passed** in ten isolated groups.
 
-Planned implementation:
-- Extension computes a 16-band normalized log-spectral descriptor twice per second from the selected tab audio.
-- Store only compact vectors and an audio-quality value; do not persist raw audio or full-stream recordings.
-- Select up to three separated 18-second live windows as synchronization anchors.
-- Decode bounded VOD audio windows around the coarse timestamp/manual estimate with FFmpeg.
-- Combine spectral similarity and spectral-change similarity; reject ambiguous and low-variation matches.
-- Estimate offset and drift from multiple anchors, reject outliers and map recovery ranges piecewise.
-- Expose background-job progress/cancellation and a ±60/120/180/300-second search radius.
-- Preserve the existing wall-clock/manual alignment if fingerprint matching fails.
+Runnable artifact: `Twitch_AI_Clipper_v0.17.0_Media_Fingerprint_Sync.zip`. Package checksum and QA details are in `docs/artifacts/v0.17-release.md`.
 
-Status:
-- Architecture and acceptance criteria are documented.
-- Runnable implementation has not been confirmed.
-- No v0.17 test run or release artifact has been verified.
-- Real Twitch HLS seeking and target-Windows capture remain future validation gates.
+Not verified on real Twitch/Windows:
+- Twitch HLS seek accuracy and CDN segment boundaries.
+- Long-session player drift.
+- Background tab capture/audio on the target Windows/Chromium machine.
+- Near-frame-accurate synchronization on real broadcasts.
 
 ## Quality gates
 - No claim of live capture reliability until tested with a real Twitch stream and Windows machine.
