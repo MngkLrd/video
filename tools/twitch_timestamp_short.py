@@ -65,7 +65,7 @@ def render_streamer_webcam(src, dest):
     # webcam. It fills the entire Short without distorting the webcam image.
     vf = f"crop={w}:{h}:{x}:{y},scale=1080:1920:flags=lanczos,setsar=1"
     run([
-        "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+        FFMPEG, "-hide_banner", "-loglevel", "error", "-y",
         "-ss", "10", "-i", str(src), "-t", "5",
         "-vf", vf, "-map", "0:v:0", "-map", "0:a?",
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "19",
@@ -82,7 +82,7 @@ def concat(files, dest):
         encoding="utf-8"
     )
     run([
-        "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+        FFMPEG, "-hide_banner", "-loglevel", "error", "-y",
         "-f", "concat", "-safe", "0", "-i", str(listing),
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "19",
         "-r", "30", "-pix_fmt", "yuv420p", "-c:a", "aac",
@@ -92,7 +92,7 @@ def concat(files, dest):
 
 def make_preview(src, dest, vf, seek):
     run([
-        "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+        FFMPEG, "-hide_banner", "-loglevel", "error", "-y",
         "-ss", str(seek), "-i", str(src), "-frames:v", "1",
         "-vf", vf, str(dest)
     ])
