@@ -50,7 +50,7 @@ def render_normal(src, dest, duration=None):
     )
     cmd += [
         "-filter_complex", filt, "-map", "[v]", "-map", "0:a?",
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "21",
+        "-c:v", "libx264", "-preset", "ultrafast", "-crf", "23",
         "-r", "30", "-pix_fmt", "yuv420p", "-c:a", "aac",
         "-b:a", "160k", "-ar", "48000", "-ac", "2",
         "-af", "loudnorm=I=-16:TP=-1.5:LRA=11",
@@ -132,9 +132,9 @@ def render_webcam_bass(src, dest, crop):
         "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
         "-ss", "10", "-i", str(src), "-t", "5",
         "-filter_complex", filt, "-map", "[v]", "-map", "0:a?",
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+        "-c:v", "libx264", "-preset", "ultrafast", "-crf", "23",
         "-r", "30", "-pix_fmt", "yuv420p", "-c:a", "aac",
-        "-b:a", "192k", "-ar", "48000", "-ac", "2",
+        "-b:a", "160k", "-ar", "48000", "-ac", "2",
         "-af", "bass=g=15:f=72:w=0.8,alimiter=limit=0.94",
         "-movflags", "+faststart", "-shortest", str(dest)
     ])
@@ -145,7 +145,7 @@ def concat(files, dest):
     run([
         "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
         "-f", "concat", "-safe", "0", "-i", str(listing),
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "21",
+        "-c:v", "libx264", "-preset", "ultrafast", "-crf", "23",
         "-r", "30", "-pix_fmt", "yuv420p", "-c:a", "aac",
         "-b:a", "160k", "-ar", "48000", "-ac", "2",
         "-movflags", "+faststart", str(dest)
