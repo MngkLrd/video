@@ -4,6 +4,9 @@ import json
 import re
 import subprocess
 import textwrap
+import math
+import wave
+from array import array
 from pathlib import Path
 
 import imageio_ffmpeg
@@ -94,16 +97,116 @@ def word_text(words):
 
 def correct_caption_text(text):
     corrections = [
-        (r"\bтройгрышную\b", "проигрышную"),
-        (r"\bбранан\b", "Братан"),
-        (r"\bранан\b", "Братан"),
-        (r"\bкто\s*-\s*то\b", "кто-то"),
-        (r"\bНе поверишь\.", "Не поверишь?"),
-        (r"\bзолупа\b", "залупа"),
+        (r"\\bтройгрышную\\b", "проигрышную"),
+        (r"\\bбранан\\b", "Братан"),
+        (r"\\бранан\\b", "Братан"),
+        (r"\\bкто\\s*-\\s*то\\b", "кто-то"),
+        (r"\\bНе поверишь\\.", "Не поверишь?"),
+        (r"\\bзолупа\\b", "залупа"),
     ]
     for pattern, replacement in corrections:
         text = re.sub(pattern, replacement, text, flags=re.IGNORECASE)
     return text
+
+def normalized_word(text):
+    return re.sub(r"[^а-яё]", "", text.lower())
+
+def is_profanity(text):
+    word = normalized_word(text)
+    return word.startswith(("бляд", "блять", "залуп"))
+
+def censor_caption_text(text):
+    return re.sub(
+        r"(?iu)\\b(?:бляд\\w*|блять\\w*|залуп\\w*)\\b",
+        "***",
+        text
+    )
+
+def profanity_intervals(words):
+    intervals = []
+    for item in words:
+        if not is_profanity(item.get("text", "")):
+            continue
+        start = float(item["start"])
+        end = float(item["end"])
+        duration = max(0.0, end - start)
+        if duration <= 0:
+            continue
+        beep_duration = min(0.16, max(0.08, duration * 0.42), duration)
+        center = (start + end) / 2
+        beep_start = max(start, center - beep_duration / 2)
+        beep_end = min(end, center + beep_duration / 2)
+        intervals.append({
+            "word": item["text"].strip(),
+            "word_start": round(start, 3),
+            "word_end": round(end, 3),
+            "beep_start": round(beep_start, 3),
+            "beep_end": round(beep_end, 3)
+        })
+    return intervals
+
+def write_beep_track(path, duration, intervals, sample_rate=48000):
+    frame_count = max(1, int(math.ceil(duration * sample_rate)))
+    samples = array("h", [0]) * (frame_count * 2)
+    amplitude = 0.08  # quiet, approximately -22 dBFS
+    frequency = 1000.0
+    fade_samples = max(1, int(sample_rate * 0.008))
+    for interval in intervals:
+        first = max(0, int(interval["beep_start"] * sample_rate))
+        last = min(frame_count, int(interval["beep_end"] * sample_rate))
+        span = max(1, last - first)
+        for index in range(first, last):
+            position = index - first
+            envelope = min(
+                1.0,
+                position / fade_samples,
+                (span - 1 - position) / fade_samples
+            )
+            value = int(
+                32767 * amplitude * max(0.0, envelope)
+                * math.sin(2 * math.pi * frequency * position / sample_rate)
+            )
+            offset = index * 2
+            samples[offset] = max(-32768, min(32767, samples[offset] + value))
+            samples[offset + 1] = max(-32768, min(32767, samples[offset + 1] + value))
+    with wave.open(str(path), "wb") as wav:
+        wav.setnchannels(2)
+        wav.setsampwidth(2)
+        wav.setframerate(sample_rate)
+        wav.writeframes(samples.tobytes())
+
+def censor_audio(video_path, intervals, beep_path):
+    if not intervals:
+        print(f"No profanity beeps needed for {video_path.name}", flush=True)
+        return
+    probe = subprocess.run(
+        [FFMPEG, "-hide_banner", "-i", str(video_path), "-f", "null", "-"],
+        capture_output=True, text=True
+    )
+    durations = re.findall(r"Duration: (\\d+):(\\d+):(\\d+\\.\\d+)", probe.stderr)
+    if not durations:
+        raise RuntimeError(f"Could not read duration for {video_path}")
+    hh, mm, ss = durations[0]
+    duration = int(hh) * 3600 + int(mm) * 60 + float(ss)
+    write_beep_track(beep_path, duration, intervals)
+    temp_path = video_path.with_name(video_path.stem + "_censored.mp4")
+    run([
+        FFMPEG, "-hide_banner", "-loglevel", "error", "-y",
+        "-i", str(video_path), "-i", str(beep_path),
+        "-filter_complex",
+        "[0:a]aresample=48000[base];[1:a]aresample=48000[beep];"
+        "[base][beep]amix=inputs=2:duration=first:dropout_transition=0:"
+        "normalize=0,alimiter=limit=0.98[a]",
+        "-map", "0:v", "-map", "[a]", "-c:v", "copy",
+        "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2",
+        "-movflags", "+faststart", str(temp_path)
+    ])
+    temp_path.replace(video_path)
+    print(
+        f"Applied subtle center-word beeps to {video_path.name}: "
+        f"{len(intervals)} word(s)",
+        flush=True
+    )
 
 def make_caption_groups(words, clip_duration):
     groups = []
@@ -141,7 +244,7 @@ def make_caption_groups(words, clip_duration):
 
     captions = []
     for group in groups:
-        text = correct_caption_text(word_text(group))
+        text = censor_caption_text(correct_caption_text(word_text(group)))
         if not text:
             continue
         start = max(0.0, group[0]["start"])
@@ -156,6 +259,7 @@ def transcribe_sources(raw):
     print("Loading faster-whisper small model (CPU int8)", flush=True)
     model = WhisperModel("small", device="cpu", compute_type="int8")
     all_captions = {}
+    all_words = {}
     languages = {}
     for name, src in raw.items():
         print(f"Transcribing {name}", flush=True)
@@ -187,6 +291,7 @@ def transcribe_sources(raw):
                         })
         if not words:
             words = fallback
+        all_words[name] = words
         duration = SECTIONS[[s[0] for s in SECTIONS].index(name)][2] - SECTIONS[[s[0] for s in SECTIONS].index(name)][1]
         captions = make_caption_groups(words, duration)
         all_captions[name] = captions
@@ -196,7 +301,7 @@ def transcribe_sources(raw):
             f"caption blocks={len(captions)}",
             flush=True
         )
-    return all_captions, languages
+    return all_captions, languages, all_words
 
 def ass_time(seconds):
     total_cs = max(0, int(round(seconds * 100)))
@@ -354,7 +459,13 @@ def main():
         print(f"Downloading {name}: {start}-{end}s", flush=True)
         raw[name] = download(name, start, end)
 
-    captions, languages = transcribe_sources(raw)
+    captions, languages, all_words = transcribe_sources(raw)
+    beep_intervals = {
+        name: profanity_intervals(all_words.get(name, []))
+        for name, _, _ in SECTIONS
+    }
+    for name, intervals in beep_intervals.items():
+        print(f"{name}: profanity words to softly beep = {intervals}", flush=True)
 
     ass_files = {}
     for name, _, _ in SECTIONS:
@@ -375,8 +486,9 @@ def main():
     panel = webcam_crop(raw["moment_01"])
     print(f"Streamer webcam panel: {panel}", flush=True)
 
-    print("Rendering first clip: vertical gameplay + streamer webcam + subtitles", flush=True)
+    print("Rendering first clip: vertical gameplay + streamer webcam + censored subtitles", flush=True)
     render_gameplay_with_webcam(raw["moment_01"], clip1, 15, ass_files["moment_01"], panel)
+    censor_audio(clip1, beep_intervals["moment_01"], WORK / "moment_01_soft_beeps.wav")
     print("Rendering second clip: vertical gameplay + streamer webcam + subtitles", flush=True)
     render_gameplay_with_webcam(raw["moment_02"], clip2, 5, ass_files["moment_02"], panel)
 
@@ -392,6 +504,7 @@ def main():
     print("Rendering final 5 seconds: full streamer webcam panel + bass + subtitles", flush=True)
     render_webcam_focus(raw["moment_03"], clip3b, ass3_last, webcam_crop(raw["moment_03"]))
     concat([clip3a, clip3b], clip3)
+    censor_audio(clip3, beep_intervals["moment_03"], WORK / "moment_03_soft_beeps.wav")
 
     montage = OUT / "04_combined_35s_montage.mp4"
     concat([clip1, clip2, clip3], montage)
@@ -420,13 +533,19 @@ def main():
             "layout": "720px-wide inset centered near top of vertical frame"
         },
         "subtitles": {
-            "engine": "faster-whisper small, automatic language detection",
+            "engine": "faster-whisper small, Russian",
             "language_by_clip": languages,
             "style": "bold white, dark outline, bottom-center safe zone, max two lines",
+            "profanity_replacement": "***",
             "burned_in": True,
             "sidecar_files": "SRT and ASS included in out/subtitles/"
         },
-        "audio_effect": "bass +12 dB at 75 Hz with limiter on 01:24:50-01:24:55 only",
+        "profanity_audio_censor": {
+            "method": "quiet 1 kHz sine beep mixed over the center of each detected profanity word",
+            "amplitude": 0.08,
+            "word_intervals": beep_intervals
+        },
+        "audio_effect": "bass +12 dB at 75 Hz with limiter on 01:24:50-01:24:55 only; quiet center-word beeps on profanity",
         "files": [
             clip1.name, clip2.name, clip3.name, montage.name
         ]
