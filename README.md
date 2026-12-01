@@ -6,8 +6,8 @@ Local-first Windows application for automatic Twitch VOD and livestream highligh
 
 - **v0.18.0 Quick Scan & Creator Studio**
 - Artifact: `Twitch_AI_Clipper_v0.18.0_Quick_Scan_Creator_Studio.zip`
-- Package: 100 files; 321,045 bytes.
-- SHA-256: `e7fdf0bea3ec54e461f529862a97bb0b317bdd5660b30065458dab7b1c2c44ce`
+- Package: 100 files; 321,089 bytes.
+- SHA-256: `1267aa5b5f97b1580b8c239770e8e35e5ac3e4180cc79b0e3395daf8f650367c`
 - **150/150 automated tests passed** in eleven isolated groups.
 - Python compile, JavaScript syntax, HTML/CSS parsing, Chromium UI smoke with mocked API and ZIP integrity passed.
 
