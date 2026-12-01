@@ -1,0 +1,62 @@
+name: One-off Twitch VOD Shorts
+
+on:
+  push:
+    branches:
+      - task/shorts-2945953946
+    paths:
+      - .github/workflows/twitch-vod-shorts.yml
+      - tools/twitch_vod_shorts.py
+
+permissions:
+  contents: read
+
+concurrency:
+  group: twitch-vod-shorts-2945953946
+  cancel-in-progress: false
+
+jobs:
+  make-shorts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout isolated task branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install FFmpeg and fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-dejavu-core
+          ffmpeg -version | head -n 2
+
+      - name: Install processing dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --upgrade yt-dlp faster-whisper numpy
+
+      - name: Download, analyze and render VOD
+        env:
+          HF_HOME: /tmp/hf-cache
+        run: |
+          python tools/twitch_vod_shorts.py \
+            --url "https://www.twitch.tv/videos/2945953946" \
+            --out out \
+            --work work \
+            --clips 8 \
+            --seconds 42 \
+            --model small
+
+      - name: Upload Shorts and selection report
+        uses: actions/upload-artifact@v4
+        with:
+          name: twitch-vod-shorts-2945953946
+          path: out/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
