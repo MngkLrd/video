@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
-"""Cut timestamped Twitch VOD moments into vertical MP4s and a combined montage."""
+"""Create Shorts using true 9:16 crop-to-fill and the streamer's top-right webcam."""
 import json
 import subprocess
 from pathlib import Path
-
-import cv2
 
 URL = "https://www.twitch.tv/videos/2945953946"
 OUT = Path("out")
@@ -14,6 +12,11 @@ SECTIONS = [
     ("moment_02", 1 * 3600 + 23 * 60 + 40, 1 * 3600 + 23 * 60 + 45),
     ("moment_03", 1 * 3600 + 24 * 60 + 40, 1 * 3600 + 24 * 60 + 55),
 ]
+
+# Source VOD is 1920x1080. The streamer webcam is the small room-camera
+# panel at the far upper-right of the broadcast frame, not the caster/player
+# camera overlay near the bottom.
+WEBCAM_PORTRAIT_CROP = (1671, 348, 94, 167)
 
 def run(args):
     print("$ " + " ".join(map(str, args)), flush=True)
@@ -37,123 +40,64 @@ def download(name, start, end):
     ])
     return find_media(name)
 
-def render_normal(src, dest, duration=None):
-    cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(src)]
-    if duration is not None:
-        cmd += ["-t", str(duration)]
-    filt = (
-        "[0:v]split=2[bg][fg];"
-        "[bg]scale=540:960:force_original_aspect_ratio=increase,"
-        "crop=540:960,boxblur=20:8,scale=1080:1920,eq=brightness=-0.10:saturation=0.84[bgv];"
-        "[fg]scale=1080:-2:flags=lanczos[fgv];"
-        "[bgv][fgv]overlay=(W-w)/2:(H-h)/2:shortest=1[v]"
-    )
-    cmd += [
-        "-filter_complex", filt, "-map", "[v]", "-map", "0:a?",
-        "-c:v", "libx264", "-preset", "ultrafast", "-crf", "23",
+def encode_video(src, dest, duration, audio_filter="loudnorm=I=-16:TP=-1.5:LRA=11"):
+    # Standard Shorts framing: crop a real vertical 9:16 slice out of 16:9.
+    # Preserve geometry; never stretch the landscape frame or use blurred bars.
+    crop = "crop=trunc(ih*9/16/2)*2:ih:(iw-trunc(ih*9/16/2)*2)/2:0"
+    vf = f"{crop},scale=1080:1920:flags=lanczos,setsar=1"
+    run([
+        "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+        "-i", str(src), "-t", str(duration),
+        "-vf", vf, "-map", "0:v:0", "-map", "0:a?",
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "19",
         "-r", "30", "-pix_fmt", "yuv420p", "-c:a", "aac",
         "-b:a", "160k", "-ar", "48000", "-ac", "2",
-        "-af", "loudnorm=I=-16:TP=-1.5:LRA=11",
-        "-movflags", "+faststart", "-shortest", str(dest)
-    ]
-    run(cmd)
+        "-af", audio_filter, "-movflags", "+faststart", "-shortest", str(dest)
+    ])
 
-def detect_webcam_portrait(src):
-    cap = cv2.VideoCapture(str(src))
-    if not cap.isOpened():
-        raise RuntimeError("Could not open the third segment for webcam detection")
-    fw = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
-    fh = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-    fps = cap.get(cv2.CAP_PROP_FPS) or 30
-    cascade = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
-    detections = []
-    # The webcam zoom is needed for the final five seconds of this 15-second segment.
-    for sec in (10.0, 10.5, 11.0, 12.0, 13.0, 14.0):
-        cap.set(cv2.CAP_PROP_POS_MSEC, sec * 1000)
-        ok, frame = cap.read()
-        if not ok:
-            continue
-        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-        faces = cascade.detectMultiScale(
-            gray, scaleFactor=1.06, minNeighbors=4,
-            minSize=(max(28, fw // 45), max(28, fh // 45))
-        )
-        for (x, y, w, h) in faces:
-            # Prefer a large, stable face; tiny in-game faces score poorly.
-            area = w * h
-            if area >= (fw * fh) * 0.0007:
-                detections.append((area, x + w / 2, y + h / 2, w, h))
-    cap.release()
-
-    if not detections:
-        raise RuntimeError("No webcam face detected in the final five seconds; refusing to guess the webcam crop")
-    detections.sort(reverse=True)
-    _, cx, cy, face_w, face_h = detections[0]
-
-    # Estimate the horizontal webcam panel around the detected face.
-    cam_h = int(max(120, min(fh * 0.38, face_h * 3.15)))
-    cam_w = int(cam_h * 16 / 9)
-    cam_w = min(cam_w, fw)
-    cam_h = int(cam_w * 9 / 16)
-    cam_x = int(max(0, min(fw - cam_w, cx - cam_w / 2)))
-    cam_y = int(max(0, min(fh - cam_h, cy - cam_h / 2)))
-
-    # Portrait crop centered on the face, bounded by the estimated webcam panel.
-    portrait_w = int(cam_h * 9 / 16)
-    portrait_h = cam_h
-    px = int(max(cam_x, min(cam_x + cam_w - portrait_w, cx - portrait_w / 2)))
-    py = cam_y
-
-    # Keep a generous portrait crop if the detected face is unusually large.
-    if portrait_w < face_w * 1.12:
-        portrait_w = min(cam_w, int(face_w * 1.25))
-        portrait_h = int(portrait_w * 16 / 9)
-        py = int(max(0, min(fh - portrait_h, cy - portrait_h / 2)))
-        px = int(max(0, min(fw - portrait_w, cx - portrait_w / 2)))
-
-    return {
-        "frame": [fw, fh], "face_box_center": [round(cx), round(cy)],
-        "face_size": [int(face_w), int(face_h)],
-        "webcam_panel_crop": [cam_x, cam_y, cam_w, cam_h],
-        "portrait_crop": [px, py, portrait_w, portrait_h],
-        "method": "OpenCV Haar face detection on frames 10-14s"
-    }
-
-def render_webcam_bass(src, dest, crop):
-    x, y, w, h = crop
-    filt = (
-        f"[0:v]crop={w}:{h}:{x}:{y},split=2[bg][fg];"
-        "[bg]scale=540:960:force_original_aspect_ratio=increase,"
-        "crop=540:960,boxblur=22:9,scale=1080:1920,eq=brightness=-0.08:saturation=0.90[bgv];"
-        "[fg]scale=1080:1920:flags=lanczos[fgv];"
-        "[bgv][fgv]overlay=0:0[v]"
-    )
+def render_streamer_webcam(src, dest):
+    x, y, w, h = WEBCAM_PORTRAIT_CROP
+    # The crop is a portrait window centered on the streamer inside his top-right
+    # webcam. It fills the entire Short without distorting the webcam image.
+    vf = f"crop={w}:{h}:{x}:{y},scale=1080:1920:flags=lanczos,setsar=1"
     run([
         "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
         "-ss", "10", "-i", str(src), "-t", "5",
-        "-filter_complex", filt, "-map", "[v]", "-map", "0:a?",
-        "-c:v", "libx264", "-preset", "ultrafast", "-crf", "23",
+        "-vf", vf, "-map", "0:v:0", "-map", "0:a?",
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "19",
         "-r", "30", "-pix_fmt", "yuv420p", "-c:a", "aac",
-        "-b:a", "160k", "-ar", "48000", "-ac", "2",
-        "-af", "bass=g=15:f=72:w=0.8,alimiter=limit=0.94",
+        "-b:a", "192k", "-ar", "48000", "-ac", "2",
+        "-af", "bass=g=12:f=75:w=0.8,alimiter=limit=0.94",
         "-movflags", "+faststart", "-shortest", str(dest)
     ])
 
 def concat(files, dest):
     listing = WORK / (dest.stem + "_concat.txt")
-    listing.write_text("".join(f"file '{Path(f).resolve().as_posix()}'\n" for f in files), encoding="utf-8")
+    listing.write_text(
+        "".join(f"file '{Path(f).resolve().as_posix()}'\n" for f in files),
+        encoding="utf-8"
+    )
     run([
         "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
         "-f", "concat", "-safe", "0", "-i", str(listing),
-        "-c:v", "libx264", "-preset", "ultrafast", "-crf", "23",
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "19",
         "-r", "30", "-pix_fmt", "yuv420p", "-c:a", "aac",
         "-b:a", "160k", "-ar", "48000", "-ac", "2",
         "-movflags", "+faststart", str(dest)
     ])
 
+def make_preview(src, dest, vf, seek):
+    run([
+        "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+        "-ss", str(seek), "-i", str(src), "-frames:v", "1",
+        "-vf", vf, str(dest)
+    ])
+
 def main():
     OUT.mkdir(exist_ok=True, parents=True)
     WORK.mkdir(exist_ok=True, parents=True)
+    previews = OUT / "previews"
+    previews.mkdir(exist_ok=True)
 
     raw = {}
     for name, start, end in SECTIONS:
@@ -164,38 +108,45 @@ def main():
     clip2 = OUT / "02_1-23-40_to_1-23-45.mp4"
     clip3 = OUT / "03_1-24-40_to_1-24-55_webcam_bass.mp4"
     clip3a = WORK / "moment_03_first10_vertical.mp4"
-    clip3b = WORK / "moment_03_last5_webcam_bass.mp4"
+    clip3b = WORK / "moment_03_last5_streamer_webcam_bass.mp4"
 
-    print("Rendering first vertical moment", flush=True)
-    render_normal(raw["moment_01"], clip1, 15)
-    print("Rendering second vertical moment", flush=True)
-    render_normal(raw["moment_02"], clip2, 5)
+    print("Rendering first clip as true crop-to-fill 9:16", flush=True)
+    encode_video(raw["moment_01"], clip1, 15)
+    print("Rendering second clip as true crop-to-fill 9:16", flush=True)
+    encode_video(raw["moment_02"], clip2, 5)
 
-    print("Rendering third moment: first 10 seconds", flush=True)
-    render_normal(raw["moment_03"], clip3a, 10)
-    print("Detecting webcam for final 5-second close-up", flush=True)
-    detection = detect_webcam_portrait(raw["moment_03"])
-    print("Webcam crop:", json.dumps(detection), flush=True)
-    render_webcam_bass(raw["moment_03"], clip3b, detection["portrait_crop"])
+    print("Rendering third clip first 10 seconds as true crop-to-fill 9:16", flush=True)
+    encode_video(raw["moment_03"], clip3a, 10)
+    print("Rendering final 5 seconds from the streamer's top-right webcam", flush=True)
+    render_streamer_webcam(raw["moment_03"], clip3b)
     concat([clip3a, clip3b], clip3)
 
     montage = OUT / "04_combined_35s_montage.mp4"
     concat([clip1, clip2, clip3], montage)
 
+    gameplay_vf = "crop=trunc(ih*9/16/2)*2:ih:(iw-trunc(ih*9/16/2)*2)/2:0,scale=720:1280:flags=lanczos"
+    webcam_vf = f"crop={WEBCAM_PORTRAIT_CROP[2]}:{WEBCAM_PORTRAIT_CROP[3]}:{WEBCAM_PORTRAIT_CROP[0]}:{WEBCAM_PORTRAIT_CROP[1]},scale=720:1280:flags=lanczos"
+    make_preview(raw["moment_01"], previews / "gameplay_crop_to_fill.png", gameplay_vf, 5)
+    make_preview(raw["moment_03"], previews / "streamer_top_right_webcam_crop.png", webcam_vf, 12.5)
+
     manifest = {
         "source": URL,
-        "interpretation": "three timestamped moments exported separately plus one combined montage",
+        "format": "1080x1920, 9:16, H.264/AAC, 30 fps",
+        "framing": "true crop-to-fill; no stretched landscape frame and no blurred background",
         "segments": [
-            {"file": clip1.name, "start": "01:23:00", "end": "01:23:15", "treatment": "vertical 9:16"},
-            {"file": clip2.name, "start": "01:23:40", "end": "01:23:45", "treatment": "vertical 9:16 insert"},
-            {"file": clip3.name, "start": "01:24:40", "end": "01:24:55", "treatment": "first 10s standard; final 5s webcam portrait zoom and bass boost"},
-            {"file": montage.name, "start": "01:23:00", "end": "01:24:55", "treatment": "three moments joined in order"}
+            {"file": clip1.name, "start": "01:23:00", "end": "01:23:15", "treatment": "center crop-to-fill 9:16"},
+            {"file": clip2.name, "start": "01:23:40", "end": "01:23:45", "treatment": "center crop-to-fill 9:16"},
+            {"file": clip3.name, "start": "01:24:40", "end": "01:24:50", "treatment": "center crop-to-fill 9:16"},
+            {"file": clip3.name, "start": "01:24:50", "end": "01:24:55", "treatment": "portrait crop from streamer's top-right webcam, bass boost"}
         ],
-        "webcam_detection": detection,
-        "audio_effect": "bass boost 15 dB at 72 Hz with limiter on the final 5 seconds only"
+        "webcam_crop_source_1920x1080": list(WEBCAM_PORTRAIT_CROP),
+        "audio_effect": "bass +12 dB at 75 Hz with limiter on 01:24:50-01:24:55 only",
+        "combined_file": montage.name
     }
-    (OUT / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
-    print("DONE: all MP4 files rendered", flush=True)
+    (OUT / "manifest.json").write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    print("DONE: true crop-to-fill Shorts rendered", flush=True)
 
 if __name__ == "__main__":
     main()
