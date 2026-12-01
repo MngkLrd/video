@@ -1,0 +1,49 @@
+name: Twitch webcam zoom correction
+
+on:
+  push:
+    branches:
+      - task/shorts-timestamps-2945953946
+    paths:
+      - .github/workflows/twitch-cam-zoom-fix.yml
+      - tools/twitch_cam_zoom_fix.py
+
+permissions:
+  contents: read
+
+concurrency:
+  group: twitch-cam-zoom-fix-2945953946
+  cancel-in-progress: true
+
+jobs:
+  render-webcam-zoom:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout isolated task branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Install yt-dlp
+        run: python -m pip install --upgrade yt-dlp
+
+      - name: Render manually framed webcam close-up with bass
+        run: python tools/twitch_cam_zoom_fix.py
+
+      - name: Upload corrected webcam segment
+        uses: actions/upload-artifact@v4
+        with:
+          name: twitch-webcam-zoom-correction-2945953946
+          path: camfix_out/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
