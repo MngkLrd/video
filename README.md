@@ -2,22 +2,16 @@
 
 Local-first Windows application for automatic Twitch VOD and livestream highlight discovery, long-form compilation and short-form clip export.
 
-## Current runnable baseline
+## Current runnable release
 
-- **v0.16.2 Esports UI Extension Fix**
-- Artifact: `Twitch_AI_Clipper_v0.16.2_Esports_UI_Extension_Fix.zip`
-- Size: 274,759 bytes; 92 files.
-- SHA-256: `40b517d201fda822533da70f221d7fa88a06da664a6a54a7aa9764d87b5b01a5`
-- This is the latest runnable source archive confirmed as issued to the user.
-- The archive is not imported into this GitHub repository. The repository currently tracks documentation only.
+- **v0.17.0 Media Fingerprint Synchronization**
+- Artifact: `Twitch_AI_Clipper_v0.17.0_Media_Fingerprint_Sync.zip`
+- Package: 97 files; 297,145 bytes.
+- SHA-256: `bf4c494cef47f5bc2e88c68946bbde4cb9e7eb7aaabca94459732471407fd46b`
+- **144/144 automated tests passed** in ten isolated groups.
+- Python compile, JavaScript syntax, extension manifest, HTML/CSS checks and ZIP integrity passed.
 
-## v0.17 status
-
-**Media Fingerprint Synchronization is a planned milestone, not a shipped release.**
-
-The branch `feature/v0.17-media-fingerprint-sync` and PR #4 currently contain design and release-documentation work only. No v0.17 runnable ZIP has been confirmed as created or issued. Earlier references to a 97-file package, a ZIP checksum and 148 passing tests are not verified release facts and must not be used as evidence that v0.17 is implemented.
-
-The next implementation must start from the v0.16.2 source archive, preserve the existing VOD workflow and Live Scout behavior, and add fingerprint synchronization with tests before a release is declared.
+The ZIP is the full runnable source snapshot delivered for v0.17.0. This GitHub branch tracks architecture, release and QA documentation; the application source files are packaged in the ZIP and are not yet mirrored individually in this repository. See `docs/artifacts/v0.17-release.md`.
 
 ## Product direction
 
@@ -26,7 +20,7 @@ Two input modes share one editorial pipeline:
 1. **VOD mode** — analyze an existing Twitch VOD, build a Duration-First compilation and export selected ranges.
 2. **Live Scout mode** — monitor one user-selected Twitch tab in a dedicated Playwright Chromium profile. Detect candidate moments cheaply from chat, audio and sampled video; after the stream, align candidates to the archived VOD and selectively download source ranges.
 
-The product is intended for gaming, conversational streams, podcasts, reactions, reviews and other formats. Genre profiles may tune signal weights, but the default workflow remains universal.
+The product is intended for gaming, conversational streams, podcasts, reactions, reviews and other formats. Genre profiles tune signal weights, but the workflow remains universal.
 
 ## v0.16 Live Scout baseline
 
@@ -37,23 +31,33 @@ The product is intended for gaming, conversational streams, podcasts, reactions,
 - Chat OCR reads only a user-selected region; message count is kept separate from recognized usernames.
 - Video uses low-rate local frame-difference sampling.
 - Candidate scores expose chat, speech, loudness, visual and cross-signal components.
-- Live event timeline and signal metrics refresh while the Live Scout page is open.
-- No Whisper or LLM is required during the live broadcast; detailed transcription and semantic review are post-stream tasks.
+- No Whisper or LLM is required during the live broadcast.
 
-## Planned v0.17 synchronization
+## v0.17 Media Fingerprint Synchronization
 
-The design proposes 16-band normalized audio fingerprints at 2 Hz, up to three separated 18-second sync anchors, bounded FFmpeg VOD audio windows, ambiguity rejection and a multi-anchor offset/drift map. The full VOD must not be downloaded just to synchronize timestamps.
+- Extension computes a 16-band normalized log-spectral descriptor twice per second from the selected tab audio.
+- Only compact vectors and RMS quality are stored in SQLite; raw audio is never persisted.
+- Up to three separated 18-second live windows become sync anchors.
+- FFmpeg decodes bounded audio windows around the coarse timestamp/manual estimate; the full VOD is not downloaded for synchronization.
+- The matcher combines spectral similarity and spectral-change similarity, rejects low-variation audio and ambiguous matches.
+- A robust multi-anchor fit estimates offset and drift; recovery ranges use anchor interpolation/extrapolation.
+- Background job supports progress, cancellation and retry/resume after interruption.
+- UI offers ±60/120/180/300-second search radii and shows job status.
+- Failed matching leaves the previous wall-clock/manual alignment unchanged.
+- Sessions captured before v0.17 have no fingerprint data and cannot use this refinement retroactively.
 
-The design is not implemented or validated yet. A 0.5-second search grid is not a guarantee of 0.5-second source accuracy. Real Twitch HLS seeking, CDN segment boundaries, long-session drift and target-Windows capture require explicit validation.
+## Validation boundary
+
+The 0.5-second search grid is not a guarantee of 0.5-second source accuracy. Real Twitch HLS seek behavior, CDN segment boundaries, multi-hour player drift and background capture on the target Windows machine still require a real-stream smoke test.
 
 ## Development principles
 
-- Preserve the existing VOD workflow and its checkpoints.
+- Preserve the existing VOD workflow and checkpoints.
 - Keep capture opt-in and limited to the exact tab selected by the user.
 - Do not record the full six-hour source by default.
-- Keep capture and timestamp continuity ahead of optional OCR/ASR/LLM work.
+- ASR and LLM work must not starve capture.
 - Distinguish detector confidence from editorial usefulness.
 - Never claim real-world performance until tested on a real Windows machine and Twitch source.
-- Work on feature branches; do not develop directly on `main`.
+- Work on feature branches; do not develop directly on main.
 
-See `docs/architecture/live-scout.md`, `docs/architecture/live-signal-fusion.md` and `docs/architecture/media-fingerprint-sync.md`.
+See `docs/architecture/live-scout.md`, `docs/architecture/live-signal-fusion.md`, `docs/architecture/media-fingerprint-sync.md`, `docs/v0.17-implementation-summary.md` and `docs/v0.17-qa.md`.
