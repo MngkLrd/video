@@ -1,9 +1,10 @@
 name: One-off Twitch VOD Shorts
 
 on:
-  push:
+  pull_request:
+    types: [opened, synchronize, reopened]
     branches:
-      - task/shorts-2945953946
+      - task/shorts-runner-base
 
 permissions:
   actions: read
@@ -11,7 +12,7 @@ permissions:
   statuses: write
 
 concurrency:
-  group: twitch-vod-shorts-2945953946
+  group: twitch-vod-shorts-pr
   cancel-in-progress: false
 
 jobs:
