@@ -124,25 +124,46 @@ def censor_caption_text(text):
 
 def profanity_intervals(words):
     intervals = []
-    for item in words:
-        if not is_profanity(item.get("text", "")):
-            continue
-        start = float(item["start"])
-        end = float(item["end"])
+    index = 0
+    while index < len(words):
+        item = words[index]
+        matched_text = item.get("text", "")
+        matched_end = index
+        if not is_profanity(matched_text):
+            # Whisper occasionally splits one Russian word into adjacent tokens
+            # (for example "залу" + "па"). Join up to three tightly connected
+            # tokens only for profanity detection; retain their exact time span.
+            combined = matched_text
+            found = False
+            for next_index in range(index + 1, min(index + 4, len(words))):
+                gap = float(words[next_index]["start"]) - float(words[next_index - 1]["end"])
+                if gap > 0.18:
+                    break
+                combined += words[next_index].get("text", "")
+                if is_profanity(combined):
+                    matched_text = combined
+                    matched_end = next_index
+                    found = True
+                    break
+            if not found:
+                index += 1
+                continue
+        start = float(words[index]["start"])
+        end = float(words[matched_end]["end"])
         duration = max(0.0, end - start)
-        if duration <= 0:
-            continue
-        beep_duration = min(0.16, max(0.08, duration * 0.42), duration)
-        center = (start + end) / 2
-        beep_start = max(start, center - beep_duration / 2)
-        beep_end = min(end, center + beep_duration / 2)
-        intervals.append({
-            "word": item["text"].strip(),
-            "word_start": round(start, 3),
-            "word_end": round(end, 3),
-            "beep_start": round(beep_start, 3),
-            "beep_end": round(beep_end, 3)
-        })
+        if duration > 0:
+            beep_duration = min(0.16, max(0.08, duration * 0.42), duration)
+            center = (start + end) / 2
+            beep_start = max(start, center - beep_duration / 2)
+            beep_end = min(end, center + beep_duration / 2)
+            intervals.append({
+                "word": matched_text.strip(),
+                "word_start": round(start, 3),
+                "word_end": round(end, 3),
+                "beep_start": round(beep_start, 3),
+                "beep_end": round(beep_end, 3)
+            })
+        index = matched_end + 1
     return intervals
 
 def write_beep_track(path, duration, intervals, sample_rate=48000):
@@ -460,6 +481,26 @@ def main():
         raw[name] = download(name, start, end)
 
     captions, languages, all_words = transcribe_sources(raw)
+
+    # Keep the already-approved wording and timing from the previous edit.
+    # Only the profanity tokens are replaced; the rest of the dialogue stays intact.
+    captions["moment_01"] = [
+        {"start": 0.02, "end": 1.02, "text": "На что ставка?"},
+        {"start": 1.26, "end": 2.14, "text": "Не поверишь?"},
+        {"start": 2.56, "end": 4.60, "text": "На проигрышную команду, ***, как обычно."},
+        {"start": 5.85, "end": 7.39, "text": "Братан, ты можешь заходить на стримы и"},
+        {"start": 7.39, "end": 8.91, "text": "не спрашивать на что ставка."},
+        {"start": 9.21, "end": 10.47, "text": "Вот если видишь, что, ***, кто-то"},
+        {"start": 10.47, "end": 12.71, "text": "лузает карту, скорее всего, я лузаю ставку."}
+    ]
+    captions["moment_03"] = [
+        {"start": 4.08, "end": 5.26, "text": "Короче, понятно."},
+        {"start": 6.20, "end": 7.62, "text": "Понятно. Понятно."},
+        {"start": 8.00, "end": 9.48, "text": "Крест, трёшная ***, ***."},
+        {"start": 10.10, "end": 10.94, "text": "Ухожу в казино."}
+    ]
+    print(f"Raw moment_03 word timings: {all_words.get('moment_03', [])}", flush=True)
+
     beep_intervals = {
         name: profanity_intervals(all_words.get(name, []))
         for name, _, _ in SECTIONS
