@@ -4,14 +4,29 @@ Local-first Windows application for automatic Twitch VOD and livestream highligh
 
 ## Current runnable release
 
-- **v0.17.0 Media Fingerprint Synchronization**
-- Artifact: `Twitch_AI_Clipper_v0.17.0_Media_Fingerprint_Sync.zip`
-- Package: 97 files; 297,249 bytes.
-- SHA-256: `8e760fc780241b4baf7c5a66dbbdc75145f108ed6396027654c58115bca95298`
-- **144/144 automated tests passed** in ten isolated groups.
-- Python compile, JavaScript syntax, extension manifest, HTML/CSS checks and ZIP integrity passed.
+- **v0.18.0 Quick Scan & Creator Studio**
+- Artifact: `Twitch_AI_Clipper_v0.18.0_Quick_Scan_Creator_Studio.zip`
+- Package: 100 files; 321,045 bytes.
+- SHA-256: `e7fdf0bea3ec54e461f529862a97bb0b317bdd5660b30065458dab7b1c2c44ce`
+- **150/150 automated tests passed** in eleven isolated groups.
+- Python compile, JavaScript syntax, HTML/CSS parsing, Chromium UI smoke with mocked API and ZIP integrity passed.
 
-The ZIP is the full runnable source snapshot delivered for v0.17.0. This GitHub branch tracks architecture, release and QA documentation; the application source files are packaged in the ZIP and are not yet mirrored individually in this repository. See `docs/artifacts/v0.17-release.md`.
+The ZIP is the full runnable source snapshot delivered for v0.18.0. This GitHub branch tracks architecture, release and QA documentation; the application source files are packaged in the ZIP and are not yet mirrored individually in this repository. See `docs/artifacts/v0.18-release.md`.
+
+## v0.18 Quick Scan & Creator Studio
+
+- Paste a Twitch VOD or select one from the media library.
+- Scan the full VOD or an absolute `HH:MM:SS` time range.
+- **Radar** performs a lightweight streaming audio scan without Whisper.
+- **Deep Scan** adds faster-whisper speech recognition to the selected range.
+- Candidate Browser shows timestamps, duration, signal breakdown and transcript/reason when available.
+- The preview opens the real Twitch VOD at the candidate timestamp; it does not use fake screenshot thumbnails.
+- Select individual candidates or the ten highest-ranked non-overlapping moments; adjust start/end boundaries.
+- Quick Export downloads only selected HQ sections and creates a separate MP4 for each candidate (default 9:16).
+- Partial range rescans replace candidates inside the scanned interval while preserving candidates and review decisions outside it.
+- Creator Studio reduces primary navigation, introduces a guided four-step workflow, session progress, a 10-clip mission counter and a time-scaled candidate map.
+
+**Accuracy boundary:** Radar is an acoustic pre-filter, not CS2 event recognition. Deep Scan recognizes speech but does not perform computer vision. Scores describe signal strength, not editorial quality. Real Twitch HLS seek accuracy and eight-hour Windows performance still require a real-stream test.
 
 ## Product direction
 
@@ -46,10 +61,6 @@ The product is intended for gaming, conversational streams, podcasts, reactions,
 - Failed matching leaves the previous wall-clock/manual alignment unchanged.
 - Sessions captured before v0.17 have no fingerprint data and cannot use this refinement retroactively.
 
-## Validation boundary
-
-The 0.5-second search grid is not a guarantee of 0.5-second source accuracy. Real Twitch HLS seek behavior, CDN segment boundaries, multi-hour player drift and background capture on the target Windows machine still require a real-stream smoke test.
-
 ## Development principles
 
 - Preserve the existing VOD workflow and checkpoints.
@@ -60,4 +71,4 @@ The 0.5-second search grid is not a guarantee of 0.5-second source accuracy. Rea
 - Never claim real-world performance until tested on a real Windows machine and Twitch source.
 - Work on feature branches; do not develop directly on main.
 
-See `docs/architecture/live-scout.md`, `docs/architecture/live-signal-fusion.md`, `docs/architecture/media-fingerprint-sync.md`, `docs/v0.17-implementation-summary.md` and `docs/v0.17-qa.md`.
+See `docs/architecture/live-scout.md`, `docs/architecture/live-signal-fusion.md`, `docs/architecture/media-fingerprint-sync.md`, `docs/architecture/quick-scan.md`, `docs/v0.18-implementation-summary.md`, `docs/v0.18-qa.md` and `docs/artifacts/v0.18-release.md`.
