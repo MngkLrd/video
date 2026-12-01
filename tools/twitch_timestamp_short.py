@@ -97,12 +97,12 @@ def word_text(words):
 
 def correct_caption_text(text):
     corrections = [
-        (r"\\bтройгрышную\\b", "проигрышную"),
-        (r"\\bбранан\\b", "Братан"),
-        (r"\\бранан\\b", "Братан"),
-        (r"\\bкто\\s*-\\s*то\\b", "кто-то"),
-        (r"\\bНе поверишь\\.", "Не поверишь?"),
-        (r"\\bзолупа\\b", "залупа"),
+        (r"\bтройгрышную\b", "проигрышную"),
+        (r"\bбранан\b", "Братан"),
+        (r"\bранан\b", "Братан"),
+        (r"\bкто\s*-\s*то\b", "кто-то"),
+        (r"\bНе поверишь\.", "Не поверишь?"),
+        (r"\bзолупа\b", "залупа"),
     ]
     for pattern, replacement in corrections:
         text = re.sub(pattern, replacement, text, flags=re.IGNORECASE)
@@ -117,7 +117,7 @@ def is_profanity(text):
 
 def censor_caption_text(text):
     return re.sub(
-        r"(?iu)\\b(?:бляд\\w*|блять\\w*|залуп\\w*)\\b",
+        r"(?iu)\b(?:бляд\w*|блять\w*|залуп\w*)\b",
         "***",
         text
     )
@@ -183,7 +183,7 @@ def censor_audio(video_path, intervals, beep_path):
         [FFMPEG, "-hide_banner", "-i", str(video_path), "-f", "null", "-"],
         capture_output=True, text=True
     )
-    durations = re.findall(r"Duration: (\\d+):(\\d+):(\\d+\\.\\d+)", probe.stderr)
+    durations = re.findall(r"Duration: (\d+):(\d+):(\d+\.\d+)", probe.stderr)
     if not durations:
         raise RuntimeError(f"Could not read duration for {video_path}")
     hh, mm, ss = durations[0]
