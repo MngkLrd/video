@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: twitch-timestamp-shorts-2945953946-v2
+  group: twitch-timestamp-shorts-2945953946-v3
   cancel-in-progress: true
 
 jobs:
@@ -28,10 +28,10 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install FFmpeg
+      - name: Verify runner FFmpeg
         run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg
+          command -v ffmpeg
+          ffmpeg -version | head -n 2
 
       - name: Install cutter dependencies
         run: |
