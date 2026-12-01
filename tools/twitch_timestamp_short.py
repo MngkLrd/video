@@ -92,6 +92,19 @@ def word_text(words):
             result += " " + token
     return result.strip()
 
+def correct_caption_text(text):
+    corrections = [
+        (r"\bтройгрышную\b", "проигрышную"),
+        (r"\bбранан\b", "Братан"),
+        (r"\bранан\b", "Братан"),
+        (r"\bкто\s*-\s*то\b", "кто-то"),
+        (r"\bНе поверишь\.", "Не поверишь?"),
+        (r"\bзолупа\b", "залупа"),
+    ]
+    for pattern, replacement in corrections:
+        text = re.sub(pattern, replacement, text, flags=re.IGNORECASE)
+    return text
+
 def make_caption_groups(words, clip_duration):
     groups = []
     current = []
@@ -106,8 +119,8 @@ def make_caption_groups(words, clip_duration):
         gap = item["start"] - current[-1]["end"] if current else 0
         duration = item["end"] - current[0]["start"] if current else 0
         should_flush = bool(current) and (
-            gap > 0.55 or len(candidate) > 6 or len(candidate_text) > 34
-            or duration > 3.0
+            gap > 0.55 or len(candidate) > 7 or len(candidate_text) > 46
+            or duration > 3.3
         )
         if should_flush:
             groups.append(current)
@@ -122,7 +135,7 @@ def make_caption_groups(words, clip_duration):
 
     captions = []
     for group in groups:
-        text = word_text(group)
+        text = correct_caption_text(word_text(group))
         if not text:
             continue
         start = max(0.0, group[0]["start"])
