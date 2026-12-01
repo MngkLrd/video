@@ -1,22 +1,22 @@
-# Media Fingerprint Synchronization — proposed technical architecture
+# Media Fingerprint Synchronization — v0.17.0 implementation
 
-**Status: design only.** This document describes the intended v0.17 implementation. It does not confirm that the code, database migration, API endpoint or UI has shipped.
+**Status: implemented in the runnable v0.17.0 archive.** The GitHub branch tracks documentation and release records; the full application source snapshot is delivered in the ZIP artifact.
 
 ## Capture-side descriptor
 
-The planned MV3 offscreen document samples the selected Twitch tab audio through Web Audio. At 2 Hz it emits a 16-dimensional normalized log-spectral vector and RMS quality. The bands are logarithmically distributed from approximately 90 to 7600 Hz. Vectors are mean-centered and L2-normalized to reduce microphone gain differences.
+The MV3 offscreen document samples the selected Twitch tab audio through Web Audio. At 2 Hz it emits a 16-dimensional normalized log-spectral vector and RMS quality. The bands are logarithmically distributed from approximately 90 to 7600 Hz. Vectors are mean-centered and L2-normalized to reduce microphone gain differences.
 
-Only the compact descriptor and quality value should be sent to the loopback application API. Raw PCM/audio must never be persisted. The API must accept the fingerprint endpoint only from the authorized extension origin with the per-install token. SQLite is intended to store one descriptor per half-second tick in `live_audio_fingerprints`.
+Only the compact descriptor and quality value are sent to the loopback application API. Raw PCM/audio is never persisted. The API accepts the fingerprint endpoint only from the authorized extension origin with the per-install token. SQLite stores one descriptor per half-second tick in `live_audio_fingerprints`.
 
 ## VOD-side descriptor
 
-The job should resolve the archived VOD audio stream to the least-expensive available HLS representation. It should decode only a bounded time window around each expected anchor into mono 16 kHz PCM using FFmpeg. The same 16-band log-spectral descriptor is calculated over 0.5-second ticks.
+The background job resolves the archived VOD audio stream to the least-expensive available HLS representation. It decodes only a bounded time window around each expected anchor into mono 16 kHz PCM using FFmpeg. The same 16-band log-spectral descriptor is calculated over 0.5-second ticks.
 
 The initial wall-clock/manual mapping is used only to center the search window. The user can choose ±60, ±120, ±180 or ±300 seconds.
 
 ## Anchor selection
 
-Select up to three 18-second live windows at separated positions. Windows require:
+Up to three 18-second live windows are selected at separated positions. Windows require:
 - continuous half-second timestamps;
 - sufficient non-silent audio coverage;
 - spectral variation, to avoid steady music/tone/noise becoming a misleading anchor.
@@ -30,7 +30,7 @@ For each candidate lag, the matcher computes:
 - similarity between normalized spectral changes across adjacent ticks;
 - valid-audio coverage.
 
-The intended combined score uses 72% spectral similarity and 28% spectral-change similarity. A non-maximum-suppressed second-best peak supplies an ambiguity margin. A low-motion sequence is rejected because repeated music/noise can otherwise create false confidence.
+The combined score uses 72% spectral similarity and 28% spectral-change similarity. A non-maximum-suppressed second-best peak supplies an ambiguity margin. A low-motion sequence is rejected because repeated music/noise can otherwise create false confidence.
 
 ## Time map
 
@@ -44,7 +44,7 @@ Recovery uses piecewise interpolation between anchors and local-slope extrapolat
 
 ## Job lifecycle
 
-`live_fingerprint_align` is intended to be a normal background job with progress, cancellation and error reporting. Each VOD audio range must be bounded and decoded in memory; no complete VOD MP4 should be downloaded. The FFmpeg reader must use a bounded queue and a cancellable child process.
+`live_fingerprint_align` is a normal background job with progress, cancellation and error reporting. Each VOD audio range is bounded and decoded in a temporary local PCM file; no complete VOD MP4 is downloaded. The FFmpeg child process is cancellable and its output file is cleaned up automatically.
 
 ## Accuracy boundary
 
