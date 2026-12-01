@@ -17,8 +17,7 @@ The feature is a second input mode, not a replacement for VOD mode.
 
 ### Candidate implementation paths
 
-1. **Browser tab**: first MVP path can use the browser's built-in `getDisplayMedia()` picker from the local UI. A packaged Chrome/Edge extension using `tabCapture` remains a more robust optional adapter if background-tab capture or browser lifecycle behavior requires it.
-2. **Application window**: use Windows Graphics Capture / system picker, or the browser's display-capture picker for the initial prototype. A native Windows adapter can be added if the browser-mediated route is unreliable.
+**Implemented in v0.13:** the local UI uses the browser's built-in `getDisplayMedia()` picker for either a browser tab or a separate window. The application rejects `displaySurface=monitor` when the browser exposes that setting. If the browser does not expose the selected surface type, the session is marked `unknown`; this limitation is shown in the UI. A native Windows Graphics Capture adapter is not implemented yet.
 
 Do not capture the full desktop to approximate a window capture.
 
@@ -39,41 +38,23 @@ A long, calm monologue must remain a candidate even without a loudness spike. A 
 
 ### Chat
 
-Preferred sources, in order:
+**Implemented in v0.13:** OCR of a user-selected chat rectangle in the captured tab/window is the primary chat input. The browser sends a small JPEG crop to the local Python server about every two seconds; RapidOCR runs locally when the optional OCR package is installed. OCR lines are normalized and deduplicated in memory for a short interval, so a line remaining on screen is not counted on every sample. The database stores counts and event evidence, not the recognized chat text.
 
-1. Twitch chat stream via EventSub (preferred Twitch integration) or IRC compatibility adapter, with user authorization where required.
-2. OCR of a user-selected chat region inside the captured tab/window when direct chat access is unavailable or the comments are rendered by a third-party overlay.
-
-OCR must detect new messages rather than count the same visible lines every frame. Keep a short deduplication cache and compute message-rate bursts over rolling windows. Distinguish unique-message bursts from spam/repeated emotes where the source allows it.
+Direct Twitch chat via EventSub/IRC is not implemented. It may be added later as an optional adapter, but requires the appropriate Twitch authorization.
 
 ### Audio
 
-The first live pass uses signal processing, not ASR:
+**Implemented in v0.13 without ASR:** browser `AudioWorklet` computes short-window RMS, peak and zero-crossing rate locally. A Web Audio `AnalyserNode` estimates the proportion of energy in a broad speech-frequency band. The client sends only these scalar measurements once per second; raw audio is not recorded or uploaded to the local server.
 
-- Rolling RMS / loudness and peak level over short windows.
-- Relative loudness change against an adaptive per-stream baseline; avoid fixed absolute thresholds because microphones and stream mixes vary.
-- Voice Activity Detection (VAD) to estimate speech probability, speech ratio and longest uninterrupted speech run. VAD is not transcription and does not need to identify words.
-- Speech density over rolling 15, 30 and 60 second windows.
-- Optional lightweight laughter / non-speech vocalization detector only if it can run without delaying capture.
-- Preserve a bounded rolling PCM buffer around candidate windows for recovery/alignment.
+A lightweight heuristic estimates voice-like activity from level, zero-crossing rate and spectral ratio. It is **not a real VAD model** and does not identify words. Long runs of voice-like activity are retained as low-priority monologue candidates. Relative loudness is compared against a rolling per-stream baseline to avoid fixed microphone-gain assumptions.
 
-Do not equate every loud transient with streamer excitement: game effects, music and alerts can create peaks. Prefer voice-aware features and corroboration from chat or visual activity. A long speech run can be a candidate without a volume spike.
-
-Whisper / ASR is deferred until after the live stream, and only selected VOD ranges are transcribed in detail.
-
-- Capture the selected source's audio when available.
-- Compute inexpensive rolling features first: RMS/loudness, speech activity, spectral change and short-term dynamics.
-- Preserve a bounded rolling PCM buffer.
-- Trigger detailed ASR / semantic review only for candidate windows or in bounded background batches.
-- A loudness spike is evidence, not a highlight verdict. Calm, meaningful monologues must remain discoverable.
+No Whisper or LLM runs during the live broadcast. A Silero/WebRTC VAD adapter and more robust laughter detection remain future options, not current functionality.
 
 ### Video
 
-- Sample low-resolution frames at a low rate (initial target 1 frame/second).
-- Compute inexpensive motion and scene-change features.
-- Increase sampling briefly around candidate events.
-- Use OCR or local vision review only on selected candidate windows, not on every frame.
-- Generic visual activity must not be presented as proof of a game event or an interesting moment.
+**Implemented in v0.13:** the browser samples the captured video locally at approximately one frame per second, scales it to 320×180 and calculates a simple frame-difference score. The full video frames are not sent to the server. The only image sent to the local server is the optional user-selected chat ROI for OCR.
+
+This detects visual change, not the meaning of a game event. There is no vision-language model or game-specific event detector in the current Live Scout MVP.
 
 ## Event fusion
 
@@ -106,23 +87,15 @@ The existing `TimebaseLedger` validates logical PCM continuity; it does not prov
 
 Default behavior must not save a full six-hour recording.
 
-Persist:
-- event metadata and timestamps;
-- rolling audio/visual features;
-- short-lived bounded ring buffers;
-- candidate pre-roll/post-roll clips only when triggered, if a local fallback is enabled;
-- optional audio fingerprints for VOD alignment.
+**Implemented in v0.13:** SQLite stores session metadata, five-second aggregate signal buckets and candidate event records. No full-stream recording, rolling PCM ring buffer or candidate video clips are saved. The browser sends scalar signal measurements and temporary chat-region JPEG crops for local OCR; OCR text itself is not persisted.
 
-The ring buffer is a fallback if the VOD is unavailable, not a replacement for the archived source. If the broadcaster disables VOD storage and no candidate buffer was retained, high-quality source recovery may be impossible.
+A bounded candidate ring buffer and audio fingerprints are future work. Until then, if no archived VOD is available, the current MVP cannot reconstruct a high-quality clip from its event metadata alone.
 
 ## Resource scheduler
 
-- Capture and lightweight signal extraction have priority.
-- ASR has priority over optional semantic and vision workloads.
-- All queues are bounded and observable.
-- Semantic review is throttled or paused when ASR falls behind or memory/CPU pressure rises.
-- Results are persisted idempotently; restarting must not repeat completed work.
-- Model failure must not stop capture or lose the event timeline.
+**Implemented in v0.13:** no ASR or LLM runs during live capture. Audio metering and low-rate video sampling run in the browser; OCR is invoked only when a chat ROI is selected and a frame is submitted. The server persists signal aggregates and candidate events. A session is marked interrupted after 90 seconds without telemetry or when the application restarts.
+
+A unified ASR/LLM resource scheduler and durable semantic-review queue belong to the separate Progressive Semantic Review milestone.
 
 ## UI
 
@@ -136,23 +109,23 @@ A Live Scout workspace should show:
 - post-stream VOD URL field and alignment status;
 - estimated amount of source footage to download.
 
-## Acceptance criteria for MVP
+## v0.13 MVP acceptance status
 
-1. User can select exactly one tab or one application window.
-2. Capture continues while the user works in another window/tab, subject to OS/browser capture limitations; minimized-window behavior must be tested and documented.
-3. The application does not record the full source by default.
-4. Chat bursts are deduplicated and timestamped.
-5. Audio activity and low-rate video activity are timestamped against one shared clock.
-6. A candidate timeline is visible before the stream ends.
-7. Candidate events survive application restart.
-8. The post-stream workflow can align events to a VOD and download only selected source ranges.
-9. If the VOD is unavailable, the UI clearly reports whether a local candidate buffer is sufficient for a lower-quality fallback.
-10. The existing VOD mode and export path continue to pass regression tests.
+1. User can select a browser tab or separate window through `getDisplayMedia()` — implemented; browser picker behavior still needs Windows validation.
+2. Whole-monitor selection is rejected when `displaySurface=monitor` is exposed — implemented; unknown surface types are reported rather than silently assumed.
+3. No full-source recording — implemented.
+4. Chat OCR ROI selection and repeated-line deduplication — implemented; OCR accuracy needs a real chat overlay test.
+5. Audio, visual and chat metrics use a shared elapsed capture clock — implemented.
+6. Candidate timeline is visible during the stream — implemented.
+7. Events and aggregate metrics persist in SQLite — implemented.
+8. Live-to-VOD alignment and selective download — not implemented yet.
+9. Local candidate ring-buffer fallback — not implemented yet.
+10. Existing VOD pipeline regression — passed in grouped automated tests.
 
 ## Known technical caveats
 
-- Browser tab capture requires explicit user interaction/permission. The Chrome `tabCapture` API returns a tab media stream; captured tab audio may need to be routed back to the speakers to preserve playback.
-- Windows Graphics Capture supports selecting an application window/display through system UI. It is Windows-specific.
-- Twitch EventSub is the preferred integration for chat; IRC remains a compatibility route. Direct chat integration requires an authenticated user/app flow.
-- OCR only sees messages visible in the selected region and can miss faded, obscured or rapidly scrolling messages.
-- Selective VOD range downloading is supported by yt-dlp through `--download-sections`, but exact Twitch HLS boundaries and timestamp mapping must be validated on real VODs.
+- `getDisplayMedia()` requires an explicit user gesture and browser permission. Audio availability depends on the selected surface and browser; tab audio is the preferred source. Separate-window audio may be unavailable.
+- Background capture while the user switches applications and minimized-window behavior have not yet been verified on the target Windows/Chrome setup.
+- OCR only sees messages visible in the selected region and can miss faded, obscured or rapidly scrolling messages. OCR is optional and installed through `install_live_windows.bat`.
+- The current speech-like detector is heuristic, not a trained VAD; loud game sounds can resemble speech-like activity.
+- The current VOD URL field only saves the URL. Live-to-VOD alignment and selective HQ downloading are planned for v0.14.
