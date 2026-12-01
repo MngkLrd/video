@@ -1,0 +1,2 @@
+Temporary marker for the isolated Twitch VOD Shorts processing pull request. Not part of the application.
+Run trigger synchronized against the temporary runner base branch.
