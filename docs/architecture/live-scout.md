@@ -38,7 +38,7 @@ A long, calm monologue must remain a candidate even without a loudness spike. A 
 
 ### Chat
 
-**Implemented in v0.13:** OCR of a user-selected chat rectangle in the captured tab/window is the primary chat input. The browser sends a small JPEG crop to the local Python server about every two seconds; RapidOCR runs locally when the optional OCR package is installed. OCR lines are normalized and deduplicated in memory for a short interval, so a line remaining on screen is not counted on every sample. The database stores counts and event evidence, not the recognized chat text.
+**Implemented in v0.13/v0.14:** OCR of a user-selected chat rectangle in the captured tab/window is the primary chat input. The browser sends a small JPEG crop to the local Python server about every two seconds; RapidOCR runs locally when the optional OCR package is installed. OCR lines are normalized and deduplicated in memory for seven seconds to avoid repeated-frame counting without suppressing later messages. When a visible `username:` prefix is available, the burst score estimates unique chat participants separately from total lines. OCR text is not persisted.
 
 Direct Twitch chat via EventSub/IRC is not implemented. It may be added later as an optional adapter, but requires the appropriate Twitch authorization.
 
@@ -46,7 +46,7 @@ Direct Twitch chat via EventSub/IRC is not implemented. It may be added later as
 
 **Implemented in v0.13 without ASR:** browser `AudioWorklet` computes short-window RMS, peak and zero-crossing rate locally. A Web Audio `AnalyserNode` estimates the proportion of energy in a broad speech-frequency band. The client sends only these scalar measurements once per second; raw audio is not recorded or uploaded to the local server.
 
-A lightweight heuristic estimates voice-like activity from level, zero-crossing rate and spectral ratio. It is **not a real VAD model** and does not identify words. Long runs of voice-like activity are retained as low-priority monologue candidates. Relative loudness is compared against a rolling per-stream baseline to avoid fixed microphone-gain assumptions.
+A lightweight heuristic estimates voice-like activity from level, zero-crossing rate and spectral ratio. It is **not a real VAD model** and does not identify words. Long runs of voice-like activity are retained as low-priority monologue candidates. Relative loudness is compared against a rolling per-stream baseline to avoid fixed microphone-gain assumptions. v0.14 lowered the minimum loudness-spike floor because the previous fixed floor missed reactions from low-gain microphones.
 
 No Whisper or LLM runs during the live broadcast. A Silero/WebRTC VAD adapter and more robust laughter detection remain future options, not current functionality.
 
@@ -71,17 +71,24 @@ The fusion layer must not require all signals to fire. A strong conversational s
 
 ## Timebase and source recovery
 
-Store both monotonic capture time and wall-clock time, plus media timestamps from the captured stream. Never assume that wall-clock time is an exact Twitch VOD offset.
+Store both monotonic capture time and wall-clock time. Never assume that wall-clock time alone is a frame-accurate Twitch VOD offset.
 
-When the VOD becomes available:
-1. Resolve the VOD metadata and its start time.
-2. Establish an initial time mapping.
-3. Validate/refine it using multiple audio/video anchors or transcript/fingerprint matching.
-4. Detect discontinuities, missing intervals and drift.
-5. Expand and merge overlapping candidate ranges.
-6. Download only selected ranges in source quality, then perform exact local trims and assembly.
+**Implemented in v0.14:**
+1. The user attaches an archived Twitch VOD to the stopped Live Scout session. The VOD is registered/reused in the source library.
+2. yt-dlp metadata supplies the Twitch VOD timestamp and duration.
+3. An initial offset is estimated as:
 
-The existing `TimebaseLedger` validates logical PCM continuity; it does not prove absolute alignment to an external Twitch HLS timeline. A separate live-to-VOD alignment component is required.
+   `capture_started_at - vod_timestamp - playback_delay_seconds`
+
+   The live playback delay is configurable (default 15 seconds). If the timestamp is absent or unsuitable, the user can enter a manual VOD offset: the VOD time in seconds at the moment Live Scout started.
+4. Candidate windows are mapped to VOD time, extended by small safety handles, merged when close, ranked by score and limited by a target download budget.
+5. Long merged windows are split into supported section lengths.
+6. Each selected range is downloaded with yt-dlp `--download-sections`; the full VOD is not downloaded.
+7. Sections are concatenated with FFmpeg (stream copy first, re-encode fallback), checked at join points and registered as a new local source for the existing analysis/Director pipeline.
+
+**Important limitation:** this is a wall-clock estimate with a nominal ±30-second uncertainty, not frame-accurate synchronization. It has not yet been validated against a real Twitch VOD on Windows. The next sync upgrade should use media anchors/fingerprints and detect drift/discontinuities.
+
+The existing `TimebaseLedger` validates logical PCM continuity; it does not prove absolute alignment to an external Twitch HLS timeline.
 
 ## Storage and recording policy
 
@@ -89,7 +96,7 @@ Default behavior must not save a full six-hour recording.
 
 **Implemented in v0.13:** SQLite stores session metadata, five-second aggregate signal buckets and candidate event records. No full-stream recording, rolling PCM ring buffer or candidate video clips are saved. The browser sends scalar signal measurements and temporary chat-region JPEG crops for local OCR; OCR text itself is not persisted.
 
-A bounded candidate ring buffer and audio fingerprints are future work. Until then, if no archived VOD is available, the current MVP cannot reconstruct a high-quality clip from its event metadata alone.
+A bounded candidate ring buffer and audio/video fingerprints are future work. If no archived VOD is available, the current application cannot reconstruct high-quality footage from event metadata alone.
 
 ## Resource scheduler
 
@@ -106,10 +113,12 @@ A Live Scout workspace should show:
 - selected content profile;
 - live event timeline;
 - candidate cards with timestamp, evidence and confidence;
-- post-stream VOD URL field and alignment status;
-- estimated amount of source footage to download.
+- post-stream VOD URL field;
+- playback-delay and optional manual-offset controls;
+- preview of selected ranges, total download duration and confidence note;
+- queued recovery job and resulting local source.
 
-## v0.13 MVP acceptance status
+## v0.14 acceptance status
 
 1. User can select a browser tab or separate window through `getDisplayMedia()` — implemented; browser picker behavior still needs Windows validation.
 2. Whole-monitor selection is rejected when `displaySurface=monitor` is exposed — implemented; unknown surface types are reported rather than silently assumed.
@@ -118,9 +127,11 @@ A Live Scout workspace should show:
 5. Audio, visual and chat metrics use a shared elapsed capture clock — implemented.
 6. Candidate timeline is visible during the stream — implemented.
 7. Events and aggregate metrics persist in SQLite — implemented.
-8. Live-to-VOD alignment and selective download — not implemented yet.
-9. Local candidate ring-buffer fallback — not implemented yet.
-10. Existing VOD pipeline regression — passed in grouped automated tests.
+8. Wall-clock VOD offset estimate and manual correction — implemented; real Twitch accuracy not verified.
+9. Candidate range merge, score/budget selection and long-range splitting — implemented and unit-tested.
+10. Selective HQ section-download job and FFmpeg assembly into a new local source — implemented; real Twitch download not yet verified.
+11. Local candidate ring-buffer fallback — not implemented.
+12. Existing VOD regression — 115 automated tests passed in four groups.
 
 ## Known technical caveats
 
@@ -128,4 +139,6 @@ A Live Scout workspace should show:
 - Background capture while the user switches applications and minimized-window behavior have not yet been verified on the target Windows/Chrome setup.
 - OCR only sees messages visible in the selected region and can miss faded, obscured or rapidly scrolling messages. OCR is optional and installed through `install_live_windows.bat`.
 - The current speech-like detector is heuristic, not a trained VAD; loud game sounds can resemble speech-like activity.
-- The current VOD URL field only saves the URL. Live-to-VOD alignment and selective HQ downloading are planned for v0.14.
+- The wall-clock offset depends on the correctness of Twitch's VOD timestamp and the user's playback-delay estimate. Manual offset is available when the automatic estimate is not trustworthy.
+- Frame-accurate media-anchor matching, drift correction and ring-buffer fallback are not implemented.
+- Real Twitch `--download-sections`, actual bytes saved and seek accuracy still require a real VOD test on Windows.
