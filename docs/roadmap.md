@@ -35,14 +35,22 @@ Goal: discover moments while a Twitch broadcast is still live.
 - Bounded ring buffer for candidate pre-roll/post-roll only; no full-stream recording by default.
 - Candidate timeline visible before stream end.
 
-## v0.14 — Live-to-VOD Recovery and Fast Assembly
+## v0.14 — Live-to-VOD Recovery (implemented, real Twitch QA pending)
 
-- Match live capture time to archived VOD time using metadata plus multiple media anchors.
-- Detect timestamp drift/discontinuities.
-- Merge overlapping candidate ranges.
-- Download only required high-quality VOD sections.
-- Exact local trims and assembly using the existing Director / Fast Assembly.
-- Fallback to locally retained candidate windows if the VOD is unavailable, with explicit quality/source limitations.
+- Attach the archived Twitch VOD to a stopped Live Scout session and register/reuse its source-library entry.
+- Estimate capture-to-VOD offset from the Twitch VOD timestamp and configurable player delay.
+- Allow a manual offset when the metadata estimate is unavailable or inaccurate.
+- Merge, rank and budget candidate ranges; split ranges longer than the downloader's per-section limit.
+- Download only selected ranges with yt-dlp `--download-sections`; do not fetch the full VOD.
+- Concatenate the sections with FFmpeg, verify join decoding and register the result as a new local source.
+- Wire all Live Scout capture, chat-region, VOD-attach, alignment and recovery controls in the UI.
+- Fix OCR chat deduplication and unique-user estimation; lower the minimum loudness spike floor for low-gain microphones.
+- **115 automated regression tests passed in four isolated groups.**
+
+Not yet complete:
+- Frame-accurate media-anchor/fingerprint matching and drift correction.
+- Candidate audio/video ring-buffer fallback if the VOD is unavailable.
+- Real Twitch metadata, section-download and seek-accuracy test on target Windows/Chrome.
 
 ## Quality gates
 
