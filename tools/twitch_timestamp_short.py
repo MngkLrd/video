@@ -30,7 +30,7 @@ FONT_DIR = "/usr/share/fonts/truetype/dejavu"
 FONT_NAME = "DejaVu Sans"
 SUBTITLE_STYLE = (
     "Style: Default,DejaVu Sans,62,&H00FFFFFF,&H0000FFFF,&H00101010,"
-    "&H00000000,-1,0,0,0,100,100,0,0,1,5,2,2,70,70,320,1"
+    "&H00000000,-1,0,0,0,100,100,0,0,1,5,2,2,70,70,410,1"
 )
 
 def run(args):
@@ -141,12 +141,18 @@ def transcribe_sources(raw):
     for name, src in raw.items():
         print(f"Transcribing {name}", flush=True)
         segments, info = model.transcribe(
-            str(src), beam_size=5, word_timestamps=True,
-            vad_filter=False, condition_on_previous_text=False
+            str(src), language="ru", beam_size=5, word_timestamps=True,
+            vad_filter=True,
+            vad_parameters={"min_silence_duration_ms": 300},
+            no_speech_threshold=0.6, log_prob_threshold=-1.0,
+            compression_ratio_threshold=2.4,
+            condition_on_previous_text=False
         )
         words = []
         fallback = []
         for segment in segments:
+            if getattr(segment, "no_speech_prob", 0.0) > 0.6:
+                continue
             fallback.append({
                 "start": float(segment.start),
                 "end": float(segment.end),
@@ -154,7 +160,7 @@ def transcribe_sources(raw):
             })
             if segment.words:
                 for word in segment.words:
-                    if word.word.strip():
+                    if word.word.strip() and getattr(word, "probability", 1.0) >= 0.20:
                         words.append({
                             "start": float(word.start),
                             "end": float(word.end),
