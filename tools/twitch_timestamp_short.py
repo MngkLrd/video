@@ -4,6 +4,10 @@ import json
 import subprocess
 from pathlib import Path
 
+import imageio_ffmpeg
+
+FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
+
 URL = "https://www.twitch.tv/videos/2945953946"
 OUT = Path("out")
 WORK = Path("work")
@@ -32,7 +36,7 @@ def find_media(stem):
 def download(name, start, end):
     template = WORK / (name + ".%(ext)s")
     run([
-        "yt-dlp", "--no-warnings", "--no-playlist", "--retries", "6",
+        "yt-dlp", "--ffmpeg-location", FFMPEG, "--no-warnings", "--no-playlist", "--retries", "6",
         "--fragment-retries", "6", "--concurrent-fragments", "4",
         "--download-sections", f"*{start}-{end}", "--force-keyframes-at-cuts",
         "-f", "bv*+ba/b", "--merge-output-format", "mp4",
@@ -46,7 +50,7 @@ def encode_video(src, dest, duration, audio_filter="loudnorm=I=-16:TP=-1.5:LRA=1
     crop = "crop=trunc(ih*9/16/2)*2:ih:(iw-trunc(ih*9/16/2)*2)/2:0"
     vf = f"{crop},scale=1080:1920:flags=lanczos,setsar=1"
     run([
-        "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+        FFMPEG, "-hide_banner", "-loglevel", "error", "-y",
         "-i", str(src), "-t", str(duration),
         "-vf", vf, "-map", "0:v:0", "-map", "0:a?",
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "19",
