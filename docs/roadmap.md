@@ -58,3 +58,21 @@ Not yet complete:
 - No claim of selective-download savings until byte counts are measured against a full VOD download.
 - No claim of exact sync until the selected sections are checked against known event anchors.
 - Run the old VOD regression suite after each feature milestone.
+
+## v0.15 — Managed Tab Capture (implemented in packaged application; real Windows smoke test pending)
+
+- Launch a dedicated persistent Playwright Chromium profile with the bundled MV3 Live Scout extension.
+- Capture exactly one explicitly selected Twitch tab using chrome.tabCapture + Offscreen Document.
+- Keep capture active while the user switches to other tabs/windows; stop if the captured tab is closed or navigated away from Twitch.
+- Route captured tab audio back to the user's speakers through AudioContext.
+- Sample audio features at 100 ms and aggregate each second; sample video locally at low rate.
+- Select a chat OCR region directly on the captured Twitch tab.
+- Protect extension-to-local-app API calls with a per-install token and fixed extension origin.
+- Preserve the getDisplayMedia flow as a fallback.
+- Pending sessions remain armed for up to 30 minutes while the user signs into Twitch.
+- **119 automated regression tests passed in isolated groups.**
+
+Not yet verified:
+- Real Playwright Chromium extension loading and tabCapture on target Windows.
+- Audio passthrough, chat OCR and continued capture during tab/window switching.
+- Minimized-window and Windows sleep behavior.
