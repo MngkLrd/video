@@ -113,11 +113,11 @@ def normalized_word(text):
 
 def is_profanity(text):
     word = normalized_word(text)
-    return word.startswith(("бляд", "блять", "залуп"))
+    return word.startswith(("бляд", "блять", "залуп", "золуп"))
 
 def censor_caption_text(text):
     return re.sub(
-        r"(?iu)\b(?:бляд\w*|блять\w*|залуп\w*)\b",
+        r"(?iu)\b(?:бляд\w*|блять\w*|залуп\w*|золуп\w*)\b",
         "***",
         text
     )
