@@ -4,29 +4,37 @@ Local-first Windows application for automatic Twitch VOD and livestream highligh
 
 ## Current runnable release
 
-- **v0.18.0 Quick Scan & Creator Studio**
-- Artifact: `Twitch_AI_Clipper_v0.18.0_Quick_Scan_Creator_Studio.zip`
-- Package: 100 files; 321,089 bytes.
-- SHA-256: `1267aa5b5f97b1580b8c239770e8e35e5ac3e4180cc79b0e3395daf8f650367c`
-- **150/150 automated tests passed** in eleven isolated groups.
-- Python compile, JavaScript syntax, HTML/CSS parsing, Chromium UI smoke with mocked API and ZIP integrity passed.
+- **v0.19.0 Candidate Refinement & Creator Studio**
+- Artifact: `Twitch_AI_Clipper_v0.19.0_Candidate_Refinement.zip`
+- Package: 103 files; 339,790 bytes.
+- SHA-256: `a983b84023be687dce1fa7aa941f81d6b57e54cda0a16b3f7071efc082f58fff`
+- **157/157 automated tests passed** in twelve isolated groups.
+- Python compile, JavaScript syntax, HTML/CSS parsing and ZIP integrity passed.
+- Interactive Chromium UI smoke was blocked by the execution environment's browser policy; Windows UI verification remains required.
 
-The ZIP is the full runnable source snapshot delivered for v0.18.0. This GitHub branch tracks architecture, release and QA documentation; the application source files are packaged in the ZIP and are not yet mirrored individually in this repository. See `docs/artifacts/v0.18-release.md`.
+The ZIP is the full runnable source snapshot delivered for v0.19.0. This GitHub repository tracks architecture, release and QA documentation; application source files are packaged in the ZIP and are not mirrored individually here. See `docs/artifacts/v0.19-release.md`.
 
-## v0.18 Quick Scan & Creator Studio
+## v0.19 Candidate Refinement
 
-- Paste a Twitch VOD or select one from the media library.
+- Radar finds candidate moments in a full Twitch VOD or a selected absolute time range without Whisper.
+- Select 1–20 candidates and run **Candidate Refinement** instead of re-running ASR over the entire VOD.
+- Bounded faster-whisper windows include 8 seconds before and 12 seconds after each candidate; nearby windows are merged to avoid duplicate audio decoding.
+- Each candidate is limited to 180 seconds; total merged ASR windows are limited to 40 minutes per job.
+- A short low-quality Twitch preview section is downloaded for each selected candidate and three real frames are extracted.
+- Candidate Browser displays transcript, speech density and frame strips. Original Radar score and candidate ID are preserved; ASR does not silently inflate the score.
+- Quick Export downloads only selected HQ sections and creates a separate MP4 per candidate.
+
+**Accuracy boundary:** Radar is acoustic-only. Candidate Refinement adds ASR and still-frame evidence, not game-state understanding. It does not recognize killfeed, score, aces, clutches or comebacks. Real Twitch HLS seek and eight-hour Windows throughput remain unverified.
+
+## v0.18 Quick Scan baseline
+
 - Scan the full VOD or an absolute `HH:MM:SS` time range.
-- **Radar** performs a lightweight streaming audio scan without Whisper.
-- **Deep Scan** adds faster-whisper speech recognition to the selected range.
-- Candidate Browser shows timestamps, duration, signal breakdown and transcript/reason when available.
-- The preview opens the real Twitch VOD at the candidate timestamp; it does not use fake screenshot thumbnails.
-- Select individual candidates or the ten highest-ranked non-overlapping moments; adjust start/end boundaries.
-- Quick Export downloads only selected HQ sections and creates a separate MP4 for each candidate (default 9:16).
-- Partial range rescans replace candidates inside the scanned interval while preserving candidates and review decisions outside it.
-- Creator Studio reduces primary navigation, introduces a guided four-step workflow, session progress, a 10-clip mission counter and a time-scaled candidate map.
-
-**Accuracy boundary:** Radar is an acoustic pre-filter, not CS2 event recognition. Deep Scan recognizes speech but does not perform computer vision. Scores describe signal strength, not editorial quality. Real Twitch HLS seek accuracy and eight-hour Windows performance still require a real-stream test.
+- Radar performs bounded streaming audio analysis without Whisper.
+- Deep Scan adds faster-whisper speech recognition to the selected range.
+- Partial range rescans preserve candidates and editorial decisions outside the scanned interval.
+- Candidate Browser provides timestamps, signal breakdown, real Twitch VOD preview, top-10 non-overlapping selection and editable cut boundaries.
+- Quick Export downloads only selected HQ ranges and renders separate MP4s, default 9:16.
+- Creator Studio uses a guided four-step workflow, session progress, a 10-clip mission counter and a VOD-scaled candidate map.
 
 ## Product direction
 
@@ -71,4 +79,4 @@ The product is intended for gaming, conversational streams, podcasts, reactions,
 - Never claim real-world performance until tested on a real Windows machine and Twitch source.
 - Work on feature branches; do not develop directly on main.
 
-See `docs/architecture/live-scout.md`, `docs/architecture/live-signal-fusion.md`, `docs/architecture/media-fingerprint-sync.md`, `docs/architecture/quick-scan.md`, `docs/v0.18-implementation-summary.md`, `docs/v0.18-qa.md` and `docs/artifacts/v0.18-release.md`.
+See `docs/architecture/live-scout.md`, `docs/architecture/live-signal-fusion.md`, `docs/architecture/media-fingerprint-sync.md`, `docs/architecture/quick-scan.md`, `docs/architecture/candidate-refinement.md`, `docs/v0.19-implementation-summary.md`, `docs/v0.19-qa.md` and `docs/artifacts/v0.19-release.md`.
