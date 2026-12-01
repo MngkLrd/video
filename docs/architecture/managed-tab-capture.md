@@ -45,7 +45,7 @@ The profile is dedicated to Clipper and persists under the application's user_da
 6. User can switch to other tabs, other windows and other applications. The selected Twitch tab remains captured as long as it remains open and on Twitch.
 7. User stops from the extension popup or from the app.
 
-The selected Twitch tab must not be closed or navigated to another site. The extension stops capture when that happens. Switching to another tab is not a stop condition.
+The selected Twitch tab must not be closed or navigated/reloaded. To avoid requesting the broad `tabs` permission, the extension deliberately stops on any full navigation of the captured tab, even if the destination is another Twitch route. Switching to another tab is not a stop condition.
 
 ## Capture details
 
@@ -77,6 +77,7 @@ The old getDisplayMedia flow remains as a secondary UI action for cases where th
 - The managed Chromium requires a one-time Playwright browser download via install_browser_windows.bat.
 - The Twitch profile is separate from the user's default Chrome/Edge profile.
 - The user must pin the extension from the Extensions puzzle menu if it is not already visible.
+- The extension requests `activeTab`, `tabCapture`, `offscreen`, `storage` and `scripting`, but does not request the broad `tabs` permission.
 - Capture is scoped to a Twitch tab. It stops if the selected tab closes or navigates away from Twitch.
 - Audio availability depends on the selected tab and browser. If audio is unavailable, video/chat signals may continue.
 - Minimizing the entire Chromium window, system sleep and aggressive Windows power-saving behavior still require target-machine testing.
