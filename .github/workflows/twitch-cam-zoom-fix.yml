@@ -28,11 +28,10 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Verify FFmpeg
+      - name: Install FFmpeg
         run: |
-          if ! command -v ffmpeg >/dev/null 2>&1; then
-            sudo apt-get install -y ffmpeg
-          fi
+          sudo apt-get update -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30
+          sudo apt-get install -y ffmpeg
           ffmpeg -version | head -n 2
 
       - name: Install yt-dlp
