@@ -73,18 +73,30 @@ Runnable artifact: `Twitch_AI_Clipper_v0.17.0_Media_Fingerprint_Sync.zip`. Packa
 
 Runnable artifact: `Twitch_AI_Clipper_v0.18.0_Quick_Scan_Creator_Studio.zip`. Package checksum and QA details are in `docs/artifacts/v0.18-release.md`.
 
-Not verified on real Twitch/Windows:
-- HLS seek boundaries and exact downloaded clip start/end.
-- Radar/Deep throughput on an eight-hour VOD on the target Windows PC.
-- Twitch player embed behavior for private/age-restricted/unavailable VODs.
-- Semantic recognition of CS2 events (aces, clutches, killfeed, score, comeback).
-- Automatic subtitle rendering and subject-aware reframing.
+## v0.19 — Candidate Refinement & Creator Studio (implemented in runnable archive)
+- New `candidate_refine` background job and `POST /api/jobs/refine-candidates` endpoint accept 1–20 candidate IDs belonging to the selected VOD.
+- Bounded ASR windows use 8 seconds of pre-context and 12 seconds of post-context; nearby windows merge to avoid duplicate decoding.
+- A candidate is limited to 180 seconds; one job is limited to 40 minutes of merged ASR windows.
+- Candidate transcripts, word counts and speech density are persisted without changing candidate ID or original Radar score.
+- Each selected candidate downloads only a short low-quality preview section and extracts three real JPEG frames; frame cache is local and removed with its source.
+- Creator Studio adds the **Check selected** action, progress reporting and frame strips in Candidate Browser.
+- **157/157 automated tests passed** in twelve isolated groups.
 
-## v0.19 — Candidate Refinement (planned)
-- Deepen only user-selected candidate windows rather than rerunning the whole VOD.
-- Add optional frame thumbnails generated from the real VOD and local frame inspection.
-- Add event grouping and stronger candidate diversity/quality review.
-- Keep CS2-specific CV recognition as a separate optional layer; do not conflate acoustic scores with game-event understanding.
+Runnable artifact: `Twitch_AI_Clipper_v0.19.0_Candidate_Refinement.zip`. Package checksum and QA details are in `docs/artifacts/v0.19-release.md`.
+
+Not verified on real Twitch/Windows:
+- Twitch HLS seek boundaries and exact downloaded clip start/end.
+- Radar/Deep throughput on an eight-hour VOD on the target Windows PC.
+- Real faster-whisper inference on selected windows on the target PC.
+- Twitch preview section availability and accuracy for each selected candidate.
+- CS2 killfeed/score/ace/clutch/comeback recognition.
+- Interactive browser smoke; this environment blocked Chromium local/file navigation.
+
+## v0.20 — Editorial Quality & Game Event Signals (planned)
+- Compare candidate diversity and story completeness, not just acoustic score.
+- Add optional frame sampling over a candidate's full context window.
+- Investigate CS2-specific OCR/CV signals as an independent evidence layer.
+- Add subtitle generation and safe-area-aware vertical layouts after the candidate selection/refinement pipeline is stable.
 
 ## Quality gates
 - No claim of live capture reliability until tested with a real Twitch stream and Windows machine.
