@@ -76,7 +76,12 @@ def probe(src):
     hh, mm, ss = durations[0]
     duration = int(hh) * 3600 + int(mm) * 60 + float(ss)
     width, height = map(int, dimensions[-1])
-    fps = float(fps_matches[-1]) if fps_matches else 30.0
+    reported_fps = float(fps_matches[-1]) if fps_matches else 30.0
+    # Twitch VFR clips can expose a bogus timebase-derived value (e.g. 2919 fps).
+    # Keep a sane Shorts frame rate instead of encoding thousands of frames/sec.
+    fps = 60.0 if reported_fps > 120.0 or reported_fps < 1.0 else reported_fps
+    if fps != reported_fps:
+        print(f"Suspicious source FPS {reported_fps:.3f}; using {fps:.3f} fps output", flush=True)
     return duration, width, height, fps
 
 def webcam_crop(width, height):
@@ -118,6 +123,10 @@ def is_profanity(text):
     # Catch common one-character ASR mistakes such as блядт/блять.
     if len(word) >= 4 and any(edit_distance(word, form) <= 1 for form in PROFANITY_FORMS):
         return True
+    # Catch inflected compounds such as "въебали", where the swear stem is
+    # preceded by a Russian prefix and therefore is not at the token start.
+    if any(form in word for form in PROFANITY_FORMS if len(form) >= 4):
+        return True
     return False
 
 def join_tokens(tokens):
@@ -139,9 +148,11 @@ def group_profanity(words, start_index):
     combined = token
     for j in range(start_index + 1, min(start_index + 5, len(words))):
         gap = float(words[j]["start"]) - float(words[j - 1]["end"])
-        if gap > 0.24:
+        next_token = words[j].get("text", "")
+        # Join only contiguous subword fragments, not separate spoken words.
+        if gap > 0.24 or next_token[:1].isspace():
             break
-        combined += words[j].get("text", "")
+        combined += next_token
         if is_profanity(combined):
             return j
     return None
@@ -350,7 +361,7 @@ def main():
     duration, width, height, fps = probe(src)
     crop = webcam_crop(width, height)
     panel = {"frame": (width, height), "crop": crop}
-    print(f"Source: {width}x{height}, {duration:.3f}s, {fps:.3f}fps, webcam crop={crop}", flush=True)
+    print(f"Source: {width}x{height}, {duration:.3f}s, output={fps:.3f}fps, webcam crop={crop}", flush=True)
 
     print("Loading faster-whisper small (cached CPU int8)", flush=True)
     model = WhisperModel("small", device="cpu", compute_type="int8")
@@ -417,11 +428,11 @@ def main():
         "source_url": CLIP_URL,
         "duration_seconds": round(duration, 3),
         "source_resolution": [width, height],
-        "source_fps": fps,
+        "output_fps": fps,
         "output_format": "1080x1920, 9:16, H.264 High Profile, AAC 192 kbps",
-        "video_quality": "libx264 slow preset CRF 16; original source frame rate retained",
+        "video_quality": "libx264 veryfast preset CRF 16; output capped to sane source FPS (max 60)",
         "webcam_crop": list(crop),
-        "subtitle_engine": "faster-whisper large-v3-turbo Russian, word timestamps",
+        "subtitle_engine": "faster-whisper small Russian, word timestamps; low-confidence tokens retained",
         "profanity_detection": "all word tokens including low-confidence tokens; split-token joining; Russian profanity lexicon and edit-distance variants",
         "profanity_beeps": intervals,
         "files": [output.name, str(srt_path.relative_to(OUT)), str(ass_path.relative_to(OUT)),
