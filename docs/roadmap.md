@@ -50,16 +50,24 @@
 - M shortcut and high-priority VOD Recovery markers.
 - 187/187 automated tests in fourteen isolated groups.
 
-## v0.23 — Windows Launcher & Managed Runtime (implemented in runnable archive)
+## v0.23 — Windows Launcher & Managed Runtime
 - Self-extracting Windows x64 Launcher embeds the app ZIP and setup scripts.
 - Private Python runtime, per-version venv, base dependencies and optional component manager.
 - Separate app install root and user workspace.
 - GitHub Releases updater with SHA-256, safe extraction, staged version install and rollback.
 - SQLite snapshots before update and restore on rollback; legacy user_data import.
 - Start Menu shortcut and local FFmpeg 2h/8h benchmark.
-- **193/193 automated tests passed** in fifteen isolated groups.
+- 193/193 automated tests in fifteen isolated groups.
 
-Runnable artifacts and checksums are recorded in `docs/artifacts/v0.23-release.md`.
+## v0.24 — Creator Finishing Tools (implemented in runnable archive)
+- Mirror the entire final composition, including Webcam Lift.
+- Neutral-gray finishing veil from 0–10%, default 0%.
+- Batch Creator preview and Quick Export controls.
+- Burn-in subtitles remain readable because they are applied after visual effects.
+- Export audit records finishing settings.
+- **195/195 automated tests passed** in fifteen isolated groups, including a real FFmpeg finishing render.
+
+Runnable artifacts and checksums are recorded in `docs/artifacts/v0.24-release.md`.
 
 Not verified on target Windows:
 - PowerShell UI and actual Launcher.exe execution.
@@ -67,17 +75,24 @@ Not verified on target Windows:
 - GitHub Release update/rollback cycle; release assets are not published yet.
 - Real 2-hour and 8-hour Twitch VOD throughput.
 
-## v0.24 — Creator Finishing Tools (next)
-- Optional mirror of the full composition, including Webcam Lift.
-- Neutral-gray finishing veil from 0–10%, default 0%.
-- Batch Creator preview and Quick Export controls.
-- Burn-in subtitles remain readable because they are applied after visual effects.
+## v0.25 — Creator Presets & Subtitle Workflow (planned)
+- Saved export presets per creator/source: aspect, layout, webcam geometry, mirror, gray veil, subtitle style and position.
+- Apply one preset to many selected segments without repeating setup.
+- Subtitle cue splitting/merging and keyboard shortcuts; better timing nudging.
+- Extend ASR cache to candidate refinement and safe reuse across overlapping ranges.
+- Better local preview of safe areas and subtitle line breaks.
+
+## v0.26 — Faster Production Pipeline (planned)
+- Separate low-cost proxy generation from final HQ render.
+- Bounded parallel export workers with CPU/RAM limits; no parallel Whisper model copies by default.
+- Reuse one ASR pass for adjacent batch segments where cheaper than per-segment decode.
+- Export resume and retry failed segments without redoing completed ones.
+- Progress report with download, ASR, layout, encode and QA timings.
 
 ## P2/P3 — later
-- Creator presets and batch apply.
-- Faster production pipeline: bounded parallel exports, shared ASR, resume/retry.
 - Diversity Engine: select different moments instead of similar clips.
 - CS2 killfeed/score/ace/clutch/comeback recognition.
+- Semantic linking of several rounds into one story.
 
 Game-event CV does not block the mass-production workflow and is deliberately not a P0/P1 dependency.
 
