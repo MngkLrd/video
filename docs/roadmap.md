@@ -11,87 +11,64 @@
 - Specified idempotent review cache and resource scheduler.
 - Full progressive Ollama implementation remains a separate source-code milestone; do not treat architecture notes as proof it shipped.
 
-## v0.13 — Live Scout MVP
-- User-selected source capture.
-- Lightweight audio and speech-like activity.
-- OCR chat-region sampling and deduplication.
-- Low-rate local video sampling.
-- SQLite candidate timeline.
-- No Whisper/LLM during live capture.
-
-## v0.14 — Live-to-VOD Recovery
-- Attach the archived Twitch VOD to a stopped Live Scout session.
-- Estimate capture-to-VOD offset from Twitch VOD timestamp and configurable player delay.
-- Allow a manual offset when metadata estimate is unavailable or inaccurate.
-- Merge, rank and budget candidate ranges.
-- Download only selected ranges with yt-dlp --download-sections.
-- Concatenate sections with FFmpeg and register a new local source.
-- Real Twitch metadata/section-download seek accuracy remains unverified.
-
-## v0.15 — Managed Tab Capture
-- Playwright launches a persistent Chromium profile with the bundled MV3 extension.
-- chrome.tabCapture + Offscreen Document capture one explicitly selected Twitch tab while the user switches to other tabs/windows.
-- Capture is limited to Twitch and protected by a per-install token and fixed extension origin.
-- Real Windows tabCapture/audio smoke test remains pending.
-
-## v0.16 — Live Intelligence
-- Speech confidence, adaptive loudness baseline, speech-density windows and uninterrupted speech duration.
-- Chat activity, recognized usernames and repeated-message ratio.
-- Candidate score exposes chat, speech, loudness, visual, cross-signal and profile components.
-- Calm long monologues remain candidates without chat or loudness spikes.
-- Event evidence and latest signal state are persisted.
-
-## v0.17 — Media Fingerprint Synchronization
-- 16-band normalized log-spectral descriptors at 2 Hz; no raw audio persistence.
-- Up to three separated 18-second anchors.
-- Bounded FFmpeg VOD audio-window decode.
-- Spectral + spectral-change matching, ambiguity rejection and multi-anchor drift fitting.
-- Progress, cancellation, retry/resume and piecewise live-to-VOD map.
+## v0.13–v0.17 — Live Scout and synchronization
+- User-selected source capture with lightweight audio/chat/frame signals.
+- Managed Playwright Chromium profile and selected-tab capture.
+- Live-to-VOD recovery and bounded multi-anchor media fingerprint synchronization.
+- No Whisper/LLM during live capture; full-stream recording is not required.
 
 ## v0.18 — Quick Scan & Creator Studio
-- Full VOD or absolute time-range scan.
-- Radar without Whisper; Deep Scan with faster-whisper.
-- Partial rescan merge preserves candidates and review decisions outside the scanned interval.
-- Candidate Browser with real VOD preview, signal breakdown, top-10 non-overlapping selection and editable boundaries.
-- Quick Export creates separate MP4s.
+- Full VOD or absolute range scan; Radar without Whisper, Deep Scan with faster-whisper.
+- Partial rescan merge, candidate browser, real Twitch preview, top-10 non-overlapping selection and Quick Export.
+- 150/150 automated tests in eleven isolated groups.
 
 ## v0.19 — Candidate Refinement
 - Deep Scan only selected candidates, with bounded context and merged windows.
 - Preserve candidate IDs and original Radar score.
 - Three actual still frames per selected candidate.
 - Transcript, speech density and frame strips in Candidate Browser.
+- 157/157 automated tests in twelve isolated groups.
 
-## v0.20 — Batch Creator Studio (implemented in runnable archive)
+## v0.20 — Batch Creator Studio
 - Segment Cutter splits local videos or Twitch VOD by duration or equal count, supports time range and overlap.
 - Each segment becomes a separate MP4 with segments.json and technical report.
 - 9:16 Center + Blur, Contain and Crop layouts.
 - Manual Webcam Lift with crop selection, four corner positions and optional blur mask at original position.
 - Local faster-whisper subtitles as SRT sidecar or burn-in.
-- Quick Export gains Blur and subtitle options.
-- Dedicated Batch Creator UI with live local preview, output canvas preview and part-count summary.
-- **168/168 automated tests passed** in thirteen isolated groups.
+- Dedicated Batch Creator UI with live local preview and part-count summary.
+- 168/168 automated tests in thirteen isolated groups.
 
-Runnable artifact: Twitch_AI_Clipper_v0.20.0_Batch_Creator_Studio.zip. Package checksum and QA details are in docs/artifacts/v0.20-release.md.
+## v0.21 — Smart Reframing & Subtitle Studio (implemented in runnable archive)
+- Optional local OpenCV Haar face scan, default 2-second sample interval, max 1,800 samples.
+- Smoothed face-follow keyframes and a suggested stable webcam crop; user confirmation is mandatory.
+- Smart Crop FFmpeg filter with interpolated face coordinates and segment-relative timebase.
+- Subtitle Studio edits SRT cue text/timing, saves sidecars and burns corrected captions into a separate MP4.
+- Persistent exact-range ASR cache, max 5,000 entries, cleared when source is deleted.
+- Batch Creator and Subtitle Studio are visible in main navigation; version labels updated to 0.21.0.
+- **182/182 automated tests passed** in fourteen isolated groups.
+
+Runnable artifact: `Twitch_AI_Clipper_v0.21.0_Smart_Reframing_Subtitle_Studio.zip`. Package checksum and QA details are in `docs/artifacts/v0.21-release.md`.
 
 Not verified on real Twitch/Windows:
-- Interactive UI behavior (Chromium navigation was blocked in the build environment).
-- Real faster-whisper runtime and transcription quality.
+- Interactive Chromium UI smoke (local navigation blocked in the build environment).
+- Smart Reframing speed and detection quality on target Windows hardware / real streamer webcam overlays.
+- Real faster-whisper speed and transcription quality on the target PC.
 - Twitch HLS seek precision for remote segment boundaries.
-- One-hour source throughput on the target Windows PC.
+- Eight-hour VOD throughput.
 
-## v0.21 — Smart Reframing & Subtitle Studio (next priority)
-- Automatic face/object tracking and dynamic webcam positioning.
-- Keyframed webcam movement for long segments.
-- Safe-area-aware reframing for vertical gameplay, preserving HUD and important image regions.
-- Subtitle preview/editor, timing correction, positioning and style controls.
-- ASR cache to avoid repeating Whisper on re-export.
-- Apply saved composition/subtitle presets to multiple exports.
+## v0.22 — Creator Presets & Subtitle Workflow (planned)
+- Saved export presets per creator/source: aspect, layout, webcam geometry, subtitle style and position.
+- Apply one preset to many selected segments without repeating setup.
+- Subtitle cue splitting/merging and keyboard shortcuts; better timing nudging.
+- Extend ASR cache to candidate refinement and safe reuse across overlapping ranges.
+- Better local preview of safe areas and subtitle line breaks.
 
-## v0.22 — Mass Export & Preset Library
-- Saved channel/creator profiles.
-- Batch queue across multiple sources.
-- Re-export selected files without repeating ASR.
-- Automatic naming/folder templates and disk-space preflight.
+## v0.23 — Faster Production Pipeline (planned)
+- Separate low-cost proxy generation from final HQ render.
+- Bounded parallel export workers with CPU/RAM limits; no parallel Whisper model copies by default.
+- Reuse one ASR pass for adjacent batch segments where it is cheaper than per-segment decode.
+- Export resume and retry failed segments without redoing completed ones.
+- Progress report with download, ASR, layout, encode and QA timings.
 
 ## P2/P3 — later
 - Diversity Engine: select different moments instead of similar clips.
