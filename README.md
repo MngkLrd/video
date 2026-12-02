@@ -4,55 +4,47 @@ Local-first Windows application for automatic Twitch VOD and livestream highligh
 
 ## Current runnable release
 
-- **v0.22.0 Live Scout Operator Console**
-- Artifact: `Twitch_AI_Clipper_v0.22.0_Live_Scout_Operator_Console.zip`
-- Package: 128 files; 401,423 bytes.
-- SHA-256: `47a748820ed62434d77ca99358311bd58c22ddd945cca226aeb000f7a8d1c7d6`
-- **187/187 automated tests passed** in fourteen isolated groups.
-- Python compileall, JavaScript syntax, HTML/CSS parsing and extension manifest validation passed.
-- Interactive Chromium UI smoke and real Twitch/Windows capture remain manual validation items.
+- **v0.23.0 Windows Launcher & Managed Runtime**
+- Installer: `Twitch_AI_Clipper_v0.23.0_Installer.zip` — 1,268,549 bytes.
+- Standalone: `Launcher.exe` — 475,136 bytes, self-extracting Windows x64 GUI bootstrap.
+- App source: `Twitch_AI_Clipper_App_v0.23.0.zip` — 403,742 bytes.
+- Launcher update bundle: `Twitch_AI_Clipper_Launcher_v0.23.0.zip` — 436,662 bytes.
+- SHA-256 Installer: `07bcdb8cdaf1c49d4e4707666da7ade7d1343d42b30d759a243708b3d64c7932`
+- SHA-256 Launcher.exe: `b0ea454a5dfe5f73f9c79d6d7a88e19907826fa7837d010ab623840904f2b473`
+- **193/193 automated tests passed** in fifteen isolated groups.
+- Python compileall, JavaScript syntax, HTML/CSS parsing, extension manifest validation and local FFmpeg benchmark smoke passed.
 
-The ZIP is the full runnable source snapshot delivered for v0.22.0. This GitHub repository tracks architecture, release and QA documentation; application source files are packaged in the ZIP and are not mirrored individually here. See `docs/artifacts/v0.22-release.md`.
+The self-extracting EXE embeds the v0.23 app ZIP, SHA sidecar and PowerShell setup scripts. It can be run standalone. The full Installer ZIP additionally includes instructions, source and separate archives.
 
-## v0.22 Live Scout Operator Console
+This repository tracks architecture, release and QA documentation; the complete runnable application source is delivered in the App ZIP and is not mirrored file-by-file in this docs branch.
 
-- **Telemetry health:** armed / waiting / healthy / delayed / lost / stopped states, last-packet age and a visible warning when the heartbeat becomes stale.
-- **Managed Chromium panel:** refreshes every 3 seconds and when it becomes visible; shows the selected Twitch tab, audio availability, chat-region selection and usable audio-fingerprint count.
-- **Manual markers:** add a human-selected event with an optional note and 0–120 seconds of pre/post context (defaults 25/30 seconds).
-- **M shortcut:** mark the current moment from the main Live Scout page, except when focus is inside a text/select/contenteditable control.
-- **VOD Recovery:** manual markers are high-priority candidates independent of the automatic score. Their requested post-roll is retained and bounded by the archived VOD duration.
-- No full-stream recording, live Whisper/LLM or CS2 game-event recognition was added.
+## v0.23 Windows Launcher & Managed Runtime
 
-## v0.21 Smart Reframing & Subtitle Studio
+- Private Python 3.13.17 x64 runtime and per-version virtual environments.
+- App install root: `%LOCALAPPDATA%\\Programs\\Twitch AI Clipper`.
+- Workspace: `%USERPROFILE%\\Videos\\Twitch AI Clipper`.
+- Base dependency install and optional Whisper, Managed Chromium, OCR and OpenCV components.
+- GitHub Releases updater with SHA-256 sidecars, safe extraction, version staging, rollback and SQLite snapshots.
+- Legacy `user_data` import, Start Menu shortcut, server launch/stop and workspace open.
+- Local FFmpeg benchmark estimates audio decode and vertical H.264 render time for 2-hour and 8-hour videos.
 
-- Optional local OpenCV Haar face sampling on a local video. Default sampling interval is 2 seconds, capped at 1,800 samples.
-- Smoothed face-follow keyframes and a suggested stable webcam rectangle; user confirmation is mandatory.
-- Smart Crop FFmpeg filter with interpolated face coordinates and segment-relative timebase.
-- Subtitle Studio edits SRT cue text/timing, saves sidecars and burns corrected captions into a separate MP4.
-- Persistent exact-range ASR cache, max 5,000 entries, cleared when source is deleted.
+## Existing production workflow
 
-## v0.20 Batch Creator baseline
+- **Live Scout:** selected Twitch tab observation, low-cost audio/chat/visual signals, manual event markers and post-stream VOD Recovery. No full-stream recording or live Whisper/LLM.
+- **Radar / Deep Scan:** acoustic discovery and selective local faster-whisper analysis.
+- **Segment Cutter:** fixed-duration or equal-count batch splitting, time range and overlap.
+- **9:16 layouts:** Center + Blur, Contain and Crop.
+- **Webcam Lift:** manual webcam crop, corner placement and optional blur mask at original position.
+- **Smart Reframing:** local OpenCV face sampling and FFmpeg Smart Crop.
+- **Subtitle Studio:** edit SRT text/timing and burn corrected subtitles into a separate MP4.
+- **ASR cache:** exact-range/model/language reuse.
 
-- Split a local video or Twitch VOD by fixed duration or equal part count.
-- Export one MP4 per segment with optional time range and overlap.
-- 9:16 Center + Blur, Contain and Crop layouts.
-- Manual Webcam Lift with crop selection, four corner positions and optional blur mask at original position.
-- Local faster-whisper subtitles as SRT sidecar or burn-in.
+## Explicit validation boundaries
 
-## Accuracy and scope boundaries
+- Launcher.exe is unsigned; SmartScreen may show an unknown-publisher warning.
+- PowerShell Windows Forms UI, Python installer, winget/FFmpeg and Playwright still require target Windows smoke validation.
+- Auto-updater is wired, but future stable GitHub Release assets must be published with the documented App ZIP and SHA sidecar names.
+- The FFmpeg benchmark is local-file only; it is not Twitch HLS, full Radar or Whisper throughput.
+- Real 2-hour and 8-hour Twitch VOD throughput is not yet measured.
 
-- Live Scout health confirms telemetry freshness, not editorial quality of a candidate.
-- Manual markers store timestamps and notes only; they do not record video. A saved Twitch VOD is required for later media recovery.
-- The server still interrupts a session after 90 seconds without telemetry; the UI warns earlier.
-- Real Twitch tabCapture, eight-hour VOD throughput, HLS seek precision and synchronization accuracy require validation on the target Windows PC.
-- Haar Cascade remains a lightweight face detector and does not interpret CS2 HUD, killfeed or game events.
-- ASR cache is exact-range only; changed clip boundaries produce new entries.
-
-## Product direction
-
-Two input modes share one editorial pipeline:
-
-1. **VOD mode** — analyze an existing Twitch VOD, build a Duration-First compilation and export selected ranges.
-2. **Live Scout mode** — monitor one user-selected Twitch tab in a dedicated Playwright Chromium profile. Detect candidate moments cheaply from chat, audio and sampled video; after the stream, align candidates to the archived VOD and selectively download source ranges.
-
-See `docs/roadmap.md`, `docs/architecture/live-scout.md`, `docs/architecture/managed-tab-capture.md`, `docs/architecture/media-fingerprint-sync.md`, `docs/architecture/live-scout-operator-console.md`, `docs/v0.22-implementation-summary.md` and `docs/v0.22-qa.md`.
+See `docs/roadmap.md`, `docs/architecture/windows-launcher.md`, `docs/v0.23-implementation-summary.md`, `docs/v0.23-qa.md` and `docs/artifacts/v0.23-release.md`.
