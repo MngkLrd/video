@@ -30,11 +30,12 @@ WEBCAM_REFERENCE = {"frame_w": 1728, "frame_h": 992, "x": 1380, "y": 325, "w": 3
 FONT_DIR = "/usr/share/fonts/truetype/dejavu"
 SUBTITLE_STYLE = (
     "Style: Default,DejaVu Sans,62,&H00FFFFFF,&H0000FFFF,&H00101010,"
-    "&H00000000,-1,0,0,0,100,100,0,0,1,5,2,2,70,70,410,1"
+    "&H00000000,-1,0,0,0,100,100,0,0,1,5,2,2,70,70,560,1"
 )
 PROFANITY_PREFIXES = (
-    "бляд", "блять", "залуп", "золуп", "хуй", "хуя", "хуе", "хуё",
-    "пизд", "еб", "ёб", "наху", "заеб"
+    "бляд", "блять", "бля", "залуп", "золуп", "хуй", "хуя", "хуе", "хуё",
+    "пизд", "еб", "ёб", "наху", "заеб", "сука", "суки", "суку", "суке",
+    "сукой", "суч"
 )
 
 def run(args):
@@ -114,7 +115,8 @@ def censored_word_text(words):
             i += 1
             continue
         if is_profanity(token):
-            output.append("***")
+            punctuation = re.search(r"[.,!?;:…]+$", token)
+            output.append("***" + (punctuation.group(0) if punctuation else ""))
             i += 1
             continue
         combined = token
@@ -128,7 +130,9 @@ def censored_word_text(words):
                 matched_end = j
                 break
         if matched_end is not None:
-            output.append("***")
+            last_token = words[matched_end].get("text", "")
+            punctuation = re.search(r"[.,!?;:…]+$", last_token)
+            output.append("***" + (punctuation.group(0) if punctuation else ""))
             i = matched_end + 1
         else:
             output.append(token)
