@@ -288,7 +288,7 @@ def render_vertical(src, dest, duration, fps, ass_path, panel):
     run([
         FFMPEG, "-hide_banner", "-loglevel", "error", "-y", "-i", str(src),
         "-t", f"{duration:.3f}", "-filter_complex", graph, "-map", "[v]", "-map", "0:a?",
-        "-c:v", "libx264", "-preset", "slow", "-crf", "16", "-r", f"{fps:.3f}",
+        "-c:v", "libx264", "-preset", "medium", "-crf", "16", "-r", f"{fps:.3f}",
         "-profile:v", "high", "-pix_fmt", "yuv420p",
         "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
         "-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-movflags", "+faststart", str(dest)
@@ -352,8 +352,8 @@ def main():
     panel = {"frame": (width, height), "crop": crop}
     print(f"Source: {width}x{height}, {duration:.3f}s, {fps:.3f}fps, webcam crop={crop}", flush=True)
 
-    print("Loading faster-whisper large-v3-turbo (CPU int8)", flush=True)
-    model = WhisperModel("large-v3-turbo", device="cpu", compute_type="int8")
+    print("Loading faster-whisper small (cached CPU int8)", flush=True)
+    model = WhisperModel("small", device="cpu", compute_type="int8")
     print("Transcribing Russian speech; low-confidence word tokens are retained for profanity detection", flush=True)
     segments, info = model.transcribe(
         str(src), language="ru", beam_size=5, word_timestamps=True,
