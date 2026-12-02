@@ -33,11 +33,11 @@ jobs:
           python -m pip install --upgrade yt-dlp imageio-ffmpeg faster-whisper
           python -c "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())"
 
-      - name: Cache large-v3-turbo model
+      - name: Restore cached small model
         uses: actions/cache@v4
         with:
           path: ~/.cache/huggingface/hub
-          key: whisper-large-v3-turbo-faster-whisper-v1
+          key: whisper-small-faster-whisper-v1
 
       - name: Download, transcribe, censor and render Short
         run: python tools/strogo_single_clip_short.py
