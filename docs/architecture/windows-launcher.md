@@ -1,4 +1,4 @@
-# Windows Launcher & Managed Runtime — v0.23.0
+# Windows Launcher & Managed Runtime — v0.24.0
 
 ## Install layout
 - Install root: `%LOCALAPPDATA%\\Programs\\Twitch AI Clipper`.
@@ -31,6 +31,7 @@ The app's existing `Data\\imports` and `Data\\downloads` paths are connected to 
 - Reads stable GitHub Releases for `MngkLrd/video`; ignores drafts and prereleases.
 - Required assets: `Twitch_AI_Clipper_App_vX.Y.Z.zip` and `.sha256`.
 - Optional self-updating launcher assets: `Twitch_AI_Clipper_Launcher_vX.Y.Z.zip` and `.sha256`.
+- The launcher update bundle uses `bootstrap/Launcher.exe`, `bootstrap/Launcher.ps1`, `bootstrap/bootstrap.ps1`, and `bootstrap/update.ps1` paths so it replaces the active bootstrap files.
 - Verifies SHA before extraction; checks archive paths; stages new app versions.
 - Retains current plus two previous versions.
 - Rollback restores a matching pre-upgrade SQLite snapshot when available and preserves the current database as a rollback-safety copy.
@@ -43,3 +44,4 @@ Measures three local FFmpeg audio-decode samples and one short vertical H.264 re
 - Launcher.exe is unsigned; SmartScreen may warn.
 - Updater trusts stable GitHub Release assets from this repository and verifies the published SHA sidecar.
 - Windows runtime installation, winget behavior, Playwright and actual UI need target-PC validation.
+- Stable GitHub Release assets are not yet published, so automatic update discovery is not live yet.
