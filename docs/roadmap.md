@@ -38,32 +38,39 @@
 - Dedicated Batch Creator UI with live local preview and part-count summary.
 - 168/168 automated tests in thirteen isolated groups.
 
-## v0.21 — Smart Reframing & Subtitle Studio (implemented in runnable archive)
+## v0.21 — Smart Reframing & Subtitle Studio
 - Optional local OpenCV Haar face scan, default 2-second sample interval, max 1,800 samples.
 - Smoothed face-follow keyframes and a suggested stable webcam crop; user confirmation is mandatory.
 - Smart Crop FFmpeg filter with interpolated face coordinates and segment-relative timebase.
 - Subtitle Studio edits SRT cue text/timing, saves sidecars and burns corrected captions into a separate MP4.
 - Persistent exact-range ASR cache, max 5,000 entries, cleared when source is deleted.
-- Batch Creator and Subtitle Studio are visible in main navigation; version labels updated to 0.21.0.
-- **182/182 automated tests passed** in fourteen isolated groups.
+- 182/182 automated tests in fourteen isolated groups.
 
-Runnable artifact: `Twitch_AI_Clipper_v0.21.0_Smart_Reframing_Subtitle_Studio.zip`. Package checksum and QA details are in `docs/artifacts/v0.21-release.md`.
+## v0.22 — Live Scout Operator Console (implemented in runnable archive)
+- Telemetry freshness health: armed / waiting / healthy / delayed / lost, last-packet age and visible early warning.
+- Managed Chromium control panel refreshes every 3 seconds and when it becomes visible; exposes audio/chat/fingerprint status.
+- Manual markers with optional note and configurable 0–120-second pre/post context; defaults 25/30 seconds.
+- M shortcut on the main Live Scout page, ignored inside input controls.
+- Manual markers are high-priority VOD Recovery candidates independent of automatic score; requested post-roll is retained and clamped to VOD duration.
+- Existing no-full-stream-recording policy and no-live-ASR policy are preserved.
+- **187/187 automated tests passed** in fourteen isolated groups.
+
+Runnable artifact: `Twitch_AI_Clipper_v0.22.0_Live_Scout_Operator_Console.zip`. Checksum and QA details are in `docs/artifacts/v0.22-release.md`.
 
 Not verified on real Twitch/Windows:
-- Interactive Chromium UI smoke (local navigation blocked in the build environment).
-- Smart Reframing speed and detection quality on target Windows hardware / real streamer webcam overlays.
-- Real faster-whisper speed and transcription quality on the target PC.
-- Twitch HLS seek precision for remote segment boundaries.
-- Eight-hour VOD throughput.
+- Interactive Chromium UI smoke.
+- Multi-hour real Twitch tabCapture and audio output.
+- Eight-hour VOD throughput and HLS seek precision.
+- Drift/offset accuracy on a real archived broadcast.
 
-## v0.22 — Creator Presets & Subtitle Workflow (planned)
+## v0.23 — Creator Presets & Subtitle Workflow (planned)
 - Saved export presets per creator/source: aspect, layout, webcam geometry, subtitle style and position.
 - Apply one preset to many selected segments without repeating setup.
 - Subtitle cue splitting/merging and keyboard shortcuts; better timing nudging.
 - Extend ASR cache to candidate refinement and safe reuse across overlapping ranges.
 - Better local preview of safe areas and subtitle line breaks.
 
-## v0.23 — Faster Production Pipeline (planned)
+## v0.24 — Faster Production Pipeline (planned)
 - Separate low-cost proxy generation from final HQ render.
 - Bounded parallel export workers with CPU/RAM limits; no parallel Whisper model copies by default.
 - Reuse one ASR pass for adjacent batch segments where it is cheaper than per-segment decode.
