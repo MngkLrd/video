@@ -288,7 +288,7 @@ def render_vertical(src, dest, duration, fps, ass_path, panel):
     run([
         FFMPEG, "-hide_banner", "-loglevel", "error", "-y", "-i", str(src),
         "-t", f"{duration:.3f}", "-filter_complex", graph, "-map", "[v]", "-map", "0:a?",
-        "-c:v", "libx264", "-preset", "medium", "-crf", "16", "-r", f"{fps:.3f}",
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "16", "-r", f"{fps:.3f}",
         "-profile:v", "high", "-pix_fmt", "yuv420p",
         "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
         "-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-movflags", "+faststart", str(dest)
