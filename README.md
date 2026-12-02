@@ -5,14 +5,14 @@ Local-first Windows application for automatic Twitch VOD and livestream highligh
 ## Current runnable release
 
 - **v0.24.0 Creator Finishing Tools**
-- Installer: `Twitch_AI_Clipper_v0.24.0_Installer.zip` — 1,266,871 bytes.
-- Standalone: `Launcher.exe` — 477,184 bytes, self-extracting Windows x64 GUI bootstrap.
-- App source: `Twitch_AI_Clipper_App_v0.24.0.zip` — 405,575 bytes.
-- Launcher update bundle: `Twitch_AI_Clipper_Launcher_v0.24.0.zip` — 437,029 bytes.
-- SHA-256 Installer: `98e8a95e2fbea4d3c29f597c372435f56cce6606f928c4ecfacc7c200aeef951`
-- SHA-256 Launcher.exe: `07b67b430a7e7628e9aefbfc57f8ef036f82edb97364f0d6a5edc575697fa343`
-- SHA-256 App ZIP: `c40ddade56f1d05c907ca8a9f51dd1ba736192aca09bf35cf294274b2415820a`
-- SHA-256 Launcher bundle: `55459e4332746d3b92692619003c3c3e3d2a56f97cef31e821b062daec59147d`
+- Installer: `Twitch_AI_Clipper_v0.24.0_Installer.zip` — 856,750 bytes.
+- Standalone: `Launcher.exe` — 334,848 bytes, self-extracting Windows x64 GUI bootstrap.
+- App source: `Twitch_AI_Clipper_App_v0.24.0.zip` — 263,167 bytes.
+- Launcher update bundle: `Twitch_AI_Clipper_Launcher_v0.24.0.zip` — 300,204 bytes.
+- SHA-256 Installer: `e0fbccc57fa70731c73183db19d28d95f9b96b7f108e13a2f577ca983d088fbf`
+- SHA-256 Launcher.exe: `292505abc3150eb35329dadf71f4dbece86aee46f048208c76b4485b41067a55`
+- SHA-256 App ZIP: `8d5b6703797759c0de2a3b9f75c668186f0dfc37ff274290ef60d246ec26714a`
+- SHA-256 Launcher bundle: `dd69f7f28f09610a592f7b6debb9ec3fdd88e932108541eae14270d4f0b0bfce`
 - **195/195 automated tests passed** in fifteen isolated groups.
 - Python compileall, JavaScript syntax, HTML/CSS parsing, extension manifest validation and real FFmpeg finishing render passed.
 
