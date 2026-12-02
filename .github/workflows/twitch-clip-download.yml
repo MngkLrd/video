@@ -1,0 +1,70 @@
+name: Twitch clip download
+
+on:
+  push:
+    branches:
+      - work/twitch-clip-download-20261202
+    paths:
+      - .github/workflows/twitch-clip-download.yml
+  workflow_dispatch:
+    inputs:
+      clip_url:
+        description: Twitch clip URL
+        required: true
+        type: string
+        default: https://www.twitch.tv/strogo/clip/PopularUnsightlyNostrilRiPepperonis-qHDhyorDuHYEZkQK
+
+permissions:
+  contents: read
+
+concurrency:
+  group: twitch-clip-download
+  cancel-in-progress: false
+
+jobs:
+  download:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Install downloader and media tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          python -m pip install --upgrade yt-dlp
+
+      - name: Download Twitch clip
+        env:
+          CLIP_URL: ${{ github.event.inputs.clip_url || 'https://www.twitch.tv/strogo/clip/PopularUnsightlyNostrilRiPepperonis-qHDhyorDuHYEZkQK' }}
+        run: |
+          set -euo pipefail
+          echo "Downloading: $CLIP_URL"
+          yt-dlp --version
+          yt-dlp \
+            --no-playlist \
+            --no-part \
+            --extractor-retries 5 \
+            --fragment-retries 5 \
+            --retry-sleep 2 \
+            --format "bv*+ba/b" \
+            --merge-output-format mp4 \
+            --write-info-json \
+            --write-thumbnail \
+            --output "strogo-clip.%(ext)s" \
+            "$CLIP_URL"
+          FILE="$(find . -maxdepth 1 -type f -name 'strogo-clip.mp4' -print -quit)"
+          if [ -z "$FILE" ]; then
+            FILE="$(find . -maxdepth 1 -type f -name 'strogo-clip.*' ! -name '*.json' ! -name '*.jpg' ! -name '*.webp' -print -quit)"
+          fi
+          test -n "$FILE"
+          echo "Downloaded file: $FILE"
+          ffprobe -v error -show_entries format=duration,size:stream=codec_name,width,height,r_frame_rate -of json "$FILE" | tee clip-probe.json
+
+      - name: Upload source clip
+        uses: actions/upload-artifact@v4
+        with:
+          name: strogo-twitch-source
+          path: |
+            strogo-clip.*
+            clip-probe.json
+          if-no-files-found: error
+          retention-days: 7
