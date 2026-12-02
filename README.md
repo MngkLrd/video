@@ -6,8 +6,8 @@ Local-first Windows application for automatic Twitch VOD and livestream highligh
 
 - **v0.22.0 Live Scout Operator Console**
 - Artifact: `Twitch_AI_Clipper_v0.22.0_Live_Scout_Operator_Console.zip`
-- Package: 127 files; 400,489 bytes.
-- SHA-256: `c4ace4990a0f88e2645c67fb5a7cf88a15bb2c1dfe2b2934f2d8ef387bf2da18`
+- Package: 128 files; 401,225 bytes.
+- SHA-256: `ee4d55fd16f72e29e5939df8b30c84835ae58b5f58d44192b67db131d2f92237`
 - **187/187 automated tests passed** in fourteen isolated groups.
 - Python compileall, JavaScript syntax, HTML/CSS parsing and extension manifest validation passed.
 - Interactive Chromium UI smoke and real Twitch/Windows capture remain manual validation items.
