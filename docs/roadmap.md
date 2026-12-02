@@ -30,57 +30,54 @@
 - 157/157 automated tests in twelve isolated groups.
 
 ## v0.20 — Batch Creator Studio
-- Segment Cutter splits local videos or Twitch VOD by duration or equal count, supports time range and overlap.
-- Each segment becomes a separate MP4 with segments.json and technical report.
+- Segment Cutter splits local videos or Twitch VOD by fixed duration or equal count, supports time range and overlap.
+- Each segment becomes a separate MP4 with manifest and technical report.
 - 9:16 Center + Blur, Contain and Crop layouts.
 - Manual Webcam Lift with crop selection, four corner positions and optional blur mask at original position.
 - Local faster-whisper subtitles as SRT sidecar or burn-in.
-- Dedicated Batch Creator UI with live local preview and part-count summary.
 - 168/168 automated tests in thirteen isolated groups.
 
 ## v0.21 — Smart Reframing & Subtitle Studio
-- Optional local OpenCV Haar face scan, default 2-second sample interval, max 1,800 samples.
-- Smoothed face-follow keyframes and a suggested stable webcam crop; user confirmation is mandatory.
-- Smart Crop FFmpeg filter with interpolated face coordinates and segment-relative timebase.
+- Optional local OpenCV Haar face scan and face-follow keyframes.
 - Subtitle Studio edits SRT cue text/timing, saves sidecars and burns corrected captions into a separate MP4.
-- Persistent exact-range ASR cache, max 5,000 entries, cleared when source is deleted.
+- Persistent exact-range ASR cache.
 - 182/182 automated tests in fourteen isolated groups.
 
-## v0.22 — Live Scout Operator Console (implemented in runnable archive)
-- Telemetry freshness health: armed / waiting / healthy / delayed / lost, last-packet age and visible early warning.
-- Managed Chromium control panel refreshes every 3 seconds and when it becomes visible; exposes audio/chat/fingerprint status.
-- Manual markers with optional note and configurable 0–120-second pre/post context; defaults 25/30 seconds.
-- M shortcut on the main Live Scout page, ignored inside input controls.
-- Manual markers are high-priority VOD Recovery candidates independent of automatic score; requested post-roll is retained and clamped to VOD duration.
-- Existing no-full-stream-recording policy and no-live-ASR policy are preserved.
-- **187/187 automated tests passed** in fourteen isolated groups.
+## v0.22 — Live Scout Operator Console
+- Telemetry freshness health, last-packet age and visible early warning.
+- Managed Chromium health panel.
+- Manual markers with optional note and 0–120-second pre/post context.
+- M shortcut and high-priority VOD Recovery markers.
+- 187/187 automated tests in fourteen isolated groups.
 
-Runnable artifact: `Twitch_AI_Clipper_v0.22.0_Live_Scout_Operator_Console.zip`. Checksum and QA details are in `docs/artifacts/v0.22-release.md`.
+## v0.23 — Windows Launcher & Managed Runtime (implemented in runnable archive)
+- Self-extracting Windows x64 Launcher embeds the app ZIP and setup scripts.
+- Private Python runtime, per-version venv, base dependencies and optional component manager.
+- Separate app install root and user workspace.
+- GitHub Releases updater with SHA-256, safe extraction, staged version install and rollback.
+- SQLite snapshots before update and restore on rollback; legacy user_data import.
+- Start Menu shortcut and local FFmpeg 2h/8h benchmark.
+- **193/193 automated tests passed** in fifteen isolated groups.
 
-Not verified on real Twitch/Windows:
-- Interactive Chromium UI smoke.
-- Multi-hour real Twitch tabCapture and audio output.
-- Eight-hour VOD throughput and HLS seek precision.
-- Drift/offset accuracy on a real archived broadcast.
+Runnable artifacts and checksums are recorded in `docs/artifacts/v0.23-release.md`.
 
-## v0.23 — Creator Presets & Subtitle Workflow (planned)
-- Saved export presets per creator/source: aspect, layout, webcam geometry, subtitle style and position.
-- Apply one preset to many selected segments without repeating setup.
-- Subtitle cue splitting/merging and keyboard shortcuts; better timing nudging.
-- Extend ASR cache to candidate refinement and safe reuse across overlapping ranges.
-- Better local preview of safe areas and subtitle line breaks.
+Not verified on target Windows:
+- PowerShell UI and actual Launcher.exe execution.
+- Python installer, winget FFmpeg and Playwright install.
+- GitHub Release update/rollback cycle; release assets are not published yet.
+- Real 2-hour and 8-hour Twitch VOD throughput.
 
-## v0.24 — Faster Production Pipeline (planned)
-- Separate low-cost proxy generation from final HQ render.
-- Bounded parallel export workers with CPU/RAM limits; no parallel Whisper model copies by default.
-- Reuse one ASR pass for adjacent batch segments where it is cheaper than per-segment decode.
-- Export resume and retry failed segments without redoing completed ones.
-- Progress report with download, ASR, layout, encode and QA timings.
+## v0.24 — Creator Finishing Tools (next)
+- Optional mirror of the full composition, including Webcam Lift.
+- Neutral-gray finishing veil from 0–10%, default 0%.
+- Batch Creator preview and Quick Export controls.
+- Burn-in subtitles remain readable because they are applied after visual effects.
 
 ## P2/P3 — later
+- Creator presets and batch apply.
+- Faster production pipeline: bounded parallel exports, shared ASR, resume/retry.
 - Diversity Engine: select different moments instead of similar clips.
 - CS2 killfeed/score/ace/clutch/comeback recognition.
-- Semantic linking of several rounds into one story.
 
 Game-event CV does not block the mass-production workflow and is deliberately not a P0/P1 dependency.
 
