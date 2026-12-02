@@ -1,0 +1,52 @@
+name: Twitch clips compilation Shorts
+
+on:
+  push:
+    branches:
+      - task/shorts-timestamps-2945953946
+    paths:
+      - .github/workflows/twitch-clips-compilation.yml
+      - tools/twitch_clips_compilation.py
+
+permissions:
+  contents: read
+
+concurrency:
+  group: twitch-clips-compilation-strogo
+  cancel-in-progress: true
+
+jobs:
+  build-compilation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Checkout isolated task branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install yt-dlp, FFmpeg and Whisper
+        run: |
+          python -m pip install --upgrade yt-dlp imageio-ffmpeg faster-whisper
+          python -c "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())"
+
+      - name: Cache Whisper model
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface/hub
+          key: whisper-small-faster-whisper-v1
+
+      - name: Download, subtitle, censor and assemble supplied Twitch clips
+        run: python tools/twitch_clips_compilation.py
+
+      - name: Upload finished compilation and review files
+        uses: actions/upload-artifact@v4
+        with:
+          name: strogo-twitch-clips-compilation
+          path: out_clips/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
