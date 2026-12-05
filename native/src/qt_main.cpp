@@ -99,6 +99,14 @@ class Backend final : public QObject {
     Q_PROPERTY(QVariantMap components READ components NOTIFY componentsChanged)
     Q_PROPERTY(QVariantList captionFonts READ captionFonts NOTIFY captionCatalogChanged)
     Q_PROPERTY(QVariantList captionPresets READ captionPresets NOTIFY captionCatalogChanged)
+    Q_PROPERTY(QVariantMap settings READ settings NOTIFY settingsChanged)
+    Q_PROPERTY(QVariantMap productionPreferences READ productionPreferences NOTIFY productionPreferencesChanged)
+    Q_PROPERTY(QVariantList liveSessions READ liveSessions NOTIFY liveChanged)
+    Q_PROPERTY(QVariantMap liveDetail READ liveDetail NOTIFY liveChanged)
+    Q_PROPERTY(QVariantMap liveBrowser READ liveBrowser NOTIFY liveChanged)
+    Q_PROPERTY(QString liveSelected READ liveSelected NOTIFY liveChanged)
+    Q_PROPERTY(QString liveNotice READ liveNotice NOTIFY liveChanged)
+    Q_PROPERTY(bool liveBusy READ liveBusy NOTIFY liveChanged)
     Q_PROPERTY(bool recording READ recording NOTIFY recordingChanged)
     Q_PROPERTY(int recordingSeconds READ recordingSeconds NOTIFY recordingChanged)
     Q_PROPERTY(bool dspBusy READ dspBusy NOTIFY dspChanged)
@@ -147,6 +155,153 @@ public:
             if(failed||!o.value("ok").toBool()){setNotice(o.value("error").toString(err));return;}
             captionFonts_=o.value("fonts").toArray().toVariantList();captionPresets_=o.value("presets").toArray().toVariantList();emit captionCatalogChanged();emit captionFontImported(o.value("id").toString());setNotice("Шрифт добавлен.");
         });
+    }
+    QVariantMap settings()const{return settings_;}
+    QVariantMap productionPreferences()const{return productionPreferences_;}
+    QVariantList liveSessions()const{return liveSessions_;}
+    QVariantMap liveDetail()const{return liveDetail_;}
+    QVariantMap liveBrowser()const{return liveBrowser_;}
+    QString liveSelected()const{return liveSelected_;}
+    QString liveNotice()const{return liveNotice_;}
+    bool liveBusy()const{return liveBusy_;}
+    Q_INVOKABLE void refreshSettings(){
+        if(base_.isEmpty()||settingsBusy_)return;
+        settingsBusy_=true;request("/api/state",{},false,[this](const QJsonObject&o,const QString&e){
+            settingsBusy_=false;if(!e.isEmpty()){setNotice(e);return;}
+            settings_=o.value("settings").toObject().toVariantMap();emit settingsChanged();
+        });
+    }
+    Q_INVOKABLE void saveSettings(const QVariantMap &data,bool portable=false){
+        if(!connected_||settingsBusy_)return;
+        settingsBusy_=true;request(portable?"/api/settings/portable-export":"/api/settings",QJsonObject::fromVariantMap(data),true,[this](const QJsonObject&o,const QString&e){
+            settingsBusy_=false;if(!e.isEmpty()){setNotice(e);return;}
+            settings_=o.value("settings").toObject().toVariantMap();emit settingsChanged();setNotice("Настройки сохранены.");
+        });
+    }
+    Q_INVOKABLE void openFolder(const QString &kind,const QString &jobId){
+        if(!connected_||!QStringList{"exports","timeline_export","job","downloads","imports","data"}.contains(kind))return;
+        request("/api/open-dir",{{"kind",kind},{"job_id",jobId}},true,[this](const QJsonObject&,const QString&e){if(!e.isEmpty())setNotice(e);});
+    }
+    Q_INVOKABLE void loadProductionPreferences(){
+        if(base_.isEmpty()||prefsLoading_)return;
+        prefsLoading_=true;request("/api/production/preferences",{},false,[this](const QJsonObject&o,const QString&e){
+            prefsLoading_=false;if(!e.isEmpty())return;
+            productionPreferences_=o.value("preferences").toObject().toVariantMap();emit productionPreferencesChanged();
+        });
+    }
+    Q_INVOKABLE void saveProductionPreferences(const QVariantMap &values){
+        if(!connected_)return;
+        auto p=QJsonObject::fromVariantMap(values);
+        for(const auto &key:QStringList{"url","source_id","folder_path","range_start_seconds","range_end_seconds","webcam_crop","refresh_analysis"})p.remove(key);
+        request("/api/production/preferences",{{"preferences",p}},true,[this,p](const QJsonObject&,const QString&e){
+            if(!e.isEmpty()){setNotice(e);return;}productionPreferences_=p.toVariantMap();setNotice("Параметры нарезки сохранены.");
+        });
+    }
+    Q_INVOKABLE void requestProductionPlan(const QString &id){
+        if(!validId(id))return;
+        request("/api/production/jobs/"+id+"/selection",{},false,[this,id](const QJsonObject&o,const QString&e){emit productionPlanReady(id,o.value("selection").toObject().toVariantMap(),e);});
+    }
+    Q_INVOKABLE void refreshLive(){
+        if(base_.isEmpty()||livePolling_||liveBusy_)return;
+        livePolling_=true;
+        request("/api/live-scout/sessions",{},false,[this](const QJsonObject&o,const QString&e){
+            if(!e.isEmpty()){livePolling_=false;liveNotice_=e;emit liveChanged();return;}
+            liveSessions_=o.value("sessions").toArray().toVariantList();
+            bool found=false;for(const auto &v:liveSessions_)if(v.toMap().value("id").toString()==liveSelected_)found=true;
+            if(!found){liveSelected_.clear();for(const auto&v:liveSessions_)if(v.toMap().value("status").toString()=="capturing"){liveSelected_=v.toMap().value("id").toString();break;}
+                if(liveSelected_.isEmpty()&&!liveSessions_.isEmpty())liveSelected_=liveSessions_.first().toMap().value("id").toString();}
+            request("/api/live-scout/browser/status",{},false,[this](const QJsonObject&b,const QString&err){
+                if(err.isEmpty())liveBrowser_=b.toVariantMap();
+                const auto id=liveSelected_;
+                if(!validId(id)){liveDetail_.clear();livePolling_=false;emit liveChanged();return;}
+                request("/api/live-scout/"+id,{},false,[this,id](const QJsonObject&d,const QString&error){
+                    livePolling_=false;if(id==liveSelected_){if(error.isEmpty())liveDetail_=d.toVariantMap();else liveNotice_=error;}
+                    emit liveChanged();
+                });
+            });
+        });
+    }
+    Q_INVOKABLE void selectLive(const QString &id){
+        if(!validId(id)||liveBusy_)return;
+        liveSelected_=id;liveDetail_.clear();emit liveChanged();refreshLive();
+    }
+    Q_INVOKABLE void startLive(const QString &channel,const QString &profile){
+        if(!connected_||liveBusy_||livePolling_)return;
+        liveBusy_=true;liveNotice_="Проверка активной сессии…";emit liveChanged();
+        request("/api/live-scout/sessions",{},false,[this,channel,profile](const QJsonObject&o,const QString&e){
+            if(!e.isEmpty()){finishLive(e);return;}
+            for(const auto &v:o.value("sessions").toArray()){
+                const auto s=v.toObject();if(s.value("status").toString()=="capturing"){liveSelected_=s.value("id").toString();finishLive("Сначала остановите активную сессию.");return;}
+            }
+            request("/api/live-scout/start",{{"channel",channel},{"profile",profile},{"capture_surface","browser"}},true,[this,channel](const QJsonObject&s,const QString&error){
+                if(!error.isEmpty()){finishLive(error);return;}
+                const auto id=s.value("session").toObject().value("id").toString();liveSelected_=id;
+                if(!validId(id)){finishLive("Некорректный ID сессии.");return;}
+                liveNotice_="Запуск отдельного Chromium…";emit liveChanged();
+                request("/api/live-scout/browser/launch",{{"channel",channel}},true,[this,id](const QJsonObject&b,const QString&err){
+                    if(!err.isEmpty()){request("/api/live-scout/stop",{{"session_id",id}},true,[this,err](const QJsonObject&,const QString&stopError){finishLive(err+(stopError.isEmpty()?QString():QString(" / ")+stopError));});return;}
+                    liveBrowser_=b.toVariantMap();
+                    request("/api/live-scout/browser/control-panel",{},true,[this](const QJsonObject&,const QString&panelError){
+                        finishLive(panelError.isEmpty()?"Chromium открыт. Выберите Twitch-вкладку в панели захвата.":"Chromium открыт. Откройте панель захвата вручную: "+panelError);
+                    });
+                });
+            });
+        });
+    }
+    Q_INVOKABLE void liveAction(const QString &action,const QVariantMap &params){
+        static const QStringList allowed{"browser/control-panel","stop","marker","vod","align","fingerprint-align","recover"};
+        if(!connected_||liveBusy_||!allowed.contains(action))return;
+        if(action!="browser/control-panel"&&!validId(liveSelected_))return;
+        auto p=QJsonObject::fromVariantMap(params);if(action!="browser/control-panel")p.insert("session_id",liveSelected_);
+        liveBusy_=true;liveNotice_="Выполняется запрос…";emit liveChanged();
+        request("/api/live-scout/"+action,p,true,[this,action](const QJsonObject&o,const QString&e){
+            if(!e.isEmpty()){finishLive(e);return;}
+            QString msg="Готово.";
+            if(action=="align"){const auto s=o.value("summary").toObject();msg=QString("Сопоставлено: %1 диапазонов, %2 мин.").arg(s.value("count").toInt()).arg(s.value("duration_seconds").toDouble()/60.,0,'f',1);}
+            if(action=="recover"||action=="fingerprint-align")msg="Задача поставлена в очередь: "+o.value("id").toString();
+            if(action=="stop")msg="Сессия остановлена. Архив VOD можно привязать.";
+            if(action=="marker")msg="Момент отмечен.";
+            finishLive(msg);refresh();
+        });
+    }
+    Q_INVOKABLE QString readNativeDraft(){
+        const auto path=nativeDraftPath();if(path.isEmpty())return {};
+        QFile f(path);if(!f.open(QIODevice::ReadOnly)||f.size()>5000000)return {};
+        auto bytes=f.readAll();return QJsonDocument::fromJson(bytes).isObject()?QString::fromUtf8(bytes):QString();
+    }
+    Q_INVOKABLE bool writeNativeDraft(const QString &json){
+        if(json.size()>5000000||!QJsonDocument::fromJson(json.toUtf8()).isObject())return false;
+        const auto path=nativeDraftPath();if(path.isEmpty())return false;
+        QSaveFile f(path);const auto bytes=json.toUtf8();return f.open(QIODevice::WriteOnly)&&f.write(bytes)==bytes.size()&&f.commit();
+    }
+    Q_INVOKABLE QVariantList importSrt(const QUrl &url,double duration){
+        QVariantList rows;if(!url.isLocalFile())return rows;
+        QFile f(url.toLocalFile());if(!f.open(QIODevice::ReadOnly)||f.size()>8000000){setNotice("SRT недоступен или слишком большой.");return rows;}
+        QString text=QString::fromUtf8(f.readAll());if(text.startsWith(QChar(0xfeff)))text.remove(0,1);
+        text.replace("\r\n","\n");text.replace('\r','\n');
+        const QRegularExpression clock(R"(^(\d{1,3}):(\d{2}):(\d{2})[,.](\d{3})\s*-->\s*(\d{1,3}):(\d{2}):(\d{2})[,.](\d{3})(?:\s.*)?$)");
+        auto time=[](const QRegularExpressionMatch&m,int i){return m.captured(i).toInt()*3600.+m.captured(i+1).toInt()*60.+m.captured(i+2).toInt()+m.captured(i+3).toInt()/1000.;};
+        for(const auto &block:text.split(QRegularExpression("\\n\\s*\\n"),Qt::SkipEmptyParts)){
+            auto lines=block.trimmed().split('\n');if(lines.isEmpty())continue;
+            int n=lines[0].trimmed().contains("-->")?0:1;
+            if(lines.size()<=n+1){setNotice("Неверная структура SRT.");return {};}
+            const auto m=clock.match(lines[n].trimmed());if(!m.hasMatch()){setNotice("Неверный таймкод SRT.");return {};}
+            double a=time(m,1),b=time(m,5);const auto caption=lines.mid(n+1).join("\n").trimmed();
+            if(m.captured(2).toInt()>59||m.captured(3).toInt()>59||m.captured(6).toInt()>59||m.captured(7).toInt()>59||a<0||b<=a||b-a>120||b>duration+.001||caption.isEmpty()||caption.size()>500||rows.size()>=10000){setNotice("SRT выходит за границы проекта или лимиты.");return {};}
+            rows.append(QVariantMap{{"start",a},{"end",b},{"text",caption}});
+        }
+        std::sort(rows.begin(),rows.end(),[](const QVariant&a,const QVariant&b){return a.toMap().value("start").toDouble()<b.toMap().value("start").toDouble();});
+        if(rows.isEmpty())setNotice("SRT не содержит субтитров.");return rows;
+    }
+    Q_INVOKABLE bool exportSrt(const QUrl &url,const QVariantList &rows){
+        if(!url.isLocalFile()||rows.isEmpty()||rows.size()>10000)return false;
+        auto stamp=[](double t){const qint64 ms=qRound64(t*1000);return QString("%1:%2:%3,%4").arg(ms/3600000,2,10,QChar('0')).arg(ms/60000%60,2,10,QChar('0')).arg(ms/1000%60,2,10,QChar('0')).arg(ms%1000,3,10,QChar('0'));};
+        QString out;int i=0;
+        for(const auto&v:rows){const auto r=v.toMap();double a=r.value("start").toDouble(),b=r.value("end").toDouble();const auto text=r.value("text").toString().trimmed();
+            if(!std::isfinite(a)||!std::isfinite(b)||a<0||b<=a||b>14401||text.isEmpty()||text.size()>500)return false;
+            out+=QString::number(++i)+"\n"+stamp(a)+" --> "+stamp(b)+"\n"+text+"\n\n";}
+        QSaveFile f(url.toLocalFile());const auto bytes=out.toUtf8();
+        const bool ok=f.open(QIODevice::WriteOnly)&&f.write(bytes)==bytes.size()&&f.commit();setNotice(ok?"SRT сохранён.":"Не удалось сохранить SRT.");return ok;
     }
     bool recording()const{return recorder_!=nullptr;}
     int recordingSeconds()const{return recorder_&&recordClock_.isValid()?int(recordClock_.elapsed()/1000):0;}
@@ -309,6 +464,10 @@ public:
     Q_INVOKABLE QString localFolder(const QUrl &url) const { return url.isLocalFile() ? url.toLocalFile() : QString(); }
 signals:
     void stateChanged();
+    void settingsChanged();
+    void productionPreferencesChanged();
+    void liveChanged();
+    void productionPlanReady(QString id,QVariantMap plan,QString error);
     void captionCatalogChanged();
     void captionFontImported(QString id);
     void recordingChanged();
@@ -330,6 +489,13 @@ signals:
     void imported(QString sourceId);
     void editorImported(QVariantMap source, QVariantMap editData);
 private:
+    static bool validId(const QString&id){return QRegularExpression("^[a-f0-9]{12}$").match(id).hasMatch();}
+    void finishLive(const QString &message){liveBusy_=false;liveNotice_=message;emit liveChanged();refreshLive();}
+    QString nativeDraftPath() const {
+        const auto dir=qEnvironmentVariable("CLIPPER_NATIVE_DATA_DIR");
+        if(dir.isEmpty()||!QDir(dir).exists())return {};
+        return QDir(dir).filePath("native-workbench-draft.json");
+    }
     void finishRecording(bool discard,bool notify){
         if(!recorder_)return;
         auto *r=recorder_;recorder_=nullptr;recTimer_.stop();r->stop();r->deleteLater();
@@ -352,7 +518,7 @@ private:
     void mutate(const QString &path, const QJsonObject &body, bool importing = false) {
         if (busy_ || !connected_) return;
         busy_ = true; emit busyChanged(); setNotice("Выполняется запрос…");
-        request(path, body, true, [this, importing, path](const QJsonObject &o, const QString &error) {
+        request(path, body, true, [this, importing, path, body](const QJsonObject &o, const QString &error) {
             busy_ = false; emit busyChanged();
             setNotice(error.isEmpty() ? QStringLiteral("Готово. Данные обновлены.") : error);
             if (error.isEmpty() && importing) { const auto source = o.value("source").toObject(); emit imported(source.value("id").toString()); if (path != "/api/sources/local") emit editorImported(source.toVariantMap(), o.toVariantMap()); }
@@ -363,6 +529,7 @@ private:
                 setNotice(QString("Сохранено: %1. Ошибок: %2. %3").arg(saved.size()).arg(errors.size()).arg(errors.isEmpty() ? QString() : errors.first().toObject().value("error").toString()));
             }
             if (path == "/api/components/install") refreshComponents();
+            if (error.isEmpty() && path == "/api/production/start") saveProductionPreferences(body.toVariantMap());
             refresh();
         });
     }
@@ -382,6 +549,10 @@ private:
             done(o, error);
         });
     }
+    QVariantMap settings_,productionPreferences_,liveDetail_,liveBrowser_;
+    QVariantList liveSessions_;
+    QString liveSelected_,liveNotice_;
+    bool settingsBusy_=false,prefsLoading_=false,livePolling_=false,liveBusy_=false;
     QVariantList captionFonts_,captionPresets_;bool captionCatalogBusy_=false;
     QAudioSource *recorder_=nullptr;QFile recordFile_;QString recordPath_;QAudioFormat recordFormat_;QElapsedTimer recordClock_;QTimer recTimer_;
     QTemporaryDir dspDir_;QAudioOutput dspOutput_;QMediaPlayer dspPlayer_;bool dspBusy_=false;quint64 dspGeneration_=0;

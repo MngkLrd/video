@@ -78,7 +78,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     });
     let address = rx.recv_timeout(Duration::from_secs(20))
         .map_err(|e| format!("Backend not ready: {e}; {}", data.join("native-backend.log").display()))?;
-    let mut ui = Command::new(host).arg("--backend").arg(address).spawn()?;
+    let mut ui = Command::new(host).arg("--backend").arg(address).env("CLIPPER_NATIVE_DATA_DIR",&data).spawn()?;
     loop {
         if let Some(status) = ui.try_wait()? {
             if !status.success() { return Err(format!("Qt host exited: {status}").into()); }
