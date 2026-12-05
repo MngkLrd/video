@@ -16,6 +16,17 @@
 #include <functional>
 #include <QFile>
 #include <QSaveFile>
+#include <QMutex>
+#include <QMutexLocker>
+#include <QLoggingCategory>
+
+static void smokeLog(QtMsgType type, const QMessageLogContext &, const QString &msg) {
+    static QMutex mutex; QMutexLocker lock(&mutex);
+    QFile f(qEnvironmentVariable("CLIPPER_QT_LOG"));
+    if (f.open(QIODevice::WriteOnly | QIODevice::Append)) { f.write(msg.toUtf8()); f.write("\n"); }
+    if (type == QtFatalMsg) std::abort();
+}
+
 
 class Backend final : public QObject {
     Q_OBJECT
@@ -194,6 +205,7 @@ private:
 };
 
 int main(int argc, char **argv) {
+    if (qEnvironmentVariableIsSet("CLIPPER_QT_LOG")) qInstallMessageHandler(smokeLog);
     QGuiApplication app(argc, argv);
     QQuickStyle::setStyle("Fusion");
     QCommandLineParser parser;

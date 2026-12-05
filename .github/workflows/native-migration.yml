@@ -33,6 +33,8 @@ jobs:
         run: |
           $env:QT_QPA_PLATFORM = 'offscreen'
           $env:QT_QUICK_BACKEND = 'software'
+          $env:CLIPPER_QT_LOG = Join-Path $PWD 'native/build/qt-smoke.log'
           $p = Start-Process -FilePath ./native/build/app/ClipperStudio.exe -ArgumentList '--smoke' -PassThru
           if (-not $p.WaitForExit(15000)) { $p.Kill(); throw 'Native UI did not exit after smoke' }
+          if (Test-Path $env:CLIPPER_QT_LOG) { Get-Content $env:CLIPPER_QT_LOG }
           if ($p.ExitCode -ne 0) { throw "Native UI exited with $($p.ExitCode)" }
