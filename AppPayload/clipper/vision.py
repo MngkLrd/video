@@ -49,6 +49,8 @@ def scan_frames(video: Path, is_cancelled, interval_s: float = 3, progress=None,
            '-an','-vf',filters,*(['-fps_mode','passthrough'] if keyframes else []),
            '-f','rawvideo','-pix_fmt','gray','pipe:1']
     samples=[];previous=None;index=0;guard=None
+    try:import numpy as np
+    except ImportError:np=None
     try:
         guard=launch(lambda:subprocess.Popen(cmd,stdout=subprocess.PIPE,
                       stderr=trace if trace is not None else subprocess.DEVNULL,
@@ -57,9 +59,14 @@ def scan_frames(video: Path, is_cancelled, interval_s: float = 3, progress=None,
             if len(data)!=FRAME_BYTES:raise RuntimeError('FFmpeg вернул неполный видеокадр.')
             motion=0.0;changed_ratio=0.0
             if previous is not None:
-                differences=[abs(a-b) for a,b in zip(previous,data)]
-                motion=sum(differences)/(FRAME_BYTES*255)
-                changed_ratio=sum(v>42 for v in differences)/FRAME_BYTES
+                if np is not None:
+                    differences=np.abs(np.frombuffer(previous,dtype=np.uint8).astype(np.int16)-np.frombuffer(data,dtype=np.uint8))
+                    motion=int(differences.sum())/(FRAME_BYTES*255)
+                    changed_ratio=int(np.count_nonzero(differences>42))/FRAME_BYTES
+                else:
+                    differences=[abs(a-b) for a,b in zip(previous,data)]
+                    motion=sum(differences)/(FRAME_BYTES*255)
+                    changed_ratio=sum(v>42 for v in differences)/FRAME_BYTES
             samples.append({'time':round(index*interval_s,3),'motion':round(motion,4),'changed':round(changed_ratio,4)})
             previous=data;index+=1
             if progress and not keyframes and index%25==0:progress(index*interval_s)

@@ -264,6 +264,21 @@ def build_episode_plan(candidates,transcripts,duration,target_seconds=1200,min_s
     selected=[];used=0.;regions=defaultdict(float)
     bins=max(1,min(24,math.ceil(duration/600)))
     def bucket(c):return min(bins-1,int((c["start"]+c["end"])/2/max(1,duration)*bins))
+    # Long edits should represent the stream instead of clustering around
+    # the loudest few minutes. Reserve only complete eligible episodes.
+    if target>=1200:
+        groups=defaultdict(list)
+        for row in valid:groups[bucket(row)].append(row)
+        reserve=target*.55
+        keys=sorted(groups)
+        for n,k in enumerate(keys):
+            cap=min(target-used,max(18.,(reserve-used)/max(1,len(keys)-n)*1.6))
+            for c in sorted(groups[k],key=lambda r:(-r["score"],r["start"])):
+                if len(selected)>=max_scenes:break
+                if c["seconds"]<=cap and not any(_overlap(c,x)>.05 or same_story(c,x) for x in selected):
+                    selected.append(c);used+=c["seconds"];regions[k]+=c["seconds"];break
+        selected_ids={id(x) for x in selected}
+        valid=[c for c in valid if id(c) not in selected_ids]
     while valid and len(selected)<max_scenes and target-used>=3:
         # Penalize overrepresentation, not an absolute quota.
         idx=max(range(len(valid)),key=lambda i:float(valid[i]["score"])-min(13,regions[bucket(valid[i])]/max(1,target/bins)*5))

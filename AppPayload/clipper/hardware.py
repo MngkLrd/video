@@ -75,3 +75,35 @@ def select_encoder(preference='auto', executable='ffmpeg') -> str:
     resolved=shutil.which(executable) or executable
     choices=list(ENCODERS.values()) if preference=='auto' else [ENCODERS[preference]]
     return next((name for name in choices if probe_encoder(resolved,name)),'libx264')
+
+
+def decoder_args(cmd, decoder):
+    """System-memory output: preserve the existing CPU filter graph."""
+    if decoder!='d3d11va' or '-i' not in cmd:return list(cmd)
+    out=list(cmd);i=out.index('-i')
+    return out[:i]+['-hwaccel','d3d11va']+out[i:]
+
+
+def choose_long_decoder(executable, media, start, cancelled, *, preference='auto'):
+    """Try actual source frames; use D3D11VA only if it beats decoded CPU
+    frames on this Windows device. Explicit CPU preference never probes GPU.
+    No new driver, model, or installer dependency.
+    """
+    import os,time
+    if os.name!='nt' or preference=='cpu':return {'decoder':'cpu','reason':'platform_or_cpu'}
+    try:
+        timings={}
+        for name in ('cpu','d3d11va'):
+            cmd=[executable,'-hide_banner','-nostdin','-loglevel','error','-xerror','-ss',str(max(0.,start)),
+                 '-i',str(media),'-map','0:v:0','-an','-sn','-dn','-frames:v','90',
+                 '-vf','scale=96:54,format=yuv420p','-f','null','-']
+            began=time.monotonic()
+            run=guarded_capture(decoder_args(cmd,name),capture_output=True,timeout=12,cancelled=cancelled)
+            if run.returncode:return {'decoder':'cpu','reason':'probe_failed','probe_seconds':timings}
+            timings[name]=round(time.monotonic()-began,3)
+        # Includes launch and GPU->RAM transfers. Prefer proven CPU on ties.
+        selected='d3d11va' if timings['d3d11va']<timings['cpu']*.80 else 'cpu'
+        return {'decoder':selected,'reason':'source_probe','probe_seconds':timings}
+    except InterruptedError:raise
+    except (OSError,subprocess.TimeoutExpired):
+        return {'decoder':'cpu','reason':'probe_timeout'}

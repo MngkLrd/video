@@ -89,11 +89,11 @@ def validate_settings(value: dict) -> dict:
     return result
 
 
-def probe_video(path: Path, ffprobe: str = 'ffprobe', *, include_streams=False) -> dict:
+def probe_video(path: Path, ffprobe: str = 'ffprobe', *, include_streams=False, cancelled=lambda:False) -> dict:
     p = validate_local_path(str(path))
     run = guarded_capture([ffprobe, '-v', 'error', '-show_format', '-show_streams',
                          '-of', 'json', str(p)], capture_output=True, text=True,
-                         encoding='utf-8', errors='replace', timeout=45)
+                         encoding='utf-8', errors='replace', timeout=45,cancelled=cancelled)
     if run.returncode:
         raise ValueError('FFprobe не смог прочитать видео: ' + (run.stderr or 'неизвестная ошибка')[-400:])
     data = json.loads(run.stdout)
@@ -110,7 +110,7 @@ def probe_video(path: Path, ffprobe: str = 'ffprobe', *, include_streams=False) 
     except (ValueError, IndexError, ZeroDivisionError):
         fps_num, fps_den, rate = 30, 1, 30.0
     return {
-        'duration': round(duration, 6), 'width': int(video.get('width') or 0),
+        'duration': round(duration, 6), 'codec_name':video.get('codec_name',''), 'pix_fmt':video.get('pix_fmt',''), 'profile':video.get('profile',''), 'width': int(video.get('width') or 0),
         'height': int(video.get('height') or 0), 'fps': rate,
         'fps_num': fps_num, 'fps_den': fps_den, 'fps_raw': f'{fps_num}/{fps_den}',
         'size': p.stat().st_size,

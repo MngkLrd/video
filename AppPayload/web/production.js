@@ -82,7 +82,7 @@ function updateProductionForm(){
  speech:'Использует Whisper, чтобы учитывать речь, вместе с аудио и (для игр) кадрами.',
  semantic:'Qwen оценивает завязку, результат, понятность и тему; исключает рекламу и проверяет связь частей. Требуется текст (Whisper или готовые субтитры).'
  }[a];
- if(digest)$('#productionAnalysisHint').textContent='Выжимка: Whisper находит речевые окна по всей записи, кадры помогают отобрать игровую активность. Паузы и фоновый звук без подтверждённого события не заполняют длительность. Qwen (по выбору) проверяет ограниченное число глав.';
+ if(digest)$('#productionAnalysisHint').textContent='Выжимка: Whisper ищет связные главы по всей записи. Сохраняются цельные реплики, ответы и подтверждённая звуком и кадрами активность. Пустые паузы не добавляются ради длительности. Qwen (по выбору) проверяет главы с соседним контекстом.';
  if(conversation)$('#productionAnalysisHint').textContent='Whisper находит речь по всей записи. Монтаж различает обсуждения, монологи, реакции, коллы, рекламу и технические реплики. AI-режиссёр уточняет категории и связи через Qwen; при отказе используется речевая оценка.';
  const localText=p.source==='library'&&!!s?.has_subtitles;
  const needsWhisper=(digest||conversation||['speech','semantic'].includes(a))&&!appState.dependencies?.faster_whisper&&!(a==='semantic'&&localText);
@@ -157,7 +157,7 @@ function productionRenderResults(force){
   const existingResult=/\.(mp4|mkv|mov|webm|m4v)$/i.test(j.output_path||'');
   const stats=j.production_result||{};
   const times=stats.phase_seconds||{};const reused=stats.analysis_cache;
-  const phaseLabel=[['analysis','Анализ'],['fast_stream_scan','Анализ потока'],['legacy_chunk_scan','Анализ частей'],['ranking_and_llm','Отбор / AI'],['selection_and_export','Отбор и экспорт'],['hq_download_and_render','Загрузка и монтаж'],['verification','Проверка']].filter(([key])=>Number.isFinite(times[key])).map(([key,label])=>label+': '+dur(times[key])).join(' · ');
+  const phaseLabel=[['analysis','Анализ'],['analysis_and_selection','Анализ и отбор'],['render','Монтаж'],['censor','Цензура'],['fast_stream_scan','Анализ потока'],['legacy_chunk_scan','Анализ частей'],['ranking_and_llm','Отбор / AI'],['digest_selection','Выжимка / AI'],['selection_and_export','Отбор и экспорт'],['hq_download_and_render','Загрузка и монтаж'],['prefetch_wait_s','Ожидание предзагрузки'],['verification','Проверка']].filter(([key])=>Number.isFinite(times[key])).map(([key,label])=>label+': '+dur(times[key])).join(' · ');
   // A new run's verified manifest is authoritative, even if library history
   // still contains older exported files from previous attempts.
   const production=!!productionJobOpts(j).production;

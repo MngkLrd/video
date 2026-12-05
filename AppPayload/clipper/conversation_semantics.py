@@ -101,7 +101,7 @@ def semantic_context(items,i):
     return {'text':body,'before':near(i-1)[-250:],'after':near(i+1)[:250]}
 
 
-def review_conversation(items,model,is_cancelled,*,status=None,recover=None,brief='',cache_path=None,prepare=None,digest=False,feature_cache=None,identity=None):
+def review_conversation(items,model,is_cancelled,*,status=None,recover=None,brief='',cache_path=None,prepare=None,digest=False,feature_cache=None,identity=None,contexts=None):
     from .ollama_review import request_records
     from .core import atomic_write_json
     report=status or (lambda _:None)
@@ -133,7 +133,8 @@ def review_conversation(items,model,is_cancelled,*,status=None,recover=None,brie
         +('Это длинная выжимка: отличай повторяющиеся слова песни/караоке и фоновый текст (filler только при явных признаках) от речи поверх музыки. Сохраняй объяснения стратегии, реакции и игровые повороты; не считай обычный фарм важным по одному игровому слову. Не утверждай, что слышал музыку или видел матч.\n' if digest else '')
         +('Критерий редактора: '+str(brief)[:500]+'\n' if brief else '')
     )
-    contexts=[semantic_context(items,i) for i in range(len(items))]
+    contexts=contexts if contexts is not None else [semantic_context(items,i) for i in range(len(items))]
+    if len(contexts)!=len(items):raise ValueError("Context count mismatch")
     out=[dict(x) for x in items]
     pending=[]
     def assign(i,r):
@@ -151,13 +152,20 @@ def review_conversation(items,model,is_cancelled,*,status=None,recover=None,brie
         if isinstance(r,dict) and valid(r):assign(i,r)
         else:pending.append(i)
     unavailable=bool(feature_cache is None and pending and prepare is not None and not prepare())
-    for offset in range(0,len(pending),2):
+    offset=0
+    while offset<len(pending):
         if is_cancelled():raise InterruptedError('Анализ отменён')
         indexes=pending[offset:offset+2]
+        if digest and offset+2<len(pending):
+            trial=pending[offset:offset+3]
+            if sum(len(value) for i in trial for value in contexts[i].values())<=2200:
+                indexes=trial
+        batch_start=offset
+        offset+=len(indexes)
         if unavailable and feature_cache is None:
             for i in indexes:out[i]['semantic_status']='unavailable'
             continue
-        report(f'Qwen · смысл разговора {offset+1}–{offset+len(indexes)}/{len(pending)}')
+        report(f'Qwen · смысл разговора {batch_start+1}–{offset}/{len(pending)}')
         details=[{'id':i,**contexts[i]} for i in indexes]
         mapping,error,failed=request_records(model,prompt,details,is_cancelled,status=status,recover=recover,
                                                  validator=valid,limit=700,cache=feature_cache,identity=identity,
