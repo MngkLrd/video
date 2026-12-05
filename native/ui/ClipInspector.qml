@@ -97,7 +97,7 @@ Rectangle {
                         Caption{text:"Растушёвка, %"}
                         NumberField{from:0;to:25;value:Math.round((mask.modelData.feather||0)*100);onValueModified:root.setMask(mask.index,{feather:value/100})}
                         Caption{text:"Цвет #RRGGBB"}
-                        TextField{Layout.fillWidth:true;text:mask.modelData.color||"#111111";maximumLength:7;validator:RegularExpressionValidator{regularExpression:/^#[0-9a-fA-F]{6}$/};onEditingFinished:if(acceptableInput)root.setMask(mask.index,{color:text})}
+                        TextField{Layout.fillWidth:true;text:mask.modelData.color||"#111111";maximumLength:7;validator:RegularExpressionValidator{regularExpression:/^#[0-9a-fA-F]{6}$/} onEditingFinished:if(acceptableInput)root.setMask(mask.index,{color:text})}
                     }
                 }
             }

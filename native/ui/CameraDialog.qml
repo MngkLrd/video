@@ -17,7 +17,7 @@ Dialog {
     property string status:""
     property var crop:null
     property string imageData:""
-    signal applied(string key,var crop)
+    signal cropConfirmed(string key,var crop)
     function valid(c){return c&&[c.x,c.y,c.w,c.h].every(Number.isFinite)&&c.x>=0&&c.y>=0&&c.w>=.02&&c.h>=.02&&c.x+c.w<=1.000001&&c.y+c.h<=1.000001}
     function start(k,source,at,hint,old){
         key=k;token=Date.now().toString()+":"+k;jobId="";loading=true;reading=false;crop=old;imageData="";status="Запрашиваем кадр…";open()
@@ -34,7 +34,7 @@ Dialog {
     }
     onOpened:standardButton(Dialog.Ok).enabled=false
     onClosed:{if(jobId&&loading)backend.cancelCamera(jobId);token="";jobId="";loading=false;reading=false}
-    onAccepted:if(valid(crop)&&image.status===Image.Ready)applied(key,crop)
+    onAccepted:if(valid(crop)&&image.status===Image.Ready)cropConfirmed(key,crop)
     onCropChanged:if(visible)standardButton(Dialog.Ok).enabled=!!valid(crop)&&image.status===Image.Ready&&!loading
     onLoadingChanged:if(visible)standardButton(Dialog.Ok).enabled=!!valid(crop)&&image.status===Image.Ready&&!loading
     Connections {

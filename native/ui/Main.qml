@@ -108,7 +108,7 @@ ApplicationWindow {
     }
     CameraDialog {
         id: productionCamera
-        onApplied: function(key, crop) { win.productionCropKey = key; win.productionCrop = crop; webcam.checked = true }
+        onCropConfirmed: function(key, crop) { win.productionCropKey = key; win.productionCrop = crop; webcam.checked = true }
     }
     FolderDialog { id: folderDialog; title: "Папка записей"; onAccepted: win.folderPath = backend.localFolder(selectedFolder) }
     Connections {
