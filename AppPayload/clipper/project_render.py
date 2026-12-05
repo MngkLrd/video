@@ -145,7 +145,7 @@ def project_audio_range(project: dict, source_meta: dict[str, dict]) -> tuple[fl
     return min(a for a,_ in intervals),max(b for _,b in intervals)
 
 def build_project_command(project: dict, source_paths: dict[str, Path], output: Path,
-                          source_meta: dict[str, dict], *, ffmpeg: str = 'ffmpeg', subtitles_file: Path | None = None, censor_file: Path | None = None) -> list[str]:
+                          source_meta: dict[str, dict], *, ffmpeg: str = 'ffmpeg', subtitles_file: Path | None = None, censor_file: Path | None = None, font_directory: Path | None = None) -> list[str]:
     """Build a real multi-input/multi-track render graph.
 
     Video tracks are composited bottom-to-top. Audio clips are mixed at their
@@ -360,7 +360,7 @@ def build_project_command(project: dict, source_paths: dict[str, Path], output: 
     if subtitles_file:
         from .creator_tools import subtitle_filter
         opts=project.get('subtitles') or {}
-        filt=subtitle_filter(subtitles_file,width,height,opts.get('style','clean'),opts.get('position','bottom'),opts.get('size',100))
+        filt=subtitle_filter(subtitles_file,width,height,opts.get('style','clean'),opts.get('position','bottom'),opts.get('size',100),font_directory=font_directory)
         filters.append(f"[{current_base}]{filt}[captioned]")
         current_base='captioned'
     filters.append(f'[{current_base}]fps={fps},format=yuv420p,setsar=1[vout]')

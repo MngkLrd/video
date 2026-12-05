@@ -17,7 +17,10 @@ def remap_captions(words: list[dict], parts: list[dict]) -> list[dict]:
             if not text or not math.isfinite(x+y) or y<=a or x>=b:continue
             l=max(a,x);r=min(b,y)
             if r-l<.10:continue
-            rows.append({'start':round(cursor+l-a,3),'end':round(cursor+r-a,3),'text':text})
+            row={'start':round(cursor+l-a,3),'end':round(cursor+r-a,3),'text':text}
+            if abs(l-x)<.001 and abs(r-y)<.001 and word.get('words'):
+                row['words']=[{**w,'start':round(cursor+float(w['start'])-a,3),'end':round(cursor+float(w['end'])-a,3)} for w in word['words']]
+            rows.append(row)
         cursor+=length
     return sorted(rows,key=lambda row:(row['start'],row['end']))
 

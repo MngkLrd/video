@@ -102,7 +102,7 @@ class Application:
             self._component_revision=components['revision']
             if components['current'] in ('browser', 'check'):
                 self.browser_capture.invalidate_installation_status()
-        return {'version':'0.41.0','iteration':70,**self.job_state(),
+        return {'version':'0.41.1','iteration':71,**self.job_state(),
                 'live_scout_sessions':self.live_scout.sessions(),
                 'browser_capture':self.browser_capture.status(),
                 'settings':self.repo.settings.copy(), 'dependencies':dependency_status(),
@@ -168,7 +168,7 @@ def make_handler(app: Application):
     preview_lock = threading.Lock()
     preview_paths = {}
     class Handler(BaseHTTPRequestHandler):
-        server_version = 'TwitchAIClipper/0.41.0'
+        server_version = 'TwitchAIClipper/0.41.1'
         protocol_version = 'HTTP/1.1'
 
         def log_message(self, format, *args):
@@ -217,7 +217,7 @@ def make_handler(app: Application):
         def _payload(self) -> dict:
             try: size = int(self.headers.get('Content-Length', '0'))
             except ValueError: raise ValueError('Некорректная длина запроса.')
-            if size <= 0 or size > 1_000_000: raise ValueError('Недопустимый размер JSON-запроса.')
+            if size <= 0 or size > 8_000_000: raise ValueError('Недопустимый размер JSON-запроса.')
             try: data = json.loads(self.rfile.read(size))
             except (json.JSONDecodeError, UnicodeDecodeError): raise ValueError('Неверный JSON.')
             if not isinstance(data, dict): raise ValueError('Ожидается JSON-объект.')
@@ -245,6 +245,17 @@ def make_handler(app: Application):
         def do_GET(self):
             if not self._safe_host(): return self._error('Недопустимый Host.', 403)
             path = urllib.parse.urlsplit(self.path).path
+            if path == '/api/caption-studio':
+                from .caption_design import catalog
+                return self._json({'ok':True,**catalog(app.repo.root)})
+            font_match=re.fullmatch(r'/api/caption-studio/fonts/([a-z0-9-]+)',path)
+            if font_match:
+                from .caption_design import font_record
+                try:
+                    file=font_record(font_match.group(1),app.repo.root)['path']
+                    if not file or not file.is_file():return self._error('Файл шрифта отсутствует.',404)
+                    return self._send_bytes(file.read_bytes(),'font/otf' if file.suffix=='.otf' else 'font/ttf')
+                except (OSError,ValueError):return self._error('Шрифт не найден.',404)
             if path == '/api/state': return self._json({'ok':True, **app.state()})
             if path == '/api/jobs/status': return self._json({'ok':True, **app.job_state()})
             # The heartbeat does not enumerate output folders, check components
@@ -453,10 +464,11 @@ def make_handler(app: Application):
                 subtitle=locate_subtitle_sidecar(video)
                 if not subtitle:return self._json({'ok':True,'exists':False,'cues':[],'duration':probe_video(video)['duration']})
                 if subtitle.stat().st_size>8_000_000:return self._error('Файл субтитров слишком большой.',413)
-                try:cues=parse_srt(subtitle.read_text(encoding='utf-8-sig'))
+                from .caption_design import read_sidecar
+                try:cues,design,caption_censor=read_sidecar(subtitle)
                 except (OSError,ValueError) as ex:return self._error('Не удалось прочитать SRT: '+str(ex),422)
                 return self._json({'ok':True,'exists':True,'cues':cues,'duration':probe_video(video)['duration'],
-                                   'subtitle_file':subtitle.name,'export_id':artifact['id']})
+                                   'subtitle_file':subtitle.name,'export_id':artifact['id'],'caption_design':design,'caption_censor':caption_censor})
             match = re.fullmatch(r'/api/jobs/([a-f0-9]{12})/timeline-subtitles', path)
             if match:
                 job=app.repo.get('jobs',match.group(1))
@@ -487,10 +499,10 @@ def make_handler(app: Application):
                 return self._stream_media(file)
             match = re.fullmatch(r'/api/jobs/([a-f0-9]{12})/video', path)
             if match: return self._serve_preview(match.group(1))
-            names = {'/':'index.html', '/index.html':'index.html', '/app.js':'app.js', '/gpu_compositor.js':'gpu_compositor.js', '/styles.css':'styles.css', '/production.css':'production.css', '/production.js':'production.js', '/workbench.css':'workbench.css', '/workbench.js':'workbench.js', '/activity.js':'activity.js', '/live-audio-worklet.js':'live-audio-worklet.js'}
+            names = {'/caption_studio.js':'caption_studio.js','/caption_studio.css':'caption_studio.css','/':'index.html', '/index.html':'index.html', '/app.js':'app.js', '/gpu_compositor.js':'gpu_compositor.js', '/styles.css':'styles.css', '/production.css':'production.css', '/production.js':'production.js', '/workbench.css':'workbench.css', '/workbench.js':'workbench.js', '/activity.js':'activity.js', '/live-audio-worklet.js':'live-audio-worklet.js'}
             name = names.get(path)
             if not name: return self._error('Не найдено.',404)
-            mime = {'index.html':'text/html; charset=utf-8','app.js':'application/javascript; charset=utf-8','gpu_compositor.js':'application/javascript; charset=utf-8','styles.css':'text/css; charset=utf-8','production.css':'text/css; charset=utf-8','production.js':'application/javascript; charset=utf-8', 'workbench.css':'text/css; charset=utf-8','workbench.js':'application/javascript; charset=utf-8', 'activity.js':'application/javascript; charset=utf-8','live-audio-worklet.js':'application/javascript; charset=utf-8'}[name]
+            mime = {'caption_studio.js':'application/javascript; charset=utf-8','caption_studio.css':'text/css; charset=utf-8','index.html':'text/html; charset=utf-8','app.js':'application/javascript; charset=utf-8','gpu_compositor.js':'application/javascript; charset=utf-8','styles.css':'text/css; charset=utf-8','production.css':'text/css; charset=utf-8','production.js':'application/javascript; charset=utf-8', 'workbench.css':'text/css; charset=utf-8','workbench.js':'application/javascript; charset=utf-8', 'activity.js':'application/javascript; charset=utf-8','live-audio-worklet.js':'application/javascript; charset=utf-8'}[name]
             content = (APP_ROOT / 'web' / name).read_bytes()
             if name == 'index.html' and app.repo.settings['theme'] == 'light':
                 content = content.replace(b'data-theme="dark"', b'data-theme="light"', 1)
@@ -743,7 +755,27 @@ def make_handler(app: Application):
                 return self._error('Расширение не авторизовано.',403)
             try:
                 if path == '/api/sources/upload': return self._upload()
+                if path == '/api/caption-studio/fonts':
+                    from .caption_design import import_font,catalog
+                    size=int(self.headers.get('Content-Length','0'))
+                    if not 12<=size<=8*1024*1024:raise ValueError('Лимит шрифта: 8 МБ.')
+                    fid=import_font(self.rfile.read(size),app.repo.root)
+                    return self._json({'ok':True,'id':fid,**catalog(app.repo.root)})
                 obj=self._payload()
+                if path == '/api/caption-studio/presets':
+                    from .caption_design import save_preset
+                    return self._json({'ok':True,'preset':save_preset(app.repo.root,obj.get('name'),obj.get('design'))})
+                if path == '/api/caption-studio/production-design':
+                    from .caption_design import validate_font,LOCK
+                    from .core import atomic_write_json
+                    design=validate_font(obj.get('design'),app.repo.root)
+                    with LOCK:
+                        file=app.repo.root/'production_preferences.json'
+                        try:prefs=json.loads(file.read_text(encoding='utf-8')) if file.is_file() else {}
+                        except (OSError,ValueError):prefs={}
+                        prefs['caption_design']=design
+                        atomic_write_json(file,prefs)
+                    return self._json({'ok':True})
                 if path == '/api/components/install':
                     state = app.components.start(str(obj.get('component', '')), str(obj.get('model', '')))
                     return self._json({'ok':True, 'components':state})
@@ -799,11 +831,18 @@ def make_handler(app: Application):
                     video=Path(artifact['path'])
                     if not video.is_file():raise ValueError('Видео экспорта отсутствует.')
                     duration=probe_video(video)['duration']
+                    from .caption_design import write_sidecar,read_sidecar,validate_font
+                    existing=locate_subtitle_sidecar(video)
+                    old_design=None;old_censor=None
+                    if existing:
+                        _,old_design,old_censor=read_sidecar(existing)
+                    design=validate_font(obj.get('caption_design') or old_design,app.repo.root)
                     text=serialize_srt(obj.get('cues'),duration)
                     subtitle=video.with_suffix('.srt')
                     temp=subtitle.with_suffix('.srt.pending')
                     temp.write_text(text,encoding='utf-8-sig')
                     temp.replace(subtitle)
+                    write_sidecar(subtitle,obj['cues'],design,obj.get('caption_censor',old_censor))
                     return self._json({'ok':True,'saved':True,'count':len(parse_srt(text)),'subtitle_file':subtitle.name})
                 if path == '/api/production/webcam-preview':
                     url=str(obj.get('url') or '').strip();sid=str(obj.get('source_id') or '')
@@ -844,9 +883,12 @@ def make_handler(app: Application):
                     if not video.is_file() or not subtitle:raise ValueError('Сначала сохрани субтитры в Subtitle Studio.')
                     if obj.get('style','bold') not in {'clean','bold','boxed'} or obj.get('position','bottom') not in {'bottom','top','center'}:
                         raise ValueError('Неверный стиль или положение субтитров.')
+                    from .caption_design import validate_font,read_sidecar,normalize_design
+                    _,saved_design,_=read_sidecar(subtitle)
+                    design=validate_font(obj.get('caption_design') or saved_design or normalize_design(style=obj.get('style','bold'),position=obj.get('position','bottom'),size=obj.get('size',100)),app.repo.root)
                     return self._json({'ok':True,'id':app.jobs.submit(artifact['source_id'],'subtitle_render',
                         {'export_id':export_id,'style':obj.get('style','bold'),'position':obj.get('position','bottom'),
-                         'quality':obj.get('quality','balanced'),'size':obj.get('size',100)})})
+                         'quality':obj.get('quality','balanced'),'size':obj.get('size',100),'caption_design':design})})
                 if path == '/api/live-scout/browser/launch':
                     channel=str(obj.get('channel',''))
                     result=app.browser_capture.launch(channel)
@@ -949,10 +991,11 @@ def make_handler(app: Application):
                     source=app.add_result_source(str(obj.get('kind','')),str(obj.get('id','')))
                     media=Path(source['local_path'])
                     subtitle=media.with_suffix('.srt')
-                    cues=[]
+                    cues=[];design=None;caption_censor=None
                     if media.parent.name=='.editor' and subtitle.is_file() and subtitle.stat().st_size<=8_000_000:
                         try:
-                            cues=parse_srt(subtitle.read_text(encoding='utf-8-sig'))
+                            from .caption_design import read_sidecar
+                            cues,design,caption_censor=read_sidecar(subtitle)
                             if any(len(c['text'].splitlines())>2 or c['end']-c['start']>3.2 for c in cues):
                                 from .creator_tools import compact_caption_cues
                                 cues=compact_caption_cues(cues,max_line=24 if source.get('height',0)>source.get('width',0) else 40,duration=source['duration'])
@@ -964,7 +1007,7 @@ def make_handler(app: Application):
                             from .profanity import normalize_mute_ranges
                             censor_ranges=normalize_mute_ranges(json.loads(censor_sidecar.read_text(encoding='utf-8')).get('ranges',[]),source['duration'])
                         except (OSError,ValueError,TypeError):pass
-                    return self._json({'ok':True,'source':source,'editable_short':media.parent.name=='.editor','cues':cues,'censor_ranges':censor_ranges})
+                    return self._json({'ok':True,'source':source,'editable_short':media.parent.name=='.editor','cues':cues,'censor_ranges':censor_ranges,'caption_design':design,'caption_censor':caption_censor})
                 if path == '/api/sources/local':
                     return self._json({'ok':True,'source':app.add_local(str(obj.get('path','')), obj.get('genre','auto'))})
                 if path == '/api/sources/vod':
@@ -991,13 +1034,16 @@ def make_handler(app: Application):
                     if not isinstance(value,dict):raise ValueError('Некорректные параметры.')
                     keys={'output','target_minutes','short_count','short_min_seconds','short_max_seconds','short_framing','genre','analysis','whisper_model','ollama_model','quality','min_score','resolution','editorial_brief','combine_shorts','webcam_mode','webcam_size','encoder','short_subtitles','short_pacing','censor_profanity','webcam_layout_revision','webcam_split_screen','webcam_trim_borders','long_mode','retain_percent','conversation_focus','mirror','gray_tint','gray_strength','long_framing','caption_censor'}
                     clean={k:v for k,v in value.items() if k in keys and type(v) in (str,int,float,bool)}
+                    if 'caption_design' in value:
+                        from .caption_design import validate_font
+                        clean['caption_design']=validate_font(value['caption_design'],app.repo.root)
                     if len(json.dumps(clean))>8000:raise ValueError('Слишком большие настройки.')
                     from .core import atomic_write_json
                     atomic_write_json(app.repo.root/'production_preferences.json',clean)
                     return self._json({'ok':True})
                 if path == '/api/workbench/draft':
                     draft=obj.get('draft')
-                    if not isinstance(draft,dict) or not isinstance(draft.get('snapshot'),str) or len(draft['snapshot'])>900_000:
+                    if not isinstance(draft,dict) or not isinstance(draft.get('snapshot'),str) or len(draft['snapshot'])>5_000_000:
                         raise ValueError('Некорректный черновик.')
                     value=json.loads(draft['snapshot'])
                     if not isinstance(value,dict) or not isinstance(value.get('tracks'),list) or len(value['tracks'])>64 or sum(len(t.get('clips',[])) for t in value['tracks'] if isinstance(t,dict))>600:
@@ -1254,7 +1300,7 @@ def create_app_server(port: int = 0, data_dir: Path | None = None):
 
 def start_app(port: int = 0, auto_browser: bool = True, data_dir: Path | None = None):
     app, server, address = create_app_server(port, data_dir)
-    print('Twitch AI Clipper v0.41.0 — локальный адрес:', address, flush=True)
+    print('Twitch AI Clipper v0.41.1 — локальный адрес:', address, flush=True)
     if auto_browser:
         threading.Timer(0.6, lambda: webbrowser.open(address)).start()
     try:

@@ -396,6 +396,8 @@ def validate_project(raw: dict, sources: dict[str, dict], default_source_id: str
     cues=validate_subtitle_cues(subtitles.get('cues',[]),ticks_to_seconds(max_end))
     style=subtitles.get('style','clean')
     if style not in {'clean','bold','boxed'}:style='clean'
+    from .caption_design import normalize_design
+    design=normalize_design(subtitles.get('design'),style=style,position=subtitles.get('position','bottom'),size=subtitles.get('size',100))
     from .profanity import normalize_mute_ranges
     muting=normalize_mute_ranges(raw.get('censor_ranges',[]),ticks_to_seconds(max_end))
     from .project_transitions import auto_transition_options,automatic_transitions
@@ -404,7 +406,7 @@ def validate_project(raw: dict, sources: dict[str, dict], default_source_id: str
     return {
         'auto_transitions':auto,
         'censor_ranges':muting,
-        'subtitles': {'cues':cues,'style':style,'position':'bottom','size':_caption_scale(subtitles.get('size',100)),'censor_text':bool(subtitles.get('censor_text',False))},
+        'subtitles': {'cues':cues,'style':design['style'],'position':design['position'],'size':design['size'],'design':design,'censor_text':bool(subtitles.get('censor_text',False))},
         'version': PROJECT_VERSION,
         'timebase': TIMEBASE,
         'fps': {'num': fps[0], 'den': fps[1], 'label': fps_label(fps)},

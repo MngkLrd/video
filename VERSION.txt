@@ -1,3 +1,3 @@
-Twitch AI Clipper 0.41.0
-Long-form production and bounded lookahead
+Twitch AI Clipper 0.41.1
+Subtitle Studio: custom fonts and word highlights
 Windows Desktop x64

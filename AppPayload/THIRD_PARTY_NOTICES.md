@@ -29,3 +29,7 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
 
 ## Bundled OpenCV
 - OpenCV Python Headless 4.14.0.94 (Windows amd64 abi3 wheel), Apache-2.0. Haar Cascade XML assets and third-party notices included in runtime/vision/cv2; wheel metadata under runtime/vision.
+
+## Subtitle Studio fonts
+
+Open Sans ExtraBold (Google Corporation, Apache-2.0); Noto Sans Bold and Noto Serif Bold (Google/Noto project, see distribution copyright notice). The original unmodified font files and license texts are included in caption_fonts/.
