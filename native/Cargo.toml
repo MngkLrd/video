@@ -1,6 +1,6 @@
 [package]
 name = "clipper-native"
-version = "0.50.0-alpha.4"
+version = "0.50.0-alpha.6"
 edition = "2021"
 publish = false
 

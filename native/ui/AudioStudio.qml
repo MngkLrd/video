@@ -1,0 +1,101 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+ScrollView {
+    id:root
+    required property var timeline
+    readonly property var selection:timeline.selection
+    readonly property var clipData:selection?selection.clip:({})
+    readonly property bool editable:!!selection&&!selection.track.locked
+    readonly property var fx:clipData.audio_fx||({})
+    readonly property var envelope:clipData.audio_envelope||{fade_in:0,fade_out:0,keyframes:[]}
+    clip:true;contentWidth:availableWidth
+    function patch(p){if(editable)timeline.patchClip(clipData.id,p)}
+    function setFx(p){patch({audio_fx:Object.assign({gain_db:0,denoise:"off",highpass:false,compress:false,normalize:false},fx,p)})}
+    function setEnvelope(p){patch({audio_envelope:Object.assign({fade_in:0,fade_out:0,keyframes:[]},envelope,p)})}
+    function addKey(){
+        if(!editable)return
+        let pos=clipData.source_in+Math.max(0,Math.min(clipData.source_out-clipData.source_in,timeline.cursor-clipData.timeline_start))
+        pos=Math.round(pos*1000)/1000
+        let keys=(envelope.keyframes||[]).filter(k=>Math.abs(k.source_time-pos)>.001)
+        if(keys.length>=32)return
+        keys.push({source_time:pos,db:keyDb.value});keys.sort((a,b)=>a.source_time-b.source_time);setEnvelope({keyframes:keys})
+    }
+    function removeKey(i){let keys=timeline.clone(envelope.keyframes||[]);keys.splice(i,1);setEnvelope({keyframes:keys})}
+    function audition(){
+        if(!editable)return
+        let c=clipData,span=c.source_out-c.source_in,offset=Math.max(0,Math.min(span-.04,timeline.cursor-c.timeline_start))
+        timeline.pauseRequested()
+        backend.previewDsp({source_id:c.source_id,start:c.source_in+offset,length:Math.min(15,span-offset),source_start:c.source_in,clip_duration:span,audio_fx:fx,audio_envelope:envelope,volume:c.volume===undefined?1:c.volume,track_db:selection.track.gain_db||0})
+    }
+    function levelText(n){return n>0?Math.max(-60,20*Math.log10(n)).toFixed(0)+" dBFS":"−∞"}
+    component SmallLabel:Label{font.pixelSize:12;color:"#a1a9b5"}
+    ColumnLayout {
+        width:parent.width;spacing:7
+        Label{text:"Аудиомикшер";font.bold:true;font.pixelSize:17}
+        RowLayout{
+            Layout.fillWidth:true
+            Button{text:backend.recording?"Стоп · "+backend.recordingSeconds+" с":"Запись микрофона";enabled:backend.recording||(backend.connected&&!backend.busy&&!timeline.recordAnchor);onClicked:backend.recording?backend.stopRecording(false):timeline.beginRecording()}
+            Button{text:"Отмена";visible:backend.recording;onClicked:backend.stopRecording(true)}
+        }
+        SmallLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Запись с курсора. Если место занято, WAV остаётся в медиатеке."}
+        Repeater {
+            model:root.timeline.tracks.filter(t=>["audio","video"].includes(t.type))
+            delegate:ColumnLayout{
+                id:track
+                required property var modelData
+                property var levels:root.timeline.audioLevels[modelData.id]||[0,0]
+                Layout.fillWidth:true
+                RowLayout{
+                    Label{text:track.modelData.name;Layout.fillWidth:true;elide:Text.ElideRight}
+                    Button{text:"M";checkable:true;checked:!!track.modelData.muted;onClicked:root.timeline.patchTrack(track.modelData.id,{muted:checked})}
+                    Button{text:"S";checkable:true;checked:!!track.modelData.solo;onClicked:root.timeline.patchTrack(track.modelData.id,{solo:checked})}
+                    SpinBox{from:-60;to:12;editable:true;value:Math.round(track.modelData.gain_db||0);onValueModified:root.timeline.patchTrack(track.modelData.id,{gain_db:value})}
+                }
+                RowLayout{
+                    ProgressBar{Layout.fillWidth:true;from:0;to:1;value:track.levels[0]}
+                    ProgressBar{Layout.fillWidth:true;from:0;to:1;value:track.levels[1]}
+                    SmallLabel{text:root.levelText(Math.max(track.levels[0],track.levels[1]))}
+                }
+            }
+        }
+        SmallLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Пики PCM по дорожкам. Черновое воспроизведение ограничивает усиление до 0 dB; итоговый микс и лимитер рассчитывает FFmpeg."}
+        Label{text:"Выбранный клип";font.bold:true}
+        Label{text:root.clipData.title||"Выберите клип";Layout.fillWidth:true;elide:Text.ElideRight}
+        GridLayout{
+            enabled:root.editable;columns:2;Layout.fillWidth:true
+            CheckBox{text:"Звук клипа";Layout.columnSpan:2;checked:root.clipData.audio_enabled!==false;onClicked:root.patch({audio_enabled:checked})}
+            SmallLabel{text:"Усиление, дБ"}
+            SpinBox{from:-60;to:12;editable:true;value:Math.round(root.fx.gain_db||0);onValueModified:root.setFx({gain_db:value})}
+            SmallLabel{text:"Шумоподавление"}
+            ComboBox{Layout.fillWidth:true;model:["Нет","Лёгкое","Среднее","Сильное"];currentIndex:Math.max(0,["off","light","medium","strong"].indexOf(root.fx.denoise||"off"));onActivated:root.setFx({denoise:["off","light","medium","strong"][currentIndex]})}
+            CheckBox{text:"Срез низких 80 Гц";checked:!!root.fx.highpass;Layout.columnSpan:2;onClicked:root.setFx({highpass:checked})}
+            CheckBox{text:"Компрессор";checked:!!root.fx.compress;Layout.columnSpan:2;onClicked:root.setFx({compress:checked})}
+            CheckBox{text:"Адаптивная громкость";checked:!!root.fx.normalize;Layout.columnSpan:2;onClicked:root.setFx({normalize:checked})}
+            SmallLabel{text:"Fade-in, мс"}
+            SpinBox{from:0;to:Math.min(30000,Math.max(0,Math.round(((root.clipData.source_out||0)-(root.clipData.source_in||0))*1000)));stepSize:100;editable:true;value:Math.round((root.envelope.fade_in||0)*1000);onValueModified:root.setEnvelope({fade_in:value/1000})}
+            SmallLabel{text:"Fade-out, мс"}
+            SpinBox{from:0;to:Math.min(30000,Math.max(0,Math.round(((root.clipData.source_out||0)-(root.clipData.source_in||0))*1000)));stepSize:100;editable:true;value:Math.round((root.envelope.fade_out||0)*1000);onValueModified:root.setEnvelope({fade_out:value/1000})}
+        }
+        RowLayout{
+            Button{text:"Авто-голос";enabled:root.editable;onClicked:root.setFx({gain_db:0,denoise:"medium",highpass:true,compress:true,normalize:true})}
+            Button{text:backend.dspBusy?"Подготовка…":backend.dspPlaying?"Стоп DSP":"Слушать DSP";enabled:backend.dspPlaying||backend.dspBusy||(root.editable&&backend.connected&&!backend.recording);onClicked:backend.dspPlaying||backend.dspBusy?backend.stopDsp():root.audition()}
+        }
+        Label{text:"Автоматизация громкости";font.bold:true}
+        RowLayout{
+            SpinBox{id:keyDb;from:-60;to:12;editable:true;value:0}
+            Button{text:"Ключ на курсоре";enabled:root.editable;onClicked:root.addKey()}
+        }
+        Repeater{
+            model:root.envelope.keyframes||[]
+            delegate:RowLayout{
+                required property var modelData
+                required property int index
+                Label{text:modelData.source_time.toFixed(3)+" с · "+modelData.db+" dB";Layout.fillWidth:true}
+                Button{text:"×";enabled:root.editable;onClicked:root.removeKey(index)}
+            }
+        }
+        Button{text:"Добавить приглушение 0,2 с";enabled:root.timeline.duration>.025;onClicked:root.timeline.addCensor()}
+    }
+}

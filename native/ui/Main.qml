@@ -11,7 +11,7 @@ ApplicationWindow {
     height: 900
     minimumWidth: 960
     minimumHeight: 640
-    title: "Clipper · Native 0.50.0 alpha 4"
+    title: "Clipper · Native 0.50.0 alpha 6"
     color: "#15171b"
     palette.window: "#15171b"
     palette.windowText: "#e5e8ed"
@@ -32,6 +32,7 @@ ApplicationWindow {
     property string previewTitle: ""
     property real pendingSeek: -1
     property bool compositionMode: false
+    property int inspectorMode: 0
     property var productionCrop: null
     property string productionCropKey: ""
     readonly property color accent: "#62d6c6"
@@ -72,7 +73,7 @@ ApplicationWindow {
         }
     }
     function navigate(p) {
-        if (p !== 2) { player.pause(); composition.stop() }
+        if (p !== 2) { player.pause(); composition.stop(); backend.stopDsp() }
         page = p
     }
     function showPreview(id, name, output) {
@@ -454,10 +455,24 @@ ApplicationWindow {
                             visible:active
                         }
                     }
-                    ClipInspector {
-                        Layout.preferredWidth:295; Layout.fillHeight:true
-                        timeline:editorTimeline
-                        visible:!!editorTimeline.selection
+                    Rectangle {
+                        Layout.preferredWidth:330; Layout.fillHeight:true
+                        color:win.panel;radius:8;border.color:win.borderColor
+                        ColumnLayout {
+                            anchors.fill:parent;anchors.margins:4;spacing:4
+                            RowLayout {
+                                Layout.fillWidth:true
+                                ActionButton{text:"Видео";primary:win.inspectorMode===0;onClicked:win.inspectorMode=0}
+                                ActionButton{text:"Звук";primary:win.inspectorMode===1;onClicked:win.inspectorMode=1}
+                                ActionButton{text:"Текст";primary:win.inspectorMode===2;onClicked:win.inspectorMode=2}
+                            }
+                            StackLayout {
+                                Layout.fillWidth:true;Layout.fillHeight:true;currentIndex:win.inspectorMode
+                                ClipInspector {timeline:editorTimeline}
+                                AudioStudio {timeline:editorTimeline}
+                                CaptionStudio {timeline:editorTimeline}
+                            }
+                        }
                     }
                 }
                 RowLayout {
@@ -470,16 +485,17 @@ ApplicationWindow {
                 }
                 RowLayout {
                     visible:win.compositionMode; Layout.fillWidth:true
-                    ActionButton { text:composition.playing?"Пауза":"Воспроизвести проект"; enabled:editorTimeline.duration>0; onClicked:composition.toggle() }
+                    ActionButton { text:composition.playing?"Пауза":"Воспроизвести проект"; enabled:editorTimeline.duration>0; onClicked:{backend.stopDsp();composition.toggle()} }
                     Label { text:win.timecode(editorTimeline.cursor*1000) }
                     Slider { Layout.fillWidth:true; from:0; to:Math.max(1,editorTimeline.duration); value:editorTimeline.cursor; onMoved:{composition.stop();editorTimeline.cursor=editorTimeline.frame(value)} }
                     Label { text:win.timecode(editorTimeline.duration*1000) }
-                    Hint { text:"Черновой предпросмотр · без аудиомикса" }
+                    Hint { text:"Черновой предпросмотр · DSP при экспорте" }
                 }
                 Hint { Layout.fillWidth: true; color: "#e8b17b"; visible: !win.compositionMode && player.error !== MediaPlayer.NoError; text: player.errorString }
                 Timeline {
                     id: editorTimeline
                     Layout.fillWidth: true; Layout.preferredHeight: 340; Layout.minimumHeight: 240
+                    onPauseRequested:{player.pause();composition.stop();backend.stopDsp()}
                     onPreviewRequested: function(sourceId, name, seconds) {
                         if(win.compositionMode) { composition.stop(); return }
                         if (win.previewId !== sourceId || win.previewExport) {

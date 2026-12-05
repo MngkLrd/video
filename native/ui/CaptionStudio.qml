@@ -1,0 +1,108 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+ScrollView {
+    id:root
+    required property var timeline
+    readonly property var design:timeline.subtitles.design||({})
+    property int editIndex:-1
+    property var builtins:[
+        {name:"Классика",design:{font_id:"legacy",style:"clean",size:100,color:"#ffffff",accent:"#ffdb35",outline_color:"#000000",outline:6.5,shadow:0,position:"bottom",highlight:false,animation:"none"}},
+        {name:"Shorts · акцент",design:{font_id:"open-sans-heavy",style:"clean",size:100,color:"#ffffff",accent:"#ffdb35",outline_color:"#000000",outline:9,shadow:3,position:"bottom",highlight:true,animation:"pop"}},
+        {name:"Чистые",design:{font_id:"noto-sans",style:"clean",size:100,outline:4,animation:"fade"}},
+        {name:"Кино",design:{font_id:"noto-serif",style:"clean",size:85,outline:3,shadow:2}},
+        {name:"Подложка",design:{font_id:"noto-sans",style:"boxed",size:100,outline:5}}
+    ]
+    clip:true;contentWidth:availableWidth
+    function change(p){timeline.setSubtitles({design:Object.assign({},design,p)})}
+    function edit(i){
+        editIndex=i
+        let c=i>=0?timeline.subtitles.cues[i]:{start:Math.min(timeline.cursor,Math.max(0,timeline.duration-.1)),end:Math.min(timeline.duration,timeline.cursor+2),text:""}
+        cueStart.text=c.start.toFixed(3);cueEnd.text=c.end.toFixed(3);cueText.text=c.text;cueDialog.open()
+    }
+    Dialog{
+        id:cueDialog;title:"Субтитр";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel
+        onAccepted:root.timeline.setCue(root.editIndex,{start:Number(cueStart.text),end:Number(cueEnd.text),text:cueText.text.trim()})
+        ColumnLayout{
+            width:320
+            TextField{id:cueStart;Layout.fillWidth:true;placeholderText:"Начало, сек."}
+            TextField{id:cueEnd;Layout.fillWidth:true;placeholderText:"Конец, сек."}
+            TextArea{id:cueText;Layout.fillWidth:true;Layout.preferredHeight:100;wrapMode:TextEdit.WordWrap;placeholderText:"Текст"}
+        }
+    }
+    ColumnLayout {
+        width:parent.width;spacing:7
+        Label{text:"Субтитры";font.bold:true;font.pixelSize:17}
+        ComboBox{id:whisper;Layout.fillWidth:true;model:["tiny","base","small","medium"];currentIndex:1}
+        RowLayout{
+            Button{text:"Распознать";enabled:backend.connected&&!root.timeline.speechToken&&root.timeline.duration>0;onClicked:root.timeline.requestSpeech("captions",whisper.currentText)}
+            Button{text:"Автоцензура";enabled:backend.connected&&!root.timeline.speechToken&&root.timeline.duration>0;onClicked:root.timeline.requestSpeech("censor",whisper.currentText)}
+        }
+        Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:root.timeline.speechStatus||"Whisper анализирует аудиомикс проекта.";color:"#a1a9b5"}
+        Button{text:"Отменить анализ";visible:!!root.timeline.speechJob;onClicked:backend.cancel(root.timeline.speechJob)}
+        Label{text:"Оформление";font.bold:true}
+        ComboBox{Layout.fillWidth:true;model:root.builtins;textRole:"name";onActivated:root.timeline.setSubtitles({design:root.builtins[currentIndex].design})}
+        GridLayout{
+            columns:2;Layout.fillWidth:true
+            Label{text:"Шрифт"}
+            ComboBox{Layout.fillWidth:true;model:["Arial","Open Sans","Noto Sans","Noto Serif"];currentIndex:Math.max(0,["legacy","open-sans-heavy","noto-sans","noto-serif"].indexOf(root.design.font_id||"legacy"));onActivated:root.change({font_id:["legacy","open-sans-heavy","noto-sans","noto-serif"][currentIndex]})}
+            Label{text:"Размер, %"}
+            SpinBox{from:50;to:150;value:Math.round(root.design.size||100);editable:true;onValueModified:root.change({size:value})}
+            Label{text:"Положение"}
+            ComboBox{Layout.fillWidth:true;model:["Низ","Центр","Верх"];currentIndex:Math.max(0,["bottom","center","top"].indexOf(root.design.position||"bottom"));onActivated:root.change({position:["bottom","center","top"][currentIndex]})}
+            Label{text:"Обводка"}
+            SpinBox{from:0;to:15;value:Math.round(root.design.outline===undefined?6.5:root.design.outline);editable:true;onValueModified:root.change({outline:value})}
+            Label{text:"Тень"}
+            SpinBox{from:0;to:10;value:Math.round(root.design.shadow||0);editable:true;onValueModified:root.change({shadow:value})}
+            Label{text:"Цвет"}
+            TextField{Layout.fillWidth:true;text:root.design.color||"#ffffff";maximumLength:7
+                validator:RegularExpressionValidator{regularExpression:/^#[0-9a-fA-F]{6}$/}
+                onEditingFinished:if(acceptableInput)root.change({color:text})}
+            Label{text:"Акцент"}
+            TextField{Layout.fillWidth:true;text:root.design.accent||"#ffdb35";maximumLength:7
+                validator:RegularExpressionValidator{regularExpression:/^#[0-9a-fA-F]{6}$/}
+                onEditingFinished:if(acceptableInput)root.change({accent:text})}
+            Label{text:"Анимация"}
+            ComboBox{Layout.fillWidth:true;model:["Нет","Появление","Pop"];currentIndex:Math.max(0,["none","fade","pop"].indexOf(root.design.animation||"none"));onActivated:root.change({animation:["none","fade","pop"][currentIndex]})}
+            CheckBox{text:"Подложка";checked:root.design.style==="boxed";Layout.columnSpan:2;onClicked:root.change({style:checked?"boxed":"clean"})}
+            CheckBox{text:"Подсветка слова";checked:!!root.design.highlight;Layout.columnSpan:2;onClicked:root.change({highlight:checked})}
+            CheckBox{text:"Цензура текста при экспорте";checked:!!root.timeline.subtitles.censor_text;Layout.columnSpan:2;onClicked:root.timeline.setSubtitles({censor_text:checked})}
+        }
+        RowLayout{
+            Label{text:"Реплики ("+(root.timeline.subtitles.cues||[]).length+")";font.bold:true;Layout.fillWidth:true}
+            Button{text:"+";enabled:root.timeline.duration>0;onClicked:root.edit(-1)}
+            Button{text:"Очистить";enabled:(root.timeline.subtitles.cues||[]).length>0;onClicked:root.timeline.clearCaptions()}
+        }
+        ListView{
+            Layout.fillWidth:true;Layout.preferredHeight:180;clip:true;spacing:4;model:root.timeline.subtitles.cues||[]
+            delegate:RowLayout{
+                required property var modelData
+                required property int index
+                width:ListView.view.width
+                ColumnLayout{
+                    Layout.fillWidth:true
+                    Label{text:modelData.start.toFixed(2)+"–"+modelData.end.toFixed(2)+" с";font.pixelSize:11;color:"#a1a9b5"}
+                    Label{text:modelData.text;Layout.fillWidth:true;elide:Text.ElideRight}
+                }
+                Button{text:"Правка";onClicked:root.edit(index)}
+                Button{text:"×";onClicked:root.timeline.deleteCue(index)}
+            }
+        }
+        RowLayout{
+            Label{text:"Цензура звука ("+root.timeline.censorRanges.length+")";font.bold:true;Layout.fillWidth:true}
+            Button{text:"+ 0,2 с";enabled:root.timeline.duration>.025;onClicked:root.timeline.addCensor()}
+            Button{text:"Очистить";onClicked:root.timeline.clearCensor()}
+        }
+        ListView{
+            Layout.fillWidth:true;Layout.preferredHeight:110;model:root.timeline.censorRanges;clip:true
+            delegate:RowLayout{
+                required property var modelData
+                required property int index
+                width:ListView.view.width
+                Label{text:modelData.start.toFixed(2)+"–"+modelData.end.toFixed(2)+" с";Layout.fillWidth:true}
+                Button{text:"×";onClicked:root.timeline.removeCensor(index)}
+            }
+        }
+    }
+}

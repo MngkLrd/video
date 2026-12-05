@@ -1,4 +1,6 @@
-# Clipper Native — 0.50.0 alpha 4
+# Clipper Native — 0.50.0 alpha 6
+
+Alpha 5–6: native WAV microphone recording, track gain/mute/solo, source-time volume automation, fades, clip DSP, exact short DSP audition, eight-voice draft audio playback with real per-voice PCM peaks, ASR captions and 0.2s censor intervals, editable caption cues and styles, audio extraction, duplication, safe clear-after-successful-export. Draft playback clamps amplification to unity and is not the final DSP mix; final render and ASR still use 0.41.3 FFmpeg. Physical microphone and actual GPU playback not yet verified.
 
 Alpha 4: native draft video composition (Qt Quick scene graph, at most four concurrent visible video layers), timeline transport, clip transforms, mirror/opacity/framing, static masks, manual transitions and webcam crop/position. Production webcam preview uses the existing bounded Smart Reframing job and mouse selection on the real captured frame. Exact effect rendering remains the existing FFmpeg path. Draft preview approximates transitions, masks and blur, has no audio mix, and does not guarantee frame accuracy or GPU acceleration on a particular driver. More than four layers are rendered on export, not in the draft preview. No speed claim.
 
