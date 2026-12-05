@@ -1,0 +1,4 @@
+# Optional OCR for counting new chat messages in a user-selected chat region.
+# The live audio/video detector works without this package.
+rapidocr>=3.10.0,<4
+onnxruntime>=1.20.1

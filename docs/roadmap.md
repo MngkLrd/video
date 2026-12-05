@@ -1,52 +1,37 @@
-# Product roadmap
+# Roadmap после 0.40.5
 
-## v0.11 — Progressive Discovery (packaged baseline)
+Исторический план v0.11 сохранён в [archive/roadmap-v0.11.md](archive/roadmap-v0.11.md). Реализованное состояние — [PROJECT_STATE.md](PROJECT_STATE.md).
 
-- Stream audio from a Twitch VOD without downloading the full MP4.
-- Whisper processes bounded audio blocks.
-- Preliminary heuristic candidates and a draft Duration-First plan appear while scanning.
-- Global take correlation, optional Ollama review and final assembly remain post-scan.
-- The packaged QA report records 98 tests passed in groups; real six-hour Twitch/Windows performance remains unverified.
+## P0. Стабилизация и скорость
 
-## v0.12 — Progressive Semantic Review
+- Проверить реальные VOD и длинные локальные записи на целевом ПК (Ryzen 7 / AMD RX / 16 ГБ). Замерять wall time, размер сетевой передачи, длительность ASR/Qwen/рендера, пик памяти, результат и сохранение checkpoint при перезапуске. Не обещать коэффициент до замера.
+- Развивать обработку речи поверх музыки: аккуратное разделение источников при наличии ресурсного бюджета; не выбрасывать речь вместе с фоновой дорожкой.
+- Улучшить обнаружение реальной границы вебки при смене HUD. Не делать случайный face crop/расширение вручную выбранной области.
 
-Goal: remove the post-scan semantic-review bottleneck without starving ASR.
+## P1. Дополнительные параметры результата
 
-- Candidate/event store with stable IDs and idempotent updates.
-- Incremental candidate creation and context-window maturation.
-- Bounded asynchronous Ollama review queue.
-- Resource scheduler: capture/ASR priority, LLM throttling, memory/queue limits.
-- KEEP / DROP / UNCERTAIN editorial decisions with provenance.
-- Cache LLM decisions by content hash + model/prompt version.
-- Persistent queue and recovery after process restart.
-- Rolling Duration-First plan updates from reviewed candidates.
-- Preserve global reconciliation at end of VOD.
+В текущем меню «Дополнительные параметры результата» уже доступна очистка пустых полос вебки. Будущие независимые переключатели добавлять сюда, не перегружая быстрый основной сценарий.
 
-## v0.13 — Live Scout MVP
+### Автоматическое скрытие логотипов/рекламных баннеров
 
-Goal: discover moments while a Twitch broadcast is still live.
+**Запрос пользователя:** предложить блюр известных рекламных логотипов, в том числе букмекеров, на стримах. Функция будущая, не реализована в 0.40.5.
 
-- User-selected single browser tab or application window.
-- Audio activity and speech monitoring.
-- Chat burst detection via Twitch EventSub/IRC where authorized; OCR fallback for a selected visible chat region.
-- Low-rate video sampling and scene/motion changes.
-- Shared capture timebase and event timeline.
-- Content profiles: Universal, Gaming, Conversational, Podcast/Reaction.
-- Bounded ring buffer for candidate pre-roll/post-roll only; no full-stream recording by default.
-- Candidate timeline visible before stream end.
+- Библиотека пользовательских образцов (скриншоты, название, варианты логотипа), ручное добавление и удаление; для каждого шаблона хеш и версия.
+- Поиск по выбранным отрезкам с OCR/совпадениями шаблонов, затем уточнение bbox и temporal tracking. Изначально не анализировать полный VOD на высокой частоте.
+- Проверка сомнительных срабатываний в предпросмотре; маски на редактируемой дорожке, размеры/время/сила blur, возможность выключить для отдельного эпизода.
+- Пресеты «авто» и «проверить вручную». Не маскировать игровые HUD/текст случайно. Отчёт о том, какие области обработаны.
+- Скрытие логотипа само по себе не гарантирует соответствие правилам платформы; задача — возможность редакционной очистки рекламных областей, а не обход систем модерации.
 
-## v0.14 — Live-to-VOD Recovery and Fast Assembly
+## P2. Творческий длинный монтаж
 
-- Match live capture time to archived VOD time using metadata plus multiple media anchors.
-- Detect timestamp drift/discontinuities.
-- Merge overlapping candidate ranges.
-- Download only required high-quality VOD sections.
-- Exact local trims and assembly using the existing Director / Fast Assembly.
-- Fallback to locally retained candidate windows if the VOD is unavailable, with explicit quality/source limitations.
+**Запрос пользователя:** более естественный длинный выпуск с гладкими переходами и ускорением скучного фарма/перемещений, а не только вырезанием. Будущая функция, не реализована в 0.40.5.
 
-## Quality gates
+- Новый режим «Творческий монтаж», отдельно от обычной выжимки/разговорного режима.
+- Хронологический граф значимых эпизодов и промежутков; определить, что важное происходит в игре (разные матчи/раунды, ключевые события и осмысленная речь).
+- Если между двумя важными ситуациями менее примерно двух минут и промежуток нужно показать для контекста: предложить ускоренную перемотку (например 2–8× по пользовательскому пресету) вместо полного удаления. Не ускорять важную реплику или событие; проверять доступность аудио и синхронизацию субтитров.
+- Переходы на границах замедления/ускорения, редактируемые speed-ramp/retime параметры на таймлайне, возможность отменить/подправить. Не менять тон речи без необходимости.
+- Отдельная проверка временной шкалы и аудиосинхронизации перед включением автоматического режима.
 
-- No claim of live capture reliability until tested with a real Twitch stream and a real Windows machine.
-- No claim of selective-download savings until byte counts are measured against a full VOD download.
-- No claim of exact sync until the selected sections are checked against known event anchors.
-- Run the old VOD regression suite after each feature milestone.
+## Критерии выпуска
+
+Сначала маленький измеримый сценарий и целевая регрессия, затем реальный пользовательский VOD. Не регрессировать Shorts, шаблоны, цензуру, ручной монтаж и очередь задач. Не добавлять в UI неработающие кнопки будущих функций.

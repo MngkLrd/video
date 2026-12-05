@@ -1,0 +1,3 @@
+# Optional local face detection for Smart Reframing.
+# Not required for manual Webcam Lift, Batch Cutter or Subtitle Studio.
+opencv-python-headless>=4.10,<5

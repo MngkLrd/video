@@ -1,0 +1,18 @@
+# Generated or private local files
+AppPayload/user_data/
+AppPayload/models/whisper/*/
+!AppPayload/models/whisper/LICENSE-Whisper.txt
+**/__pycache__/
+*.pyc
+*.syso
+Twitch_AI_Clipper.exe
+runtime/
+Export/
+vendor/
+dist/
+*.partial
+*.zip
+*.7z
+*.tar.gz
+.env
+*.log

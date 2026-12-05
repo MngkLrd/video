@@ -1,0 +1,5 @@
+Original uploaded baseline archive: Twitch_AI_Clipper_v0.38.3_Twitch_VOD_Fix_Windows_x64 (1).zip
+Original archive SHA-256: 6754fe1e23b00afe76276d235be7c27fb8ea434cffccdad5894574d597561eb9
+This hotfix was made from the archive above. The original archive was not modified.
+Desktop launcher, CPython runtime, FFmpeg, bundled packages, UI assets, models and all unrelated application modules are retained unchanged.
+The Twitch audio hotfix changes are documented in AppPayload/RELEASE_NOTES_RU.md and AppPayload/TEST_REPORT_RU.md.
