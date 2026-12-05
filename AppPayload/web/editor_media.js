@@ -13,7 +13,7 @@ function wbReleaseAudioPreview(){
 }
 function wbSyncAudioFX(){
  const clip=wbSelectedAudio(),d={...wbAudioDefaults,...clip?.audio_fx};
- const key=clip?.id+JSON.stringify(d)+String(clip?.volume);
+ const key=clip?.id+JSON.stringify(d)+String(clip?.volume)+JSON.stringify(clip?.audio_envelope)+String(activeTimelineTrack()?.gain_db||0);
  if(key!==wbAudioInspectorKey){wbAudioInspectorKey=key;wbReleaseAudioPreview();$('#wbAudioPreviewStatus').textContent='Фильтры применяются при экспорте и отдельном прослушивании. Усиление дБ слышно и на шкале.';}
  for(const [k,id] of Object.entries(wbAudioFields)){
   const el=$('#'+id);el.disabled=!clip;
@@ -42,7 +42,7 @@ $('#wbAudioPreview').addEventListener('click',async()=>{
  const length=Math.min(15,remaining);
  $('#wbAudioPreviewStatus').textContent='Обрабатываю '+length.toFixed(1)+' с звука…';
  try{
-  const response=await fetch('/api/editor/audio-preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({source_id:clip.source_id,start,length,volume:clip.volume??1,audio_fx:clip.audio_fx||{}})});
+  const response=await fetch('/api/editor/audio-preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({source_id:clip.source_id,start,length,volume:clip.volume??1,audio_fx:clip.audio_fx||{},audio_envelope:clip.audio_envelope||{},track_db:activeTimelineTrack()?.gain_db||0,source_start:Number(clip.source_in??clip.start),clip_duration:span})});
   if(!response.ok){const j=await response.json();throw Error(j.error||'Не удалось обработать звук.');}
   const blob=await response.blob();if(serial!==wbAudioPreviewSerial)return;
   wbAudioPreviewUrl=URL.createObjectURL(blob);const player=$('#wbAudioPreviewPlayer');player.src=wbAudioPreviewUrl;player.hidden=false;player.play().catch(()=>{});$('#wbAudioPreviewStatus').textContent='Обработанный звук · без изменения исходника.';
