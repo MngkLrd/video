@@ -1,4 +1,4 @@
-# Roadmap после 0.40.8
+# Roadmap после 0.40.9
 
 Исторический план v0.11 сохранён в [archive/roadmap-v0.11.md](archive/roadmap-v0.11.md). Реализованное состояние — [PROJECT_STATE.md](PROJECT_STATE.md).
 

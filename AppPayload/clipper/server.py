@@ -102,7 +102,7 @@ class Application:
             self._component_revision=components['revision']
             if components['current'] in ('browser', 'check'):
                 self.browser_capture.invalidate_installation_status()
-        return {'version':'0.40.8','iteration':68,**self.job_state(),
+        return {'version':'0.40.9','iteration':69,**self.job_state(),
                 'live_scout_sessions':self.live_scout.sessions(),
                 'browser_capture':self.browser_capture.status(),
                 'settings':self.repo.settings.copy(), 'dependencies':dependency_status(),
@@ -168,7 +168,7 @@ def make_handler(app: Application):
     preview_lock = threading.Lock()
     preview_paths = {}
     class Handler(BaseHTTPRequestHandler):
-        server_version = 'TwitchAIClipper/0.40.8'
+        server_version = 'TwitchAIClipper/0.40.9'
         protocol_version = 'HTTP/1.1'
 
         def log_message(self, format, *args):
@@ -989,7 +989,7 @@ def make_handler(app: Application):
                 if path == '/api/production/preferences':
                     value=obj.get('preferences')
                     if not isinstance(value,dict):raise ValueError('Некорректные параметры.')
-                    keys={'output','target_minutes','short_count','short_min_seconds','short_max_seconds','short_framing','genre','analysis','whisper_model','ollama_model','quality','min_score','resolution','editorial_brief','combine_shorts','webcam_mode','webcam_size','encoder','short_subtitles','short_pacing','censor_profanity','webcam_layout_revision','webcam_trim_borders','long_mode','retain_percent','conversation_focus','mirror','gray_tint','gray_strength','long_framing','caption_censor'}
+                    keys={'output','target_minutes','short_count','short_min_seconds','short_max_seconds','short_framing','genre','analysis','whisper_model','ollama_model','quality','min_score','resolution','editorial_brief','combine_shorts','webcam_mode','webcam_size','encoder','short_subtitles','short_pacing','censor_profanity','webcam_layout_revision','webcam_split_screen','webcam_trim_borders','long_mode','retain_percent','conversation_focus','mirror','gray_tint','gray_strength','long_framing','caption_censor'}
                     clean={k:v for k,v in value.items() if k in keys and type(v) in (str,int,float,bool)}
                     if len(json.dumps(clean))>8000:raise ValueError('Слишком большие настройки.')
                     from .core import atomic_write_json
@@ -1254,7 +1254,7 @@ def create_app_server(port: int = 0, data_dir: Path | None = None):
 
 def start_app(port: int = 0, auto_browser: bool = True, data_dir: Path | None = None):
     app, server, address = create_app_server(port, data_dir)
-    print('Twitch AI Clipper v0.40.8 — локальный адрес:', address, flush=True)
+    print('Twitch AI Clipper v0.40.9 — локальный адрес:', address, flush=True)
     if auto_browser:
         threading.Timer(0.6, lambda: webbrowser.open(address)).start()
     try:

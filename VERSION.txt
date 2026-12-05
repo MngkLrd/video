@@ -1,3 +1,3 @@
-Twitch AI Clipper 0.40.8
-Editable censorship, shared analysis cache and job Whisper worker
+Twitch AI Clipper 0.40.9
+Fixed split-screen webcam layout
 Windows Desktop x64

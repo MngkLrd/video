@@ -137,10 +137,16 @@ def validate_creator_options(options: dict, width: int, height: int) -> dict:
         position = webcam_raw.get("position", "bottom-right")
         if position not in WEBCAM_POSITIONS:
             raise ValueError("Неизвестное положение вебки.")
-        size = _finite(webcam_raw.get("size", 0.28), "Размер вебки")
+        split_screen = webcam_raw.get("split_screen", False)
+        if type(split_screen) is not bool:
+            raise ValueError("Некорректная настройка Split Screen.")
+        if split_screen and (aspect != "9:16" or position != "top-center"):
+            raise ValueError("Split Screen доступен только для вертикального кадра с камерой сверху.")
+        size = 0.78 if split_screen else _finite(webcam_raw.get("size", 0.28), "Размер вебки")
         if not 0.12 <= size <= 0.90:
             raise ValueError("Размер вебки должен быть от 12% до 90% ширины холста.")
         webcam.update({"crop": coords, "position": position, "size": size,
+                       "split_screen": split_screen,
                        "mask_original": bool(webcam_raw.get("mask_original", True))})
     if layout == "smart_crop" and webcam.get("enabled"):
         raise ValueError("Smart Crop предназначен для кадра с лицом. Для переноса вебки выбери «Центр + Blur».")
@@ -269,12 +275,14 @@ def build_creator_render_command(input_file: str | Path, output_file: str | Path
     from .production_picture import gray_filter, blur_background_filter
     foreground_gray=gray_filter(opts['gray_tint']) if production_picture else ''
     graph = []
+    split_screen = bool(webcam.get("enabled") and webcam.get("split_screen"))
 
     if webcam.get("enabled"):
         from .webcam_geometry import pixel_crop,fit_camera
         x,y,cw,ch=pixel_crop(webcam["crop"],width_src,height_src)
-        cam_w,cam_h,margin=fit_camera(cw,ch,width,height,webcam['size'],
-            .28 if webcam['position']=='top-center' and opts['aspect']=='9:16' else .34)
+        if not split_screen:
+            cam_w,cam_h,margin=fit_camera(cw,ch,width,height,webcam['size'],
+                .28 if webcam['position']=='top-center' and opts['aspect']=='9:16' else .34)
         if webcam["mask_original"]:
             # FFmpeg's chroma blur radius must stay below the crop's chroma plane
             # dimensions. Small webcam selections therefore use a smaller radius.
@@ -289,7 +297,25 @@ def build_creator_render_command(input_file: str | Path, output_file: str | Path
     else:
         graph.append("[0:v]null[clean]")
 
-    if webcam.get("enabled") and webcam.get("position")=="top-center" and opts["aspect"]=="9:16":
+    if split_screen:
+        # A dedicated, edge-to-edge top region. Fill by cropping inside the
+        # source camera rectangle only; never stretch it or reveal the game.
+        top=_even(height/3);lower=height-top
+        graph.append(f"[camsrc]crop={cw}:{ch}:{x}:{y},"
+                     f"scale={width}:{top}:force_original_aspect_ratio=increase:force_divisible_by=2:flags=lanczos,"
+                     f"crop={width}:{top},setsar=1,format=yuv420p[camtop]")
+        if opts["layout"]=="crop":
+            graph.append(f"[clean]scale={width}:{lower}:force_original_aspect_ratio=increase:force_divisible_by=2,"
+                         f"crop={width}:{lower}{foreground_gray},setsar=1,format=yuv420p[gamebottom]")
+        else:
+            # Contain preserves the entire game frame, with its own lower
+            # background. No backdrop or decorative border on the camera.
+            graph += ["[clean]split=2[bgsrc][fgsrc]",
+                      f"[bgsrc]{blur_background_filter(width,lower)}[lowerbg]",
+                      f"[fgsrc]scale={width}:{lower}:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1{foreground_gray}[lowerfg]",
+                      "[lowerbg][lowerfg]overlay=(W-w)/2:(H-h)/2:shortest=1,setsar=1,format=yuv420p[gamebottom]"]
+        graph.append("[camtop][gamebottom]vstack=inputs=2:shortest=1[canvas]")
+    elif webcam.get("enabled") and webcam.get("position")=="top-center" and opts["aspect"]=="9:16":
         top=_even(max(height*.12,cam_h+2*margin)); lower=height-top
         game=(f"[fgsrc]scale={width}:{lower}:force_original_aspect_ratio=increase:force_divisible_by=2,crop={width}:{lower}{foreground_gray}[game]"
               if opts["layout"]=="crop" else f"[fgsrc]scale={width}:{lower}:force_original_aspect_ratio=decrease:force_divisible_by=2{foreground_gray}[game]")
@@ -322,7 +348,7 @@ def build_creator_render_command(input_file: str | Path, output_file: str | Path
         )
 
     current = "canvas"
-    if webcam.get("enabled"):
+    if webcam.get("enabled") and not split_screen:
         crop_x,crop_y,crop_w,crop_h=x,y,cw,ch
         positions = {
             "top-center": ((width-cam_w)//2, margin),

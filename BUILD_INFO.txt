@@ -1,4 +1,4 @@
-Twitch AI Clipper 0.40.8 / Windows x64
-Baseline: 0.40.4 Windows vendor bundle; 0.40.7 source.
-Changes: draggable and deletable mute effects, shared independent analysis features, exact timed-word cache, per-job Whisper process, Qwen judgement cache.
-Native Windows/Twitch/Qwen throughput not tested.
+Twitch AI Clipper 0.40.9 / Windows x64
+Baseline: 0.40.4 Windows vendor bundle; 0.40.8 source.
+Changes: opt-in fixed top-third split screen with edge-to-edge camera and disabled overlay sizing/border controls.
+Native Windows/Twitch not tested.

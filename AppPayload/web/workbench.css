@@ -480,3 +480,7 @@ html[data-theme] #page-review .editor-trim-actions .button-secondary{background:
 #page-review .timeline-effect-block.censor{cursor:grab;touch-action:none}
 #page-review .timeline-effect-block.censor.selected{outline:2px solid var(--accent);outline-offset:1px;z-index:2}
 #page-review .timeline-effect-block.censor.dragging{cursor:grabbing;opacity:.85;z-index:3}
+
+/* Split screen fixes camera output geometry; keep the source selection usable. */
+#page-create .production-setting-inactive{opacity:.46}
+#page-create .production-setting-inactive input:disabled{cursor:not-allowed}
