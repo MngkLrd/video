@@ -1,0 +1,38 @@
+name: Native migration build
+on:
+  push:
+    branches: [migration]
+    paths:
+      - 'native/**'
+      - '.github/workflows/native-migration.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compile:
+    if: github.ref == 'refs/heads/migration'
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          arch: win64_msvc2022_64
+          modules: qtmultimedia
+          cache: true
+      - name: Compile native host and launcher
+        shell: pwsh
+        run: ./native/build.ps1 -QtRoot $env:QT_ROOT_DIR
+      - name: Critical loopback boundary test
+        shell: pwsh
+        run: cargo test --manifest-path native/Cargo.toml --target-dir native/build/rust
+      - name: Critical QML startup
+        shell: pwsh
+        run: |
+          $env:QT_QPA_PLATFORM = 'offscreen'
+          $env:QT_QUICK_BACKEND = 'software'
+          $p = Start-Process -FilePath ./native/build/app/ClipperStudio.exe -ArgumentList '--smoke' -PassThru
+          if (-not $p.WaitForExit(15000)) { $p.Kill(); throw 'Native UI did not exit after smoke' }
+          if ($p.ExitCode -ne 0) { throw "Native UI exited with $($p.ExitCode)" }
