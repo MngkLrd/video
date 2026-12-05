@@ -484,3 +484,8 @@ html[data-theme] #page-review .editor-trim-actions .button-secondary{background:
 /* Split screen fixes camera output geometry; keep the source selection usable. */
 #page-create .production-setting-inactive{opacity:.46}
 #page-create .production-setting-inactive input:disabled{cursor:not-allowed}
+#wbAudioFX{display:grid;gap:7px;margin-top:10px}
+#wbAudioPreviewPlayer{width:100%;min-height:32px}
+#wbAudioPreviewPlayer[hidden]{display:none}
+#wbMediaImportStatus{display:block;overflow-wrap:anywhere}
+.production-save-short{flex:0 0 auto;margin:0 5px 0 0}

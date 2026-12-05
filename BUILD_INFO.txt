@@ -1,4 +1,4 @@
-Twitch AI Clipper 0.41.1 / Windows x64
-Baseline: Git 0.41.0; pinned 0.41.0 Windows vendor bundle.
-Changes: shared editable caption designer, installed fonts, word timing sidecars, caption presets.
-Native Windows/Twitch not tested.
+Twitch AI Clipper 0.41.2 / Windows x64
+Development source snapshot; no EXE built. Last distributed Windows ZIP: 0.41.1.
+Vendor baseline: 0.41.0 (pinned).
+Changes: saved Shorts, source-only audio and media editor, export cleanup, regression gate.

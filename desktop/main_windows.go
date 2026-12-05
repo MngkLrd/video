@@ -109,7 +109,7 @@ func run() error {
 	defer logFile.Close()
 	log.SetOutput(logFile)
 	defer log.SetOutput(io.Discard)
-	log.Printf("%s 0.41.1", appTitle)
+	log.Printf("%s 0.41.2", appTitle)
 
 	if err := checkWebView(root); err != nil {
 		return err
@@ -164,7 +164,7 @@ func run() error {
 	return nil
 }
 
-func windowTitle() string { return appTitle + " 0.41.1" }
+func windowTitle() string { return appTitle + " 0.41.2" }
 
 func checkWebView(root string) error {
 	version, err := webviewloader.GetInstalledVersion()
@@ -326,6 +326,45 @@ func importFromDialog(view webview2.WebView, hwnd uintptr, origin string) {
 	}
 }
 
+// Explorer copies file paths as CF_HDROP. Read only after an explicit paste request.
+// Do not read clipboard text, images or any other format here.
+func clipboardFilePaths(owner uintptr) []string {
+	open := user32.NewProc("OpenClipboard")
+	closeClipboard := user32.NewProc("CloseClipboard")
+	get := user32.NewProc("GetClipboardData")
+	query := shell32.NewProc("DragQueryFileW")
+	ok, _, _ := open.Call(owner)
+	if ok == 0 {
+		return nil
+	}
+	defer closeClipboard.Call()
+	handle, _, _ := get.Call(15) // CF_HDROP
+	if handle == 0 {
+		return nil
+	}
+	count, _, _ := query.Call(handle, 0xffffffff, 0, 0)
+	if count > 50 {
+		count = 50
+	}
+	paths := make([]string, 0, count)
+	for i := uintptr(0); i < count; i++ {
+		n, _, _ := query.Call(handle, i, 0, 0)
+		if n == 0 || n > 32767 {
+			continue
+		}
+		buf := make([]uint16, n+1)
+		read, _, _ := query.Call(handle, i, uintptr(unsafe.Pointer(&buf[0])), n+1)
+		if read == 0 || read > n {
+			continue
+		}
+		path := windows.UTF16ToString(buf)
+		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
+			paths = append(paths, path)
+		}
+	}
+	return paths
+}
+
 func bindWindowCommands(view webview2.WebView, hwnd uintptr, origin string) error {
 	var nonce [32]byte
 	if _, err := rand.Read(nonce[:]); err != nil {
@@ -339,6 +378,15 @@ func bindWindowCommands(view webview2.WebView, hwnd uintptr, origin string) erro
 		switch action {
 		case "open":
 			view.Dispatch(func() { importFromDialog(view, hwnd, origin) })
+		case "paste-files":
+			view.Dispatch(func() {
+				paths := clipboardFilePaths(hwnd)
+				if paths == nil {
+					paths = []string{}
+				}
+				value, _ := json.Marshal(paths)
+				view.Eval(localScript(origin, "window.clipperPasteMediaPaths?.("+string(value)+")"))
+			})
 		case "folder":
 			view.Dispatch(func() {
 				path := chooseFolder(hwnd)
@@ -361,7 +409,7 @@ func bindWindowCommands(view webview2.WebView, hwnd uintptr, origin string) erro
 	}
 	key := strconv.Quote(token)
 	view.Init(localScript(origin, "window.clipperNative=Object.freeze({openFile:()=>clipperWindowCommand("+key+
-		",'open',''),openFolder:()=>clipperWindowCommand("+key+",'folder',''),theme:name=>clipperWindowCommand("+key+",'theme',name)})"))
+		",'open',''),pasteFiles:()=>clipperWindowCommand("+key+",'paste-files',''),openFolder:()=>clipperWindowCommand("+key+",'folder',''),theme:name=>clipperWindowCommand("+key+",'theme',name)})"))
 	return nil
 }
 
@@ -369,10 +417,16 @@ func bindWindowCommands(view webview2.WebView, hwnd uintptr, origin string) erro
 // exposed in the application toolbar, which follows the selected colour theme.
 func installDPIHandler(hwnd uintptr) {
 	callback := windows.NewCallback(func(window, message, wParam, lParam, id, context uintptr) uintptr {
-		if message == 0x02E0 { // WM_DPICHANGED
-			rect := (*struct{ left, top, right, bottom int32 })(unsafe.Pointer(lParam))
-			user32.NewProc("SetWindowPos").Call(window, 0, uintptr(rect.left), uintptr(rect.top),
-				uintptr(rect.right-rect.left), uintptr(rect.bottom-rect.top), 0x14)
+		if message == 0x02E0 && lParam != 0 { // WM_DPICHANGED
+			// LPARAM is a native RECT pointer. Copy instead of casting an integer
+			// to a Go pointer; the default handler still runs if the copy fails.
+			var rect struct{ left, top, right, bottom int32 }
+			read := windows.NewLazySystemDLL("kernel32.dll").NewProc("ReadProcessMemory")
+			ok, _, _ := read.Call(uintptr(windows.CurrentProcess()), lParam, uintptr(unsafe.Pointer(&rect)), unsafe.Sizeof(rect), 0)
+			if ok != 0 {
+				user32.NewProc("SetWindowPos").Call(window, 0, uintptr(rect.left), uintptr(rect.top),
+					uintptr(rect.right-rect.left), uintptr(rect.bottom-rect.top), 0x14)
+			}
 		}
 		res, _, _ := defSubclassProc.Call(window, message, wParam, lParam)
 		return res
@@ -401,7 +455,7 @@ type openFileName struct {
 
 func chooseVideo(owner uintptr) (string, error) {
 	file := make([]uint16, 32768)
-	filter := utf16.Encode([]rune("Видеофайлы\x00*.mp4;*.mkv;*.mov;*.webm;*.avi;*.m4v;*.ts;*.flv\x00Все файлы\x00*.*\x00\x00"))
+	filter := utf16.Encode([]rune("Медиафайлы\x00*.mp4;*.mkv;*.mov;*.webm;*.avi;*.m4v;*.ts;*.flv;*.wav;*.mp3;*.m4a;*.flac;*.ogg;*.opus;*.png;*.jpg;*.jpeg;*.webp;*.bmp\x00Все файлы\x00*.*\x00\x00"))
 	title, _ := windows.UTF16PtrFromString("Открыть видео")
 	dialog := openFileName{
 		owner: owner, filter: &filter[0], filterIndex: 1, file: &file[0], maxFile: uint32(len(file)),

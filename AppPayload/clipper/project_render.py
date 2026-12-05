@@ -376,11 +376,12 @@ def build_project_command(project: dict, source_paths: dict[str, Path], output: 
             source_in = float(clip['source_in']) - offsets[input_key(clip)]
             span = float(clip['duration'])
             delay_samples = max(0, round((float(clip['timeline_start'])-first)*48000))
-            gain = float(clip.get('volume', 1.0))
+            from .editor_audio import audio_filters
+            gain = audio_filters(clip.get('audio_fx'),clip.get('volume',1.0))
             label = f'aout_{len(audio_outputs)}'
             filters.append(f'[{source_label}]atrim=start={source_in:.8f}:duration={span:.8f},'
                            f'asetpts=PTS-STARTPTS,aresample=48000,apad=whole_dur={span:.8f},'
-                           f'atrim=duration={span:.8f},volume={gain:.6f},adelay={delay_samples}S:all=1[{label}]')
+                           f'atrim=duration={span:.8f},{gain},adelay={delay_samples}S:all=1[{label}]')
             audio_outputs.append(label)
         if audio_outputs:
             inputs = ''.join(f'[{label}]' for label in audio_outputs)
@@ -414,6 +415,7 @@ def audible_project_clips(project: dict, source_meta: dict[str, dict]) -> list[d
 def build_project_audio_command(project: dict, source_paths: dict[str, Path], output: Path,
                                 source_meta: dict[str, dict], *, ffmpeg='ffmpeg') -> list[str]:
     """Mix the audible timeline, including embedded video audio, for ASR."""
+    from .editor_audio import audio_filters
     clips=audible_project_clips(project,source_meta)
     if not clips:
         raise ValueError('В монтаже нет активного звука: проверьте аудио клипа, Mute/Solo и громкость.')
@@ -431,7 +433,7 @@ def build_project_audio_command(project: dict, source_paths: dict[str, Path], ou
             dur=c['duration'];delay=round(c['timeline_start']*16000);out=f'mix{len(outputs)}'
             filters.append(f'[{label}]atrim=start={c["source_in"]-start:.8f}:duration={dur:.8f},asetpts=PTS-STARTPTS,'
                            f'aresample=16000,aformat=channel_layouts=mono,apad=whole_dur={dur:.8f},'
-                           f'atrim=duration={dur:.8f},volume={c.get("volume",1):.6f},adelay={delay}S:all=1[{out}]')
+                           f'atrim=duration={dur:.8f},{audio_filters(c.get("audio_fx"),c.get("volume",1))},adelay={delay}S:all=1[{out}]')
             outputs.append(out)
     duration=project['duration']
     filters.append(''.join(f'[{o}]' for o in outputs)+f'amix=inputs={len(outputs)}:duration=longest:normalize=0:dropout_transition=0,'

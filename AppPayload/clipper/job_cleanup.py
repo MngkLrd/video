@@ -99,12 +99,12 @@ def delete_job_outputs(repo,job):
         if job['kind']=='compilation':add(root/f'.{ident}.partial.mp4')
         for item in recorded:
             if item.parent.name in owned_names and item.parent in dirs and item.suffix.lower()=='.mp4':
-                for suffix in ('.mp4','.srt','.report.json','.censor.json'):
+                for suffix in ('.mp4','.srt','.report.json','.censor.json','.captions.json'):
                     add(item.with_suffix(suffix))
                     master=item.parent/'.editor'/item.name
                     if master.parent in dirs:add(master.with_suffix(suffix))
         for item in standalone:
-            for suffix in ('.mp4','.srt','.report.json','.censor.json'):
+            for suffix in ('.mp4','.srt','.report.json','.censor.json','.captions.json'):
                 add(item.with_suffix(suffix))
         # The selection and Ollama log are specific to the job; source-level
         # analysis, transcripts, presets and plans remain intact.

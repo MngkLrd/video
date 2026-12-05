@@ -112,7 +112,7 @@ class Repository:
                 history=[dict(r) for r in self.conn.execute(
                     "SELECT * FROM jobs WHERE status NOT IN ('queued','running','interrupted') ORDER BY created_at DESC,rowid DESC LIMIT ?",(limit,))]
                 return sorted(active+history,key=lambda r:r['created_at'],reverse=True)
-            return [dict(r) for r in self.conn.execute('SELECT * FROM sources ORDER BY added_at DESC,rowid DESC LIMIT ?', (limit,))]
+            return [dict(r) for r in self.conn.execute("SELECT * FROM sources WHERE kind='saved_short' OR id IN (SELECT id FROM sources ORDER BY added_at DESC,rowid DESC LIMIT ?) ORDER BY added_at DESC,rowid DESC", (limit,))]
 
     def pending_jobs(self) -> list[dict]:
         with self.lock:

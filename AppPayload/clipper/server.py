@@ -36,7 +36,11 @@ APP_ROOT = Path(__file__).resolve().parent.parent
 class Application:
     def __init__(self, data_dir: Path | None = None):
         self.repo = Repository(data_dir or APP_ROOT / 'user_data')
+        from .saved_media import SavedMedia
+        self.saved_media=SavedMedia(self.repo)
         self.live_scout = LiveScoutManager(self.repo.root)
+        try:self.saved_media.restore()
+        except OSError:pass
         self.jobs = JobManager(self.repo, self.live_scout)
         self.browser_capture = BrowserCaptureManager(self.repo.root, APP_ROOT / 'browser_extension' / 'live_scout')
         self._waveform_cache: dict[tuple, dict] = {}
@@ -102,7 +106,7 @@ class Application:
             self._component_revision=components['revision']
             if components['current'] in ('browser', 'check'):
                 self.browser_capture.invalidate_installation_status()
-        return {'version':'0.41.1','iteration':71,**self.job_state(),
+        return {'version':'0.41.2','iteration':72,**self.job_state(),
                 'live_scout_sessions':self.live_scout.sessions(),
                 'browser_capture':self.browser_capture.status(),
                 'settings':self.repo.settings.copy(), 'dependencies':dependency_status(),
@@ -128,7 +132,7 @@ class Application:
         for source in sources:
             local=source.get('local_path')
             source['has_subtitles']=bool(local and Path(local).with_suffix('.srt').is_file())
-        return {'sources':sources,'jobs':jobs,'exports':self.repo.exports()}
+        return {'sources':sources,'jobs':jobs,'exports':self.repo.exports(),'saved_export_ids':[s['original'][6:] for s in sources if s['kind']=='saved_short' and s.get('original','').startswith('saved:')]}
 
     def project_source_catalog(self, project: dict, default_source_id: str = '') -> dict:
         """Refresh exact source FPS/audio metadata for all media referenced by a project."""
@@ -144,7 +148,8 @@ class Application:
             local=Path(source.get('local_path') or '')
             if local.is_file() and shutil.which('ffprobe'):
                 try:
-                    meta=probe_video(local)
+                    from .editor_media import probe_editor_media
+                    meta=probe_editor_media(local,source['kind'])
                     source.update(meta)
                     self.repo.update_source(sid,duration=meta['duration'],width=meta['width'],height=meta['height'],
                         fps_num=meta.get('fps_num',30),fps_den=meta.get('fps_den',1),audio=int(bool(meta.get('audio',False))))
@@ -168,7 +173,7 @@ def make_handler(app: Application):
     preview_lock = threading.Lock()
     preview_paths = {}
     class Handler(BaseHTTPRequestHandler):
-        server_version = 'TwitchAIClipper/0.41.1'
+        server_version = 'TwitchAIClipper/0.41.2'
         protocol_version = 'HTTP/1.1'
 
         def log_message(self, format, *args):
@@ -204,7 +209,7 @@ def make_handler(app: Application):
             if self.headers.get('Origin', '') == self._extension_origin():
                 self.send_header('Access-Control-Allow-Origin', self._extension_origin())
                 self.send_header('Vary', 'Origin')
-            self.send_header('Content-Security-Policy', "default-src 'self'; img-src 'self' data:; media-src 'self'; frame-src https://player.twitch.tv; style-src 'self'; style-src-attr 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+            self.send_header('Content-Security-Policy', "default-src 'self'; img-src 'self' data:; media-src 'self' blob:; frame-src https://player.twitch.tv; style-src 'self'; style-src-attr 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
             self.end_headers()
             self.wfile.write(payload)
 
@@ -245,6 +250,13 @@ def make_handler(app: Application):
         def do_GET(self):
             if not self._safe_host(): return self._error('Недопустимый Host.', 403)
             path = urllib.parse.urlsplit(self.path).path
+            edit_match=re.fullmatch(r'/api/sources/([a-f0-9]{12})/edit-data',path)
+            if edit_match:
+                source=app.repo.get('sources',edit_match.group(1))
+                if not source or not source.get('local_path'):return self._error('Источник отсутствует.',404)
+                if source['kind'] not in {'saved_short','saved_short_unpinned'} and Path(source['local_path']).parent.name!='.editor':return self._json({'ok':True,'cues':[],'censor_ranges':[]})
+                from .saved_media import edit_data
+                return self._json({'ok':True,**edit_data(source['local_path'],source['duration'])})
             if path == '/api/caption-studio':
                 from .caption_design import catalog
                 return self._json({'ok':True,**catalog(app.repo.root)})
@@ -499,10 +511,10 @@ def make_handler(app: Application):
                 return self._stream_media(file)
             match = re.fullmatch(r'/api/jobs/([a-f0-9]{12})/video', path)
             if match: return self._serve_preview(match.group(1))
-            names = {'/caption_studio.js':'caption_studio.js','/caption_studio.css':'caption_studio.css','/':'index.html', '/index.html':'index.html', '/app.js':'app.js', '/gpu_compositor.js':'gpu_compositor.js', '/styles.css':'styles.css', '/production.css':'production.css', '/production.js':'production.js', '/workbench.css':'workbench.css', '/workbench.js':'workbench.js', '/activity.js':'activity.js', '/live-audio-worklet.js':'live-audio-worklet.js'}
+            names = {'/editor_media.js':'editor_media.js','/caption_studio.js':'caption_studio.js','/caption_studio.css':'caption_studio.css','/':'index.html', '/index.html':'index.html', '/app.js':'app.js', '/gpu_compositor.js':'gpu_compositor.js', '/styles.css':'styles.css', '/production.css':'production.css', '/production.js':'production.js', '/workbench.css':'workbench.css', '/workbench.js':'workbench.js', '/activity.js':'activity.js', '/live-audio-worklet.js':'live-audio-worklet.js'}
             name = names.get(path)
             if not name: return self._error('Не найдено.',404)
-            mime = {'caption_studio.js':'application/javascript; charset=utf-8','caption_studio.css':'text/css; charset=utf-8','index.html':'text/html; charset=utf-8','app.js':'application/javascript; charset=utf-8','gpu_compositor.js':'application/javascript; charset=utf-8','styles.css':'text/css; charset=utf-8','production.css':'text/css; charset=utf-8','production.js':'application/javascript; charset=utf-8', 'workbench.css':'text/css; charset=utf-8','workbench.js':'application/javascript; charset=utf-8', 'activity.js':'application/javascript; charset=utf-8','live-audio-worklet.js':'application/javascript; charset=utf-8'}[name]
+            mime = {'editor_media.js':'application/javascript; charset=utf-8','caption_studio.js':'application/javascript; charset=utf-8','caption_studio.css':'text/css; charset=utf-8','index.html':'text/html; charset=utf-8','app.js':'application/javascript; charset=utf-8','gpu_compositor.js':'application/javascript; charset=utf-8','styles.css':'text/css; charset=utf-8','production.css':'text/css; charset=utf-8','production.js':'application/javascript; charset=utf-8', 'workbench.css':'text/css; charset=utf-8','workbench.js':'application/javascript; charset=utf-8', 'activity.js':'application/javascript; charset=utf-8','live-audio-worklet.js':'application/javascript; charset=utf-8'}[name]
             content = (APP_ROOT / 'web' / name).read_bytes()
             if name == 'index.html' and app.repo.settings['theme'] == 'light':
                 content = content.replace(b'data-theme="dark"', b'data-theme="light"', 1)
@@ -569,7 +581,7 @@ def make_handler(app: Application):
         def _serve_source_thumbnail(self, ident: str):
             source=app.repo.get('sources',ident)
             local=Path(source.get('local_path') or '') if source else None
-            if not local or not local.is_file():return self._error('Локальное видео отсутствует.',404)
+            if not local or not local.is_file() or source.get('kind')=='editor_audio':return self._error('Нет видеокадра.',404)
             try:
                 query=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
                 seconds=float(query.get('t',['0'])[0])
@@ -626,6 +638,7 @@ def make_handler(app: Application):
                 return self._error('Локальная версия видео отсутствует.',404)
             path=Path(source['local_path'])
             if not path.is_file():return self._error('Видео отсутствует на диске.',404)
+            if source.get('kind')=='editor_audio':return self._stream_media(path)
             ffprobe=shutil.which('ffprobe')
             ffmpeg=shutil.which('ffmpeg')
             if not ffprobe or not ffmpeg:return self._error('Для предпросмотра нужны FFmpeg и FFprobe.',503)
@@ -744,7 +757,8 @@ def make_handler(app: Application):
             if not source: return self._error('Источник отсутствует.',404)
             if any(j['source_id'] == ident and j['status'] in {'queued', 'running'} for j in app.repo.all('jobs')):
                 return self._error('Нельзя удалить источник с активной задачей.')
-            # Never delete physical media from disk.
+            # Normal source deletion never deletes physical media from disk.
+            if source.get('kind')=='saved_short':return self._error('Этот Shorts закреплён в постоянной медиатеке. Используйте «Снять закрепление».',409)
             app.repo.delete_source(ident)
             self._json({'ok':True})
 
@@ -755,6 +769,7 @@ def make_handler(app: Application):
                 return self._error('Расширение не авторизовано.',403)
             try:
                 if path == '/api/sources/upload': return self._upload()
+                if path == '/api/editor/upload': return self._upload(editor=True)
                 if path == '/api/caption-studio/fonts':
                     from .caption_design import import_font,catalog
                     size=int(self.headers.get('Content-Length','0'))
@@ -762,6 +777,27 @@ def make_handler(app: Application):
                     fid=import_font(self.rfile.read(size),app.repo.root)
                     return self._json({'ok':True,'id':fid,**catalog(app.repo.root)})
                 obj=self._payload()
+                if path == '/api/library/unpin':
+                    if obj.get('confirmed') is not True:raise ValueError('Подтвердите снятие закрепления.')
+                    return self._json({'ok':True,'source':app.saved_media.unpin(str(obj.get('source_id','')))})
+                if path == '/api/library/save-shorts':
+                    result=app.saved_media.save_selected(obj.get('export_ids'))
+                    return self._json({'ok':True,**result})
+                if path == '/api/editor/import-local':
+                    from .editor_media import import_editor_media
+                    return self._json({'ok':True,'source':import_editor_media(app,str(obj.get('path','')))})
+                if path == '/api/editor/audio-preview':
+                    from .editor_audio import audio_filters
+                    from .supervision import capture
+                    source=app.repo.get('sources',str(obj.get('source_id','')))
+                    if not source or not source.get('audio') or not Path(source['local_path']).is_file():raise ValueError('Нет звуковой дорожки.')
+                    start=float(obj.get('start',0));length=float(obj.get('length',15))
+                    if not math.isfinite(start+length) or start<0 or not 0<length<=20 or start>=source['duration']:raise ValueError('Недопустимый диапазон предпросмотра.')
+                    length=min(length,source['duration']-start)
+                    filt=audio_filters(obj.get('audio_fx'),obj.get('volume',1))
+                    result=capture(['ffmpeg','-hide_banner','-nostdin','-v','error','-ss',str(start),'-i',str(source['local_path']),'-t',str(length),'-map','0:a:0','-vn','-af',filt+',alimiter=limit=0.95:latency=1','-c:a','pcm_s16le','-ar','48000','-f','wav','pipe:1'],timeout=45)
+                    if result.returncode:raise ValueError('FFmpeg не смог подготовить звук.')
+                    return self._send_bytes(result.stdout,'audio/wav')
                 if path == '/api/caption-studio/presets':
                     from .caption_design import save_preset
                     return self._json({'ok':True,'preset':save_preset(app.repo.root,obj.get('name'),obj.get('design'))})
@@ -1042,6 +1078,9 @@ def make_handler(app: Application):
                     atomic_write_json(app.repo.root/'production_preferences.json',clean)
                     return self._json({'ok':True})
                 if path == '/api/workbench/draft':
+                    if obj.get('clear') is True:
+                        (app.repo.root/'workbench_draft.json').unlink(missing_ok=True)
+                        return self._json({'ok':True})
                     draft=obj.get('draft')
                     if not isinstance(draft,dict) or not isinstance(draft.get('snapshot'),str) or len(draft['snapshot'])>5_000_000:
                         raise ValueError('Некорректный черновик.')
@@ -1259,13 +1298,15 @@ def make_handler(app: Application):
                 print('Unhandled API exception:', repr(ex))
                 return self._error('Внутренняя ошибка приложения.',500)
 
-        def _upload(self):
+        def _upload(self,editor=False):
             try: size=int(self.headers.get('Content-Length','0'))
             except ValueError: raise ValueError('Размер файла не указан.')
             if not 1 <= size <= 40*1024**3: raise ValueError('Допустимый размер видео: до 40 ГБ.')
             raw=self.headers.get('X-Filename','')
             name=Path(urllib.parse.unquote(raw).replace('\\','/')).name[:180]
-            if not name or Path(name).suffix.lower() not in {'.mp4','.mkv','.mov','.webm','.avi','.m4v','.ts','.flv'}:
+            from .editor_media import EDITOR_EXT,import_editor_media
+            allowed=EDITOR_EXT if editor else {'.mp4','.mkv','.mov','.webm','.avi','.m4v','.ts','.flv'}
+            if not name or Path(name).suffix.lower() not in allowed:
                 raise ValueError('Выберите видео поддерживаемого формата.')
             genre=self.headers.get('X-Genre','auto')
             if genre not in GENRES: raise ValueError('Неверная категория видео.')
@@ -1278,7 +1319,7 @@ def make_handler(app: Application):
                         data=self.rfile.read(min(1024*1024,left))
                         if not data: raise ValueError('Соединение прервалось до окончания загрузки файла.')
                         file.write(data); left-=len(data)
-                source=app.add_local(str(dest),genre)
+                source=import_editor_media(app,dest,name,force_audio=self.headers.get('X-Voiceover')=='1') if editor else app.add_local(str(dest),genre)
                 return self._json({'ok':True,'source':source})
             except Exception:
                 dest.unlink(missing_ok=True)
@@ -1300,7 +1341,7 @@ def create_app_server(port: int = 0, data_dir: Path | None = None):
 
 def start_app(port: int = 0, auto_browser: bool = True, data_dir: Path | None = None):
     app, server, address = create_app_server(port, data_dir)
-    print('Twitch AI Clipper v0.41.1 — локальный адрес:', address, flush=True)
+    print('Twitch AI Clipper v0.41.2 — локальный адрес:', address, flush=True)
     if auto_browser:
         threading.Timer(0.6, lambda: webbrowser.open(address)).start()
     try:

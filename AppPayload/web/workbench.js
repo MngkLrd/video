@@ -40,14 +40,14 @@ function wbDecorate(root=document){root.querySelectorAll('[data-ui-icon]').forEa
 const wbEditor=document.getElementById('page-review');
 const wbInspectorLabels={clip:'Параметры клипа',frame:'Кадр и трансформация',audio:'Звук',masks:'Маски и эффекты',webcam:'Перенос вебки',captions:'Субтитры монтажа',export:'Экспорт отдельного клипа'};
 let wbMediaSig='',wbLastSelection='',wbLastSaved='',wbDraftTimer=0,wbLastDraft='',wbContext=null,wbMediaDrag=null,wbIgnoreMediaClick=false;
-let wbPersistedDraft=null,wbDraftPending=false,wbDraftQueued=null;
+let wbPersistedDraft=null,wbDraftPending=false,wbDraftQueued=undefined;
 function wbReadDraft(){if(wbPersistedDraft)return wbPersistedDraft;try{const d=JSON.parse(localStorage.getItem('clipper.workbench.draft')||'null');return d?.snapshot&&typeof d.snapshot==='string'?d:null;}catch(_){return null;}}
 function wbShowDraftButtons(){for(const id of ['wbResumeDraft','productionResume']){const el=$('#'+id);if(el)el.hidden=!wbReadDraft();}}
 async function wbCommitDraft(value){
  wbPersistedDraft=value;wbDraftQueued=value;wbShowDraftButtons();
  if(wbDraftPending)return;
  wbDraftPending=true;
- try{while(wbDraftQueued){const pending=wbDraftQueued;wbDraftQueued=null;try{await api('/api/workbench/draft',{draft:pending});}catch(e){wbLastDraft='';break;}}}finally{wbDraftPending=false;}
+ try{while(wbDraftQueued!==undefined){const pending=wbDraftQueued;wbDraftQueued=undefined;try{await api('/api/workbench/draft',pending===null?{clear:true}:{draft:pending});}catch(e){wbLastDraft='';break;}}}finally{wbDraftPending=false;}
 }
 api('/api/workbench/draft',null,'GET').then(r=>{if(!wbPersistedDraft)wbPersistedDraft=r.draft;wbShowDraftButtons();}).catch(()=>{});
 
@@ -93,7 +93,7 @@ function wbBinTab(mode){
  const moments=mode==='moments';$('#wbMediaPane').hidden=moments;$('#wbMomentsPane').hidden=!moments;$('#wbMediaTab').setAttribute('aria-selected',String(!moments));$('#wbMomentsTab').setAttribute('aria-selected',String(moments));
 }
 function wbMediaChoices(){
- const sources=appState.sources.map(s=>({key:'s:'+s.id,id:s.id,name:s.name||'Материал',source:s,kind:s.kind==='vod'?'Twitch VOD':'Видео',local:!!s.local_path,duration:Number(s.duration)||0}));
+ const sources=appState.sources.map(s=>({key:'s:'+s.id,id:s.id,name:s.name||'Материал',source:s,kind:({'vod':'Twitch VOD','saved_short':'Сохранённый Shorts','editor_audio':'Аудио','editor_image':'Фото'})[s.kind]||'Видео',local:!!s.local_path,duration:Number(s.duration)||0}));
  const exports=(appState.exports||[]).map(e=>({key:'e:'+e.id,id:e.id,name:e.title||e.path.split(/[\\/]/).pop(),kind:'Экспорт',local:true,duration:Number(e.duration)||0}));
  return [...sources,...exports];
 }
@@ -106,8 +106,8 @@ function wbRenderMedia(force=false){
  const list=choices.filter(x=>!q||x.name.toLowerCase().includes(q));
  if(!list.length){host.innerHTML='<div class="editor-bin-empty"><b>'+(q?'Ничего не найдено':'Нет файлов')+'</b><span>'+(q?'Измени запрос.':'Импортируй видео, чтобы начать монтаж.')+'</span></div>';return;}
  host.innerHTML=list.map(x=>{
- const thumb=x.source?.local_path?'<img alt="" draggable="false" loading="lazy" src="/api/sources/'+escapeHtml(x.id)+'/thumbnail?t=0">':'';
- return '<div class="wb-media-card '+(x.key===selected?'active':'')+'" data-wb-media="'+escapeHtml(x.key)+'" role="button" tabindex="0" aria-label="'+escapeHtml(x.name)+'" title="'+escapeHtml(x.name)+'"><span class="wb-media-thumb">'+wbIcon(x.source?.kind==='vod'?'radio':'film')+thumb+'</span><span class="wb-media-text"><b>'+escapeHtml(x.name)+'</b><small>'+escapeHtml(x.kind)+' · '+(x.duration?dur(x.duration):x.local?'Готово':'Удалённый')+'</small></span><button type="button" class="wb-media-add" data-wb-add="'+escapeHtml(x.key)+'" title="Добавить в монтаж" aria-label="Добавить в монтаж" '+(!x.local?'disabled':'')+'>+</button></div>';
+ const thumb=x.source?.local_path&&x.source?.kind!=='editor_audio'?'<img alt="" draggable="false" loading="lazy" src="/api/sources/'+escapeHtml(x.id)+'/thumbnail?t=0">':'';
+ return '<div class="wb-media-card '+(x.key===selected?'active':'')+'" data-wb-media="'+escapeHtml(x.key)+'" role="button" tabindex="0" aria-label="'+escapeHtml(x.name)+'" title="'+escapeHtml(x.name)+'"><span class="wb-media-thumb">'+wbIcon(x.source?.kind==='vod'?'radio':x.source?.kind==='editor_audio'?'audio':'film')+thumb+'</span><span class="wb-media-text"><b>'+escapeHtml(x.name)+'</b><small>'+escapeHtml(x.kind)+' · '+(x.duration?dur(x.duration):x.local?'Готово':'Удалённый')+'</small></span><button type="button" class="wb-media-add" data-wb-add="'+escapeHtml(x.key)+'" title="Добавить в монтаж" aria-label="Добавить в монтаж" '+(!x.local?'disabled':'')+'>+</button></div>';
  }).join('');
  host.scrollTop=old;
 }
@@ -157,7 +157,7 @@ function wbSyncEditor(){
  const active=$('[data-inspector-tab][aria-selected="true"]');
  $('#wbInspectorTitle').textContent=active?.dataset.inspectorTab==='clip'&&selected&&track?.type==='audio'?'Параметры аудио':wbInspectorLabels[active?.dataset.inspectorTab]||'Параметры клипа';
  const remote=$('#wbMomentsPane .vod-tools-disclosure');if(remote){const src=reviewInfo();remote.hidden=!(src?.kind==='vod'&&!src.local);}
- $('#wbExtractAudio').disabled=$('#timelineExtractAudio').disabled;$('#wbAudioHint').hidden=!!selected;wbSyncMonitor();
+ $('#wbExtractAudio').disabled=$('#timelineExtractAudio').disabled;$('#wbAudioHint').hidden=!!selected;wbSyncMonitor();if(typeof wbSyncAudioFX==='function')wbSyncAudioFX();
  clearTimeout(wbDraftTimer);wbDraftTimer=setTimeout(wbWriteDraft,450);
 }
 async function wbSourceForKey(key){
@@ -171,22 +171,27 @@ async function wbAddMedia(key,trackId=null,position=null){
  try{
   const source=await wbSourceForKey(key);
   if(!source?.local_path)throw Error('Сначала скачай локальное видео.');
-  const duration=Number(source.duration)||0;if(duration<.2)throw Error('Длительность исходника не определена.');
+  const duration=source.kind==='editor_image'?Math.min(5,Number(source.duration)):Number(source.duration)||0;if(duration<.2)throw Error('Длительность исходника не определена.');
   if(duration>14400)throw Error('Источник длиннее 4 часов. Открой исходник и выбери нужный отрезок.');
-  const track=trackId?timelineTracks.find(t=>t.id===trackId):activeTimelineTrack();
+  let track=trackId?timelineTracks.find(t=>t.id===trackId):activeTimelineTrack();
+  if(!trackId&&source.kind==='editor_audio')track=timelineTracks.find(t=>t.type==='audio'&&!t.locked);
+  if(!trackId&&source.kind==='editor_image'&&track?.type!=='video')track=timelineTracks.find(t=>t.type==='video'&&!t.locked);
   if(!track||track.locked||track.type==='effects')throw Error('Выбери разблокированную видео- или аудиодорожку.');
   requireTrackMedia(track,source.id);
   const at=position===null?timelineAppendPosition(track):snapTimelineSeconds(Math.max(0,position));
+  const annotations=track.type==='video'&&(['saved_short','saved_short_unpinned'].includes(source.kind)||!key.startsWith('s:')||source.local_path.includes('.editor'))?await api('/api/sources/'+source.id+'/edit-data',null,'GET'):null;
   timelinePushHistory();
   const clip=makeTimelineClip(0,duration,source.name||'Видео',{source_id:source.id,timeline_start:at,audio_enabled:track.type==='audio'||track.id==='video-1',framing:track.type==='video'&&track.id==='video-1'?$('#reviewFraming').value:'contain'});
   track.clips.push(clip);timelineActiveTrackId=track.id;rebindTimelineClips();
+  if(annotations&&typeof appendSavedAnnotations==='function')appendSavedAnnotations(annotations,at,timelineClipDuration(clip));
   stateUI.timelineSelection=new Set();stateUI.timelineOutputTime=at;stateUI.reviewSelected='s:'+source.id;
   // Do not set reviewSelected before loadTimelineClipIntoEditor checks its source.
   if(stateUI.reviewCurrent!=='s:'+source.id){$('#reviewSource').value='s:'+source.id;loadReviewChoice('s:'+source.id);timelineActiveTrackId=track.id;rebindTimelineClips();}
   selectTimelineClip(track.clips.length-1);stateUI.wbRawSource=false;wbSyncEditor();wbRenderMedia(true);
   if(timelineTracks.reduce((n,t)=>n+t.clips.length,0)===1)$('#timelineZoomFit').click();
   toast('Материал добавлен на '+track.name+'.');
- }catch(e){toast(e.message,true);}
+  return clip;
+ }catch(e){toast(e.message,true);return null;}
 }
 function wbTogglePanel(which,show=null){
  const cls=which==='media'?'wb-hide-media':'wb-hide-inspector',btn=which==='media'?'wbLayoutMedia':'wbLayoutInspector';
@@ -236,19 +241,27 @@ function wbTimelineMenu(e){
  null,{label:'Удалить дорожку',icon:'trash',disabled:t.locked||timelineTracks.length===1||(t.type==='video'&&timelineTracks.filter(x=>x.type==='video').length===1),run:()=>{if(t.clips.length&&!confirm('Удалить дорожку и её клипы? Можно отменить Ctrl+Z.'))return;timelinePushHistory();timelineTracks=timelineTracks.filter(x=>x.id!==t.id);timelineActiveTrackId=timelineTracks.find(x=>x.type==='video')?.id||timelineTracks[0].id;stateUI.timelineSelection=new Set();stateUI.timelineSelected=-1;rebindTimelineClips();renderTimeline();}}]);
  }
 }
-let wbExportJobId='',wbExportSubmitting=false,wbExportLastJob=null;
+let wbExportJobId='',wbExportSubmitting=false,wbExportLastJob=null,wbExportClearRequest=null;
 function wbExportBusy(){return wbExportSubmitting||!!(wbExportJobId&&(!wbExportLastJob||['queued','running'].includes(wbExportLastJob.status)));}
 function wbUpdateExportProgress(){
  const job=wbExportJobId?appState.jobs.find(j=>j.id===wbExportJobId):null;
  if(job)wbExportLastJob=job;
  const j=wbExportLastJob,busy=wbExportBusy(),completed=j?.status==='completed';
+ if(j&&wbExportClearRequest?.id===j.id&&['completed','failed','cancelled','interrupted'].includes(j.status)){
+  const pending=wbExportClearRequest;wbExportClearRequest=null;
+  if(completed&&pending.clear){
+   if(wbProjectSignature()===pending.signature){
+    clearTimelineProject();localStorage.removeItem('clipper.workbench.draft');wbLastDraft='';wbCommitDraft(null);toast('Экспорт готов. Монтаж очищен; Ctrl+Z вернёт дорожки.');
+   }else toast('Экспорт готов. Новые изменения монтажа оставлены.');
+  }
+ }
  const percent=completed?100:Math.max(0,Math.min(100,Number(j?.progress)||0));
  $('#wbExportProgressPanel').hidden=!wbExportSubmitting&&!wbExportJobId;
  $('#wbExportProgress').value=percent;$('#wbExportPercent').textContent=percent.toFixed(0)+'%';
  $('#wbExportPhase').textContent=completed?'Экспорт завершён':j?.status==='failed'?'Ошибка экспорта':j?.status==='cancelled'?'Экспорт отменён':j?.status==='interrupted'?'Экспорт прерван':j?.message||'Добавление в очередь…';
  $('#wbExportResult').textContent=completed?(j.output_path||'Видео сохранено.'):j?.error||'';
  $('#wbExportCancelJob').hidden=!wbExportJobId||!busy;
- for(const id of ['wbExportName','wbExportAspect','timelineQuality'])if($('#'+id))$('#'+id).disabled=busy;
+ for(const id of ['wbExportName','wbExportAspect','timelineQuality','wbExportClearTimeline'])if($('#'+id))$('#'+id).disabled=busy;
  $('#wbExportClose').textContent=busy?'Свернуть':completed?'Закрыть':'Отмена';
  $('#timelineRender').disabled=busy||!timelineProjectReady();
  $('#wbExportOpen').disabled=!timelineProjectReady()&&!busy;
@@ -259,7 +272,8 @@ async function wbStartExport(){
  wbExportJobId='';wbExportLastJob=null;wbExportSubmitting=true;wbUpdateExportProgress();
  try{
   const payload=timelinePayload();payload.export_name=$('#wbExportName').value.trim()||'Монтаж';
-  const r=await api('/api/jobs/timeline',payload);wbExportJobId=r.id;
+  const clear=$('#wbExportClearTimeline').checked,signature=wbProjectSignature();
+  const r=await api('/api/jobs/timeline',payload);wbExportJobId=r.id;wbExportClearRequest={id:r.id,clear,signature};
   wbExportLastJob={id:r.id,status:'queued',progress:0,message:'В очереди'};
   toast('Экспорт запущен. Можно свернуть окно и продолжить монтаж.');await refresh();
  }catch(e){toast(e.message,true);}
@@ -272,7 +286,7 @@ function wbOpenExport(){
  const p=timelinePayload().project,first=timelineTracks.flatMap(t=>t.clips).find(c=>c.source_id);
  const name=(first?.title||sourceMap(first?.source_id)?.name||'Монтаж').replace(/\.(?:mp4|mkv|mov|avi|webm)$/i,'');
  $('#wbExportName').value=name.slice(0,100);
- $('#wbExportAspect').value=p.aspect;$('#wbExportFolderPath').textContent=appState.settings?.output_dir||'Export';
+ $('#wbExportClearTimeline').checked=true;$('#wbExportAspect').value=p.aspect;$('#wbExportFolderPath').textContent=appState.settings?.output_dir||'Export';
  wbOpenExportSummaryOnly();wbUpdateExportProgress();$('#wbExportDialog').showModal();
 }
 // Move existing controls, preserving IDs and listeners. No parallel/duplicate model.
