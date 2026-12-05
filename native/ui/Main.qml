@@ -11,7 +11,7 @@ ApplicationWindow {
     height: 900
     minimumWidth: 960
     minimumHeight: 640
-    title: "Clipper · Native 0.50.0 alpha 2"
+    title: "Clipper · Native 0.50.0 alpha 3"
     color: "#15171b"
     palette.window: "#15171b"
     palette.windowText: "#e5e8ed"
@@ -30,6 +30,7 @@ ApplicationWindow {
     property string previewId: ""
     property bool previewExport: false
     property string previewTitle: ""
+    property real pendingSeek: -1
     readonly property color accent: "#62d6c6"
     readonly property color muted: "#a1a9b5"
     readonly property color panel: "#202329"
@@ -73,6 +74,7 @@ ApplicationWindow {
     }
     function showPreview(id, name, output) {
         player.stop()
+        pendingSeek = -1
         previewId = id
         previewTitle = name
         previewExport = output
@@ -391,6 +393,7 @@ ApplicationWindow {
                                         CheckBox { visible: modelData.kind === "short"; enabled: backend.savedIds.indexOf(modelData.id) < 0; checked: backend.savedIds.indexOf(modelData.id) >= 0 || win.selectedShorts.indexOf(modelData.id) >= 0; onClicked: win.selectedShorts = checked ? win.selectedShorts.concat([modelData.id]) : win.selectedShorts.filter(x => x !== modelData.id) }
                                         Label { text: modelData.name || modelData.title || modelData.path || modelData.id; Layout.fillWidth: true; elide: Text.ElideRight }
                                         ActionButton { text: "Смотреть"; onClicked: win.showPreview(modelData.id, modelData.name || modelData.title || modelData.id, true) }
+                                        ActionButton { text: "В монтаж"; enabled: backend.connected && !backend.busy; onClicked: { win.navigate(2); backend.resultToSource(modelData.id) } }
                                     }
                                 }
                             }
@@ -404,12 +407,13 @@ ApplicationWindow {
             ColumnLayout {
                 anchors.fill: parent; anchors.margins: 18; spacing: 10
                 RowLayout {
-                    Heading { text: win.previewTitle || "Монтажная · предпросмотр" }
+                    Heading { text: win.previewTitle || "Монтажная" }
+                    Label { text: "Исходный предпросмотр"; color: win.muted }
                     Item { Layout.fillWidth: true }
                     ActionButton { text: "Выбрать материал"; onClicked: win.navigate(1) }
                 }
                 Rectangle {
-                    Layout.fillWidth: true; Layout.fillHeight: true
+                    Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 125
                     color: "#101216"; radius: 8
                     VideoOutput { id: video; anchors.fill: parent; anchors.margins: 8; fillMode: VideoOutput.PreserveAspectFit }
                     Hint { anchors.centerIn: parent; visible: !win.previewId; text: "Откройте видео из медиатеки" }
@@ -422,12 +426,27 @@ ApplicationWindow {
                     Slider { Layout.preferredWidth: 100; from: 0; to: 1; value: 0.8; onMoved: audio.volume = value }
                 }
                 Hint { Layout.fillWidth: true; color: "#e8b17b"; visible: player.error !== MediaPlayer.NoError; text: player.errorString }
-                Hint { Layout.fillWidth: true; text: "Итерация 0.50.0 alpha 2: нативный плеер. Многодорожечный редактор, запись микрофона и обработка звука ещё не перенесены в Qt; исходный редактор 0.41.2 сохранён." }
+                Timeline {
+                    id: timeline
+                    Layout.fillWidth: true; Layout.preferredHeight: 340; Layout.minimumHeight: 240
+                    onPreviewRequested: function(sourceId, name, seconds) {
+                        if (win.previewId !== sourceId || win.previewExport) {
+                            win.showPreview(sourceId, name, false)
+                            win.pendingSeek = seconds * 1000
+                        } else {
+                            player.pause()
+                            if (player.seekable) player.position = seconds * 1000
+                            else win.pendingSeek = seconds * 1000
+                        }
+                    }
+                }
             }
             MediaPlayer {
                 id: player
                 source: win.previewId ? backend.mediaUrl(win.previewId, win.previewExport) : ""
                 videoOutput: video
+                onSeekableChanged: if (seekable && win.pendingSeek >= 0) { position = win.pendingSeek; win.pendingSeek = -1 }
+                onMediaStatusChanged: if (seekable && win.pendingSeek >= 0) { position = win.pendingSeek; win.pendingSeek = -1 }
                 audioOutput: AudioOutput { id: audio; volume: 0.8 }
             }
         }

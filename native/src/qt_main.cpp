@@ -14,6 +14,8 @@
 #include <QVariantMap>
 #include <QCommandLineParser>
 #include <functional>
+#include <QFile>
+#include <QSaveFile>
 
 class Backend final : public QObject {
     Q_OBJECT
@@ -77,6 +79,31 @@ public:
         if (!file.isLocalFile()) { setNotice("Выберите локальный файл."); return; }
         mutate("/api/sources/local", {{"path", file.toLocalFile()}, {"genre", "mixed"}}, true);
     }
+    Q_INVOKABLE void importEditor(const QUrl &file) {
+        if (!file.isLocalFile()) { setNotice("Выберите локальный файл."); return; }
+        mutate("/api/editor/import-local", {{"path", file.toLocalFile()}}, true);
+    }
+    Q_INVOKABLE void resultToSource(const QString &id) {
+        mutate("/api/sources/from-result", {{"kind","export"},{"id",id}}, true);
+    }
+    Q_INVOKABLE void exportProject(const QVariantMap &project, const QString &sourceId, const QString &name) {
+        mutate("/api/jobs/timeline", {{"source_id",sourceId},{"project",QJsonObject::fromVariantMap(project)},{"export_name",name}});
+    }
+    Q_INVOKABLE bool writeProject(const QUrl &url, const QString &json) {
+        if (!url.isLocalFile() || json.size() > 5000000 || !QJsonDocument::fromJson(json.toUtf8()).isObject()) { setNotice("Некорректный файл проекта."); return false; }
+        QSaveFile file(url.toLocalFile());
+        const auto data = json.toUtf8();
+        if (!file.open(QIODevice::WriteOnly) || file.write(data) != data.size() || !file.commit()) { setNotice("Не удалось сохранить проект: " + file.errorString()); return false; }
+        setNotice("Проект сохранён."); return true;
+    }
+    Q_INVOKABLE QString readProject(const QUrl &url) {
+        if (!url.isLocalFile()) return {};
+        QFile file(url.toLocalFile());
+        if (!file.open(QIODevice::ReadOnly) || file.size() > 5000000) { setNotice("Не удалось открыть проект."); return {}; }
+        const auto data = file.readAll();
+        if (!QJsonDocument::fromJson(data).isObject()) { setNotice("Неверный JSON проекта."); return {}; }
+        return QString::fromUtf8(data);
+    }
     Q_INVOKABLE void produce(const QVariantMap &options) {
         mutate("/api/production/start", QJsonObject::fromVariantMap(options));
     }
@@ -97,6 +124,7 @@ signals:
     void busyChanged();
     void noticeChanged();
     void imported(QString sourceId);
+    void editorImported(QVariantMap source, QVariantMap editData);
 private:
     using Done = std::function<void(const QJsonObject&,const QString&)>;
     void setNotice(const QString &s) { if (notice_ != s) { notice_=s; emit noticeChanged(); } }
@@ -106,7 +134,7 @@ private:
         request(path, body, true, [this, importing, path](const QJsonObject &o, const QString &error) {
             busy_ = false; emit busyChanged();
             setNotice(error.isEmpty() ? QStringLiteral("Готово. Данные обновлены.") : error);
-            if (error.isEmpty() && importing) emit imported(o.value("source").toObject().value("id").toString());
+            if (error.isEmpty() && importing) { const auto source = o.value("source").toObject(); emit imported(source.value("id").toString()); if (path != "/api/sources/local") emit editorImported(source.toVariantMap(), o.toVariantMap()); }
             if (error.isEmpty() && path == "/api/library/save-shorts") {
                 QVariantList ids; const auto saved = o.value("saved").toArray(); const auto errors = o.value("errors").toArray();
                 for (const auto &v : saved) { const auto original = v.toObject().value("original").toString(); if (original.startsWith("saved:")) ids.append(original.mid(6)); }

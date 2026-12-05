@@ -1,4 +1,6 @@
-# Clipper Native — 0.50.0 alpha 2
+# Clipper Native — 0.50.0 alpha 3
+
+Alpha 3: separate QML timeline, up to 16 video and 8 audio tracks, clip drag/trim/split, snap, zoom, undo/redo, media import, export-result source import, native project JSON save/open, real timeline export through the 0.41.3 renderer. The player previews a selected source only, not the layered timeline. Existing audio DSP/mixer, transitions, subtitles, masks, and GPU composition are not exposed in the new editor yet. A native project stores source IDs and requires its original library/database.
 
 Baseline synced to 0.41.3 (Audio Mixer and Automation). Alpha 2 exposes advanced production options, folder source, long editing modes, Split Screen, encoder/model choices, explicit AI installs, selected Shorts pinning and queue progress. Native timeline, microphone, manual webcam crop, caption design, live capture and audio mixer remain to be migrated. No performance gain asserted. The legacy sources are retained.
 
