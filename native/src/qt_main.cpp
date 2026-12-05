@@ -1,4 +1,6 @@
 #include <QGuiApplication>
+#include <QQuickWindow>
+#include <QImage>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
@@ -576,6 +578,7 @@ int main(int argc, char **argv) {
     parser.addHelpOption();
     parser.addOption({"backend","Loopback engine address","url"});
     parser.addOption({"smoke","Load the QML window and exit without starting jobs"});
+    parser.addOption({"screenshots","Save actual Qt screenshots in smoke mode","directory"});
     parser.process(app);
     QUrl base(parser.value("backend"));
     const bool smoke = parser.isSet("smoke");
@@ -586,7 +589,28 @@ int main(int argc, char **argv) {
     engine.rootContext()->setContextProperty("backend", &backend);
     engine.load(QUrl("qrc:/ui/Main.qml"));
     if (engine.rootObjects().isEmpty()) return 3;
-    if (smoke) QTimer::singleShot(500, &app, &QCoreApplication::quit);
+    if (smoke && parser.isSet("screenshots")) {
+        const QString dir=parser.value("screenshots");
+        auto *window=qobject_cast<QQuickWindow*>(engine.rootObjects().first());
+        if(!window || !QDir().mkpath(dir))return 4;
+        window->resize(1400,900);
+        window->show();
+        auto capture=[window,dir](const QString &name){
+            const auto img=window->grabWindow();
+            if(img.isNull()||img.width()<960||img.height()<640)return false;
+            const auto first=img.pixel(0,0);bool varied=false;
+            for(int y=0;y<img.height()&&!varied;y+=13)for(int x=0;x<img.width();x+=13)if(img.pixel(x,y)!=first){varied=true;break;}
+            if(!varied)return false;
+            return img.save(QDir(dir).filePath(name+".png"),"PNG");
+        };
+        QTimer::singleShot(1200,&app,[&app,window,capture]{
+            if(!capture("01-production")){app.exit(4);return;}
+            window->setProperty("page",2);
+            QTimer::singleShot(1200,&app,[&app,capture]{
+                app.exit(capture("02-editor")?0:4);
+            });
+        });
+    } else if (smoke) QTimer::singleShot(500, &app, &QCoreApplication::quit);
     return app.exec();
 }
 #include "qt_main.moc"

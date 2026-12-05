@@ -38,3 +38,21 @@ jobs:
           if (-not $p.WaitForExit(15000)) { $p.Kill(); throw 'Native UI did not exit after smoke' }
           if (Test-Path $env:CLIPPER_QT_LOG) { Get-Content $env:CLIPPER_QT_LOG }
           if ($p.ExitCode -ne 0) { throw "Native UI exited with $($p.ExitCode)" }
+      - name: Capture actual Qt windows
+        shell: pwsh
+        run: |
+          $env:QT_QPA_PLATFORM = 'offscreen'
+          $env:QT_QUICK_BACKEND = 'software'
+          $env:CLIPPER_QT_LOG = Join-Path $PWD 'native/build/qt-capture.log'
+          $screens = Join-Path $PWD 'native/build/screenshots'
+          $p = Start-Process -FilePath ./native/build/app/ClipperStudio.exe -ArgumentList @('--smoke','--screenshots',"`"$screens`"") -PassThru
+          if (-not $p.WaitForExit(20000)) { $p.Kill(); throw 'Screenshot capture timeout' }
+          if (Test-Path $env:CLIPPER_QT_LOG) { Get-Content $env:CLIPPER_QT_LOG }
+          if ($p.ExitCode -ne 0) { throw "Screenshot capture exited with $($p.ExitCode)" }
+          Get-ChildItem $screens
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Clipper-Native-Alpha7-screenshots
+          path: native/build/screenshots/*.png
+          if-no-files-found: error
+          retention-days: 7
