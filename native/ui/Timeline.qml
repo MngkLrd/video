@@ -27,6 +27,8 @@ Rectangle {
     property var pendingSidecars: ({})
     property var subtitles: ({cues:[]})
     property var censorRanges: []
+    property string sidecarAnchor: ""
+    readonly property bool sidecarsStale: (subtitles.cues.length > 0 || censorRanges.length > 0) && sidecarAnchor !== timingSignature()
     readonly property real duration: {
         let d = 0
         for (let t of tracks) for (let c of t.clips) d = Math.max(d, c.timeline_start + c.source_out - c.source_in)
@@ -38,10 +40,11 @@ Rectangle {
     }
     function clone(o) { return JSON.parse(JSON.stringify(o)) }
     function uid(prefix) { return prefix + "-" + Date.now().toString(36) + "-" + (++serial) }
-    function snapshot() { return JSON.stringify({tracks:tracks,aspect:aspect,snap:snap,subtitles:subtitles,censor_ranges:censorRanges}) }
+    function timingSignature() { return JSON.stringify(tracks.map(t=>[t.id,t.clips.map(c=>[c.id,c.source_id,c.timeline_start,c.source_in,c.source_out])])) }
+    function snapshot() { return JSON.stringify({tracks:tracks,aspect:aspect,snap:snap,subtitles:subtitles,censor_ranges:censorRanges,sidecar_anchor:sidecarAnchor}) }
     function restore(s) {
         let p=JSON.parse(s); tracks=p.tracks; aspect=p.aspect; snap=p.snap
-        subtitles=p.subtitles || {cues:[]}; censorRanges=p.censor_ranges || []
+        subtitles=p.subtitles || {cues:[]}; censorRanges=p.censor_ranges || []; sidecarAnchor=p.sidecar_anchor||""
         if (!tracks.some(t=>t.id===activeTrack)) activeTrack=tracks[0].id
         if (!selection) selected=""
         dirty=true
@@ -96,7 +99,7 @@ Rectangle {
         let edit=pendingSidecars[s.id]
         if(edit && kind==="video" && c.timeline_start===0 && tracks.reduce((n,x)=>n+x.clips.length,0)===1) {
             subtitles={cues:edit.cues||[],design:edit.caption_design||{},censor_text:!!edit.caption_censor}
-            censorRanges=edit.censor_ranges||[]
+            censorRanges=edit.censor_ranges||[]; sidecarAnchor=timingSignature()
             if(subtitles.cues.length||censorRanges.length) message="Субтитры и цензура исходного мастера сохранены в проекте; редактирование будет позже."
         }
         previewRequested(s.id,s.name,0)
@@ -156,18 +159,27 @@ Rectangle {
                 }
             }
             checkpoint(); tracks=ts;aspect=["9:16","16:9","1:1"].includes(p.project.aspect)?p.project.aspect:"9:16";snap=p.project.snap!==false
-            subtitles=p.project.subtitles||{cues:[]};censorRanges=p.project.censor_ranges||[];selected="";activeTrack=tracks[0].id;cursor=0;dirty=false
+            subtitles=p.project.subtitles||{cues:[]};if(!Array.isArray(subtitles.cues))subtitles={cues:[]};censorRanges=Array.isArray(p.project.censor_ranges)?p.project.censor_ranges:[];sidecarAnchor=p.sidecar_anchor||"";selected="";activeTrack=tracks[0].id;cursor=0;dirty=false
             message=tracks.some(t=>t.clips.some(c=>!source(c.source_id)))?"Некоторые исходники отсутствуют в текущей медиатеке.":"Проект открыт."
         } catch(e){message=String(e)}
     }
-    FileDialog { id: saveDialog; title:"Сохранить проект"; fileMode:FileDialog.SaveFile; nameFilters:["Clipper (*.clipper.json)"]; defaultSuffix:"clipper.json"; onAccepted: if(backend.writeProject(selectedFile,JSON.stringify({format:"clipper-native-project-1",project:root.project()})))root.dirty=false }
+    FileDialog { id: saveDialog; title:"Сохранить проект"; fileMode:FileDialog.SaveFile; nameFilters:["Clipper (*.clipper.json)"]; defaultSuffix:"clipper.json"; onAccepted: if(backend.writeProject(selectedFile,JSON.stringify({format:"clipper-native-project-1",project:root.project(),sidecar_anchor:root.sidecarAnchor})))root.dirty=false }
     FileDialog { id: loadDialog; title:"Открыть проект"; nameFilters:["Clipper (*.clipper.json)","JSON (*.json)"]; onAccepted:root.openProject(selectedFile) }
     FileDialog { id: mediaDialog; title:"Импорт в монтаж"; nameFilters:["Медиа (*.mp4 *.mkv *.mov *.webm *.wav *.mp3 *.m4a *.aac *.flac *.ogg *.png *.jpg *.jpeg *.webp)","Все файлы (*)"]; onAccepted:backend.importEditor(selectedFile) }
     Dialog { id: confirmOpen; title:"Открыть другой проект?"; modal:true; standardButtons:Dialog.Ok|Dialog.Cancel; onAccepted:loadDialog.open(); Label{text:"Несохранённые изменения останутся только в истории."} }
+    Dialog {
+        id: clearSidecars
+        title:"Удалить субтитры и интервалы цензуры из проекта?"
+        modal:true; standardButtons:Dialog.Ok|Dialog.Cancel
+        onAccepted:{root.checkpoint();root.subtitles={cues:[]};root.censorRanges=[];root.sidecarAnchor="";root.message="Субтитры и цензура удалены только из проекта."}
+        Label{text:"Исходные файлы и sidecar остаются. В экспорт попадёт нецензурированный звук.";wrapMode:Text.WordWrap;width:360}
+    }
     Dialog { id: exportDialog; title:"Экспорт MP4"; modal:true; standardButtons:Dialog.Ok|Dialog.Cancel; onAccepted:{
         let t=root.tracks.find(x=>x.type==="video"&&x.clips.length)
         if(t)backend.exportProject(root.project(),t.clips[0].source_id,exportName.text.trim())
-    } TextField{id:exportName;placeholderText:"Название файла (необязательно)";width:320} }
+    }
+        TextField{id:exportName;placeholderText:"Название файла (необязательно)";width:320}
+    }
     Connections {
         target:backend
         function onEditorImported(s,editData) {
@@ -189,7 +201,7 @@ Rectangle {
             Button{text:"+ Звук";enabled:!!media.currentValue;onClicked:root.addSource(root.source(media.currentValue),true)}
             Button{text:"Открыть";onClicked:root.dirty?confirmOpen.open():loadDialog.open()}
             Button{text:"Сохранить";onClicked:saveDialog.open()}
-            Button{text:"Экспорт";enabled:backend.connected&&!backend.busy&&root.tracks.some(t=>t.type==="video"&&t.clips.length);onClicked:exportDialog.open()}
+            Button{text:"Экспорт";enabled:backend.connected&&!backend.busy&&!root.sidecarsStale&&root.tracks.some(t=>t.type==="video"&&t.clips.length);onClicked:exportDialog.open()}
         }
         RowLayout {
             Layout.fillWidth:true
@@ -292,6 +304,10 @@ Rectangle {
             Button{text:"↑";onClicked:root.moveSelected(-1)}
             Button{text:"↓";onClicked:root.moveSelected(1)}
         }
-        Label{Layout.fillWidth:true;text:root.message||"Предпросмотр исходника; композиция и аудио микс доступны при экспорте. Субтитры/цензура не перестраиваются автоматически после правок.";font.pixelSize:11;color:"#a1a9b5";elide:Text.ElideRight}
+        RowLayout {
+            Layout.fillWidth:true
+            Label{Layout.fillWidth:true;text:root.sidecarsStale?"Таймкоды субтитров/цензуры устарели. Отмените правки или удалите эти данные из проекта.":root.message||"Предпросмотр исходника; композиция и аудио микс доступны при экспорте.";font.pixelSize:11;color:root.sidecarsStale?"#e8b17b":"#a1a9b5";elide:Text.ElideRight}
+            Button{visible:root.sidecarsStale;text:"Убрать субтитры/цензуру";onClicked:clearSidecars.open()}
+        }
     }
 }
