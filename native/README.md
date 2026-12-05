@@ -1,0 +1,28 @@
+# Clipper Native — 0.50.0 alpha 1
+
+Experimental migration, branch migration only. Existing 0.41.2 Python, Go, web UI, tests and packaging stay intact. This is not a replacement release or a full feature-parity build.
+
+## Architecture
+Rust launcher owns the lifetime of the existing Python engine and Qt process; the small C++ Qt host binds asynchronous HTTP JSON to QML. No WebView2, HTML/CSS or web frontend in the new UI. Reuse existing production API, FFmpeg, Whisper, Qwen and SQLite; no model downloads or AI rewrite. Qt Multimedia provides the first single-source native preview; NLE engine selection and Rust media core are still open. Keep the Qt/C++ bridge narrow.
+
+## Implemented
+- Real source import and production requests: Twitch VOD/local source, time range, Shorts/long/both, duration/count, analysis modes, captions, speech pacing, censorship, webcam auto, resolution.
+- Real sources/exports/jobs via /api/jobs/status, cancel/retry and native media preview with seek/volume.
+- Native QML design baseline, no fabricated projects or job results.
+- Separate default development data: AppPayload/user_data/native-migration; never run two apps against the same DB. Existing pinned MediaLibrary may remain shared by backend design; do not delete user media. CLIPPER_DATA_DIR explicitly overrides data root; CLIPPER_ROOT locates AppPayload; CLIPPER_PYTHON and CLIPPER_QT_HOST override executables.
+
+## Windows development build
+Install Rust stable with MSVC toolchain, Visual Studio 2022 C++ tools, CMake and Qt 6.8+ MSVC x64 with Qt Multimedia.
+Use an existing complete 0.41.x vendor runtime (runtime/ alongside AppPayload/); do not commit it. The launcher can also use system Python with dependencies installed for development.
+From repository root:
+```powershell
+.\native\build.ps1 -QtRoot "C:\Qt\6.8.3\msvc2022_64"
+.\native\build\app\ClipperNative.exe
+```
+For a different location set CLIPPER_ROOT to the directory containing AppPayload and runtime. Existing 0.41.2 launcher is unchanged.
+
+## Critical checks only
+Build Rust and Qt; launch ClipperStudio.exe --smoke (no backend or jobs); for integration launch ClipperNative.exe with a valid runtime and confirm real backend state, import a short local fixture and queue/cancel a job. No bulk VOD or AI benchmark yet.
+
+## Not migrated
+Advanced production settings, live capture, permanent selected Shorts workflow, multi-track timeline, transitions, caption studio, voice recording, audio DSP, project import/export in Qt. They remain implemented in the legacy 0.41.2 sources. Do not mark the native app feature-complete. No Windows EXE release requested, no full package produced. Priority: production/optimization first; professional editor second. No changes to main or other branches.
