@@ -106,7 +106,7 @@ class Application:
             self._component_revision=components['revision']
             if components['current'] in ('browser', 'check'):
                 self.browser_capture.invalidate_installation_status()
-        return {'version':'0.41.2','iteration':72,**self.job_state(),
+        return {'version':'0.41.3','iteration':73,**self.job_state(),
                 'live_scout_sessions':self.live_scout.sessions(),
                 'browser_capture':self.browser_capture.status(),
                 'settings':self.repo.settings.copy(), 'dependencies':dependency_status(),
@@ -173,7 +173,7 @@ def make_handler(app: Application):
     preview_lock = threading.Lock()
     preview_paths = {}
     class Handler(BaseHTTPRequestHandler):
-        server_version = 'TwitchAIClipper/0.41.2'
+        server_version = 'TwitchAIClipper/0.41.3'
         protocol_version = 'HTTP/1.1'
 
         def log_message(self, format, *args):
@@ -511,10 +511,10 @@ def make_handler(app: Application):
                 return self._stream_media(file)
             match = re.fullmatch(r'/api/jobs/([a-f0-9]{12})/video', path)
             if match: return self._serve_preview(match.group(1))
-            names = {'/editor_media.js':'editor_media.js','/caption_studio.js':'caption_studio.js','/caption_studio.css':'caption_studio.css','/':'index.html', '/index.html':'index.html', '/app.js':'app.js', '/gpu_compositor.js':'gpu_compositor.js', '/styles.css':'styles.css', '/production.css':'production.css', '/production.js':'production.js', '/workbench.css':'workbench.css', '/workbench.js':'workbench.js', '/activity.js':'activity.js', '/live-audio-worklet.js':'live-audio-worklet.js'}
+            names = {'/audio_mixer.js':'audio_mixer.js','/editor_media.js':'editor_media.js','/caption_studio.js':'caption_studio.js','/caption_studio.css':'caption_studio.css','/':'index.html', '/index.html':'index.html', '/app.js':'app.js', '/gpu_compositor.js':'gpu_compositor.js', '/styles.css':'styles.css', '/production.css':'production.css', '/production.js':'production.js', '/workbench.css':'workbench.css', '/workbench.js':'workbench.js', '/activity.js':'activity.js', '/live-audio-worklet.js':'live-audio-worklet.js'}
             name = names.get(path)
             if not name: return self._error('Не найдено.',404)
-            mime = {'editor_media.js':'application/javascript; charset=utf-8','caption_studio.js':'application/javascript; charset=utf-8','caption_studio.css':'text/css; charset=utf-8','index.html':'text/html; charset=utf-8','app.js':'application/javascript; charset=utf-8','gpu_compositor.js':'application/javascript; charset=utf-8','styles.css':'text/css; charset=utf-8','production.css':'text/css; charset=utf-8','production.js':'application/javascript; charset=utf-8', 'workbench.css':'text/css; charset=utf-8','workbench.js':'application/javascript; charset=utf-8', 'activity.js':'application/javascript; charset=utf-8','live-audio-worklet.js':'application/javascript; charset=utf-8'}[name]
+            mime = {'audio_mixer.js':'application/javascript; charset=utf-8','editor_media.js':'application/javascript; charset=utf-8','caption_studio.js':'application/javascript; charset=utf-8','caption_studio.css':'text/css; charset=utf-8','index.html':'text/html; charset=utf-8','app.js':'application/javascript; charset=utf-8','gpu_compositor.js':'application/javascript; charset=utf-8','styles.css':'text/css; charset=utf-8','production.css':'text/css; charset=utf-8','production.js':'application/javascript; charset=utf-8', 'workbench.css':'text/css; charset=utf-8','workbench.js':'application/javascript; charset=utf-8', 'activity.js':'application/javascript; charset=utf-8','live-audio-worklet.js':'application/javascript; charset=utf-8'}[name]
             content = (APP_ROOT / 'web' / name).read_bytes()
             if name == 'index.html' and app.repo.settings['theme'] == 'light':
                 content = content.replace(b'data-theme="dark"', b'data-theme="light"', 1)
@@ -787,14 +787,20 @@ def make_handler(app: Application):
                     from .editor_media import import_editor_media
                     return self._json({'ok':True,'source':import_editor_media(app,str(obj.get('path','')))})
                 if path == '/api/editor/audio-preview':
-                    from .editor_audio import audio_filters
+                    from .editor_audio import audio_filters,normalize_envelope
                     from .supervision import capture
                     source=app.repo.get('sources',str(obj.get('source_id','')))
                     if not source or not source.get('audio') or not Path(source['local_path']).is_file():raise ValueError('Нет звуковой дорожки.')
                     start=float(obj.get('start',0));length=float(obj.get('length',15))
                     if not math.isfinite(start+length) or start<0 or not 0<length<=20 or start>=source['duration']:raise ValueError('Недопустимый диапазон предпросмотра.')
                     length=min(length,source['duration']-start)
-                    filt=audio_filters(obj.get('audio_fx'),obj.get('volume',1))
+                    source_start=float(obj.get('source_start',start))
+                    span=float(obj.get('clip_duration',length))
+                    offset=start-source_start
+                    if not math.isfinite(source_start+span) or source_start<0 or not 0<span<=14400 or offset<-.001 or offset+length>span+.10 or source_start+span>source['duration']+.10:
+                        raise ValueError('Недопустимая огибающая предпросмотра.')
+                    envelope=normalize_envelope(obj.get('audio_envelope'),span=span,source_duration=source['duration'])
+                    filt=audio_filters(obj.get('audio_fx'),obj.get('volume',1),track_db=obj.get('track_db',0),envelope=envelope,span=span,source_start=source_start,offset=max(0,offset))
                     result=capture(['ffmpeg','-hide_banner','-nostdin','-v','error','-ss',str(start),'-i',str(source['local_path']),'-t',str(length),'-map','0:a:0','-vn','-af',filt+',alimiter=limit=0.95:latency=1','-c:a','pcm_s16le','-ar','48000','-f','wav','pipe:1'],timeout=45)
                     if result.returncode:raise ValueError('FFmpeg не смог подготовить звук.')
                     return self._send_bytes(result.stdout,'audio/wav')
@@ -1341,7 +1347,7 @@ def create_app_server(port: int = 0, data_dir: Path | None = None):
 
 def start_app(port: int = 0, auto_browser: bool = True, data_dir: Path | None = None):
     app, server, address = create_app_server(port, data_dir)
-    print('Twitch AI Clipper v0.41.2 — локальный адрес:', address, flush=True)
+    print('Twitch AI Clipper v0.41.3 — локальный адрес:', address, flush=True)
     if auto_browser:
         threading.Timer(0.6, lambda: webbrowser.open(address)).start()
     try:

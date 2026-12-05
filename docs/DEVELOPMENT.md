@@ -2,7 +2,7 @@
 
 ## Источник истины и границы доступа
 
-Репозиторий `MngkLrd/video`, актуальная ветка `main`. Версию смотри в VERSION.txt; 0.41.2 — исходники разработки, последний полный ZIP на момент записи — 0.41.1. Правила AGENTS.md обязательны. Перед изменениями прочитай PROJECT_STATE.md, roadmap.md, тесты затронутого узла и последние PR. Никогда не начинай разработку со старого ZIP, если доступен Git.
+Репозиторий `MngkLrd/video`, актуальная ветка `main`. Версию смотри в VERSION.txt; 0.41.3 — актуальная версия, исходники и полный Windows ZIP. Правила AGENTS.md обязательны. Перед изменениями прочитай PROJECT_STATE.md, roadmap.md, тесты затронутого узла и последние PR. Никогда не начинай разработку со старого ZIP, если доступен Git.
 
 1. `git fetch origin`, `git switch main`, `git pull --ff-only`, `git switch -c feature/<задача>`.
 2. Меняй только область задачи. Не переписывай принятый интерфейс; не добавляй зависимости без обоснования, лицензии и проверки Windows.
@@ -54,3 +54,5 @@ CI: .github/workflows/regression.yml запускает обязательную
 - FFmpeg: https://ffmpeg.org/ffmpeg-filters.html — afftdn, highpass, acompressor, dynaudnorm, volume, alimiter.
 - Микрофон и разрешения: https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia.
 - При импорте через WebView2 File API файлы копируются в imports; нативный выбор пути и CF_HDROP читают видео на месте. Не использовать импорт через загрузку для больших видео, если доступен путь.
+
+Микшер 0.41.3: track.gain_db, clip.audio_envelope (fade_in/out, source-time keyframes). Валидировать старые проекты с нулевыми значениями, проверять FFmpeg/ASR/preview и сохранение points при split/trim.

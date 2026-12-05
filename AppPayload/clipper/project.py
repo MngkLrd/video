@@ -312,8 +312,10 @@ def validate_project(raw: dict, sources: dict[str, dict], default_source_id: str
             py = _finite(clip.get('position_y', 0), 'Смещение Y')
             opacity = _finite(clip.get('opacity', 1), 'Непрозрачность')
             volume = _finite(clip.get('volume', 1), 'Громкость')
-            from .editor_audio import normalize_audio_fx
+            from .editor_audio import normalize_audio_fx,normalize_envelope
             audio_fx=normalize_audio_fx(clip.get('audio_fx'))
+            audio_envelope=normalize_envelope(clip.get('audio_envelope'),span=ticks_to_seconds(duration_ticks),
+                source_duration=float(source['duration']) if source is not None else None)
             if not .1 <= scale <= 4 or not -.75 <= px <= .75 or not -.75 <= py <= .75:
                 raise ValueError('Трансформация клипа выходит за диапазон.')
             if not 0 <= opacity <= 1 or not 0 <= volume <= 2:
@@ -370,13 +372,15 @@ def validate_project(raw: dict, sources: dict[str, dict], default_source_id: str
                 'title': str(clip.get('title') or f'Клип {ci+1}')[:120],
                 'scale': scale, 'position_x': px, 'position_y': py,
                 'mirror': bool(clip.get('mirror', False)), 'opacity': opacity,
-                'volume': volume, 'audio_fx':audio_fx, 'audio_enabled': bool(clip.get('audio_enabled', kind in ('video', 'audio'))),
+                'volume': volume, 'audio_fx':audio_fx,'audio_envelope':audio_envelope, 'audio_enabled': bool(clip.get('audio_enabled', kind in ('video', 'audio'))),
                 'muted': bool(clip.get('muted', False)),
                 'framing': clip_framing, 'transition':transition, 'transition_seconds':transition_seconds,
                 'transition_auto':kind=='video' and clip.get('transition_auto') is True,
                 'masks': masks, 'effects': effects, 'webcam': webcam,
             })
+        from .editor_audio import track_gain_db
         tracks.append({
+            'gain_db':track_gain_db(track.get('gain_db',0)) if kind!='effects' else 0,
             'id': track_id, 'type': kind,
             'name': str(track.get('name') or f'{kind.title()} {ti+1}')[:80],
             'muted': bool(track.get('muted', False)),
