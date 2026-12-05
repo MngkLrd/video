@@ -1,0 +1,129 @@
+#include <QGuiApplication>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QQuickStyle>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonArray>
+#include <QTimer>
+#include <QUrl>
+#include <QRegularExpression>
+#include <QVariantMap>
+#include <QCommandLineParser>
+#include <functional>
+
+class Backend final : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(QVariantList sources READ sources NOTIFY stateChanged)
+    Q_PROPERTY(QVariantList jobs READ jobs NOTIFY stateChanged)
+    Q_PROPERTY(QVariantList exports READ exports NOTIFY stateChanged)
+    Q_PROPERTY(bool connected READ connected NOTIFY stateChanged)
+    Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
+    Q_PROPERTY(QString notice READ notice NOTIFY noticeChanged)
+public:
+    explicit Backend(QUrl base, QObject *parent = nullptr) : QObject(parent), base_(base), net_(this) {
+        poll_.setInterval(2500);
+        connect(&poll_, &QTimer::timeout, this, &Backend::refresh);
+        if (base_.isValid() && !base_.isEmpty()) { poll_.start(); QTimer::singleShot(0, this, &Backend::refresh); }
+    }
+    QVariantList sources() const { return sources_; }
+    QVariantList jobs() const { return jobs_; }
+    QVariantList exports() const { return exports_; }
+    bool connected() const { return connected_; }
+    bool busy() const { return busy_; }
+    QString notice() const { return notice_; }
+    Q_INVOKABLE QUrl mediaUrl(const QString &id, bool output = false) const {
+        if (!QRegularExpression(QStringLiteral("^[a-f0-9]{12}$")).match(id).hasMatch()) return {};
+        return base_.resolved(QUrl(QStringLiteral("/api/") + (output ? "exports/" : "sources/") + id + "/video"));
+    }
+    Q_INVOKABLE void refresh() {
+        if (polling_ || base_.isEmpty()) return;
+        polling_ = true;
+        request("/api/jobs/status", {}, false, [this](const QJsonObject &o, const QString &error) {
+            polling_ = false;
+            if (!error.isEmpty()) { connected_ = false; if (!busy_) setNotice(error); emit stateChanged(); return; }
+            connected_ = true;
+            if (o.contains("sources")) sources_ = o.value("sources").toArray().toVariantList();
+            jobs_ = o.value("jobs").toArray().toVariantList();
+            if (o.contains("exports")) exports_ = o.value("exports").toArray().toVariantList();
+            emit stateChanged();
+        });
+    }
+    Q_INVOKABLE void importLocal(const QUrl &file) {
+        if (!file.isLocalFile()) { setNotice("Выберите локальный файл."); return; }
+        mutate("/api/sources/local", {{"path", file.toLocalFile()}, {"genre", "mixed"}}, true);
+    }
+    Q_INVOKABLE void produce(const QVariantMap &options) {
+        mutate("/api/production/start", QJsonObject::fromVariantMap(options));
+    }
+    Q_INVOKABLE void cancel(const QString &id) { mutate("/api/jobs/cancel", {{"job_id",id}}); }
+    Q_INVOKABLE void retry(const QString &id) { mutate("/api/jobs/retry", {{"job_id",id}}); }
+    Q_INVOKABLE void saveShort(const QString &id) {
+        mutate("/api/library/save-shorts", {{"export_ids", QJsonArray{id}}});
+    }
+signals:
+    void stateChanged();
+    void busyChanged();
+    void noticeChanged();
+    void imported(QString sourceId);
+private:
+    using Done = std::function<void(const QJsonObject&,const QString&)>;
+    void setNotice(const QString &s) { if (notice_ != s) { notice_=s; emit noticeChanged(); } }
+    void mutate(const QString &path, const QJsonObject &body, bool importing = false) {
+        if (busy_ || !connected_) return;
+        busy_ = true; emit busyChanged(); setNotice("Выполняется запрос…");
+        request(path, body, true, [this, importing](const QJsonObject &o, const QString &error) {
+            busy_ = false; emit busyChanged();
+            setNotice(error.isEmpty() ? QStringLiteral("Готово. Данные обновлены.") : error);
+            if (error.isEmpty() && importing) emit imported(o.value("source").toObject().value("id").toString());
+            refresh();
+        });
+    }
+    void request(const QString &path, const QJsonObject &body, bool post, Done done) {
+        QNetworkRequest req(base_.resolved(QUrl(path)));
+        req.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+        req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
+        // Preflight may legitimately take time. Never block GUI thread.
+        req.setTransferTimeout(post ? 120000 : 10000);
+        QNetworkReply *reply = post ? net_.post(req, QJsonDocument(body).toJson(QJsonDocument::Compact)) : net_.get(req);
+        connect(reply, &QNetworkReply::finished, this, [reply, done = std::move(done)]() {
+            const auto o = QJsonDocument::fromJson(reply->readAll()).object();
+            QString error;
+            if (reply->error() != QNetworkReply::NoError || !o.value("ok").toBool())
+                error = o.value("error").toString(reply->error() != QNetworkReply::NoError ? reply->errorString() : QStringLiteral("Некорректный ответ движка"));
+            reply->deleteLater();
+            done(o, error);
+        });
+    }
+    QUrl base_;
+    QNetworkAccessManager net_;
+    QTimer poll_;
+    QVariantList sources_, jobs_, exports_;
+    bool connected_=false, busy_=false, polling_=false;
+    QString notice_ = "Подключение к движку…";
+};
+
+int main(int argc, char **argv) {
+    QGuiApplication app(argc, argv);
+    QQuickStyle::setStyle("Fusion");
+    QCommandLineParser parser;
+    parser.addHelpOption();
+    parser.addOption({"backend","Loopback engine address","url"});
+    parser.addOption({"smoke","Load the QML window and exit without starting jobs"});
+    parser.process(app);
+    QUrl base(parser.value("backend"));
+    const bool smoke = parser.isSet("smoke");
+    if (!smoke && (base.scheme() != "http" || base.host() != "127.0.0.1" || base.port() <= 0 ||
+                   !base.userInfo().isEmpty() || !base.path().isEmpty() || base.hasQuery() || base.hasFragment())) return 2;
+    Backend backend(smoke ? QUrl() : base);
+    QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty("backend", &backend);
+    engine.load(QUrl("qrc:/ui/Main.qml"));
+    if (engine.rootObjects().isEmpty()) return 3;
+    if (smoke) QTimer::singleShot(500, &app, &QCoreApplication::quit);
+    return app.exec();
+}
+#include "qt_main.moc"
