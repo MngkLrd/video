@@ -33,6 +33,7 @@ ApplicationWindow {
     property real pendingSeek: -1
     property bool compositionMode: false
     property int inspectorMode: 0
+    property string unpinSourceId: ""
     property var productionCrop: null
     property string productionCropKey: ""
     readonly property color accent: "#62d6c6"
@@ -106,6 +107,11 @@ ApplicationWindow {
         title: "Добавить видео"
         nameFilters: ["Видео (*.mp4 *.mkv *.mov *.webm *.avi *.m4v *.ts)", "Все файлы (*)"]
         onAccepted: backend.importLocal(selectedFile)
+    }
+    Dialog {
+        id:unpinDialog;title:"Снять закрепление Shorts?";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel
+        onAccepted:backend.unpin(win.unpinSourceId)
+        Label{text:"Файл и исходные данные сохранятся. Материал больше не будет закреплён.";wrapMode:Text.WordWrap;width:330}
     }
     CameraDialog {
         id: productionCamera
@@ -396,6 +402,7 @@ ApplicationWindow {
                                             text: "Открыть"; enabled: !!modelData.local_path && modelData.kind !== "editor_image"
                                             onClicked: win.showPreview(modelData.id, modelData.name, false)
                                         }
+                                        ActionButton { text:"Снять"; visible:modelData.kind==="saved_short"; enabled:backend.connected&&!backend.busy; onClicked:{win.unpinSourceId=modelData.id;unpinDialog.open()} }
                                     }
                                 }
                             }

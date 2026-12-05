@@ -187,6 +187,10 @@ public:
             f.close();dspPlayer_.setSource(QUrl::fromLocalFile(path));dspPlayer_.play();setNotice("Точный DSP-предпросмотр выбранного отрезка.");
         });
     }
+    Q_INVOKABLE void loadEditData(const QString &sourceId,const QString &token){
+        if(!connected_||!QRegularExpression("^[a-f0-9]{12}$").match(sourceId).hasMatch()){emit sourceEditData(token,sourceId,{},"Источник недоступен.");return;}
+        request("/api/sources/"+sourceId+"/edit-data",{},false,[this,token,sourceId](const QJsonObject&o,const QString&e){emit sourceEditData(token,sourceId,o.toVariantMap(),e);});
+    }
     Q_INVOKABLE void requestSpeech(const QVariantMap &project,const QString &sourceId,const QString &model,const QString &action,const QString &token){
         if(!connected_){emit speechFailed(token,"Движок не подключён.");return;}
         request("/api/jobs/timeline-subtitles",{{"project",QJsonObject::fromVariantMap(project)},{"source_id",sourceId},{"whisper_model",model},{"speech_action",action}},true,
@@ -311,6 +315,7 @@ signals:
     void recordingSaved(QUrl file);
     void recordingDiscarded();
     void dspChanged();
+    void sourceEditData(QString token,QString sourceId,QVariantMap data,QString error);
     void speechQueued(QString token,QString id);
     void speechReady(QString token,QVariantMap result);
     void speechFailed(QString token,QString error);

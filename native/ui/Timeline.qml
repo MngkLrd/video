@@ -31,6 +31,7 @@ Rectangle {
     property string captionAnchor: sidecarAnchor
     property string censorAnchor: sidecarAnchor
     property var recordAnchor: null
+    property var pendingSourceRequest: null
     property string speechJob: ""
     property string speechToken: ""
     property string speechAction: ""
@@ -175,6 +176,10 @@ Rectangle {
     function addSource(s,preferAudio) {
         if(!s || !s.local_path || !(s.duration>0)) {message="Нужен локальный материал с известной длительностью.";return}
         if(tracks.reduce((n,t)=>n+t.clips.length,0)>=600) {message="Лимит 600 клипов.";return}
+        if(["saved_short","saved_short_unpinned"].includes(s.kind)&&!Object.prototype.hasOwnProperty.call(pendingSidecars,s.id)) {
+            if(pendingSourceRequest)return
+            let token=uid("load");pendingSourceRequest={token:token,id:s.id,audio:preferAudio,signature:snapshot(),cursor:cursor,track:activeTrack};message="Загружаем данные сохранённого Shorts…";backend.loadEditData(s.id,token);return
+        }
         let kind=preferAudio||s.kind==="editor_audio"?"audio":"video"
         if(kind==="audio"&&!s.audio) {message="В источнике нет звука.";return}
         let copy=clone(tracks),t=copy.find(x=>x.id===activeTrack&&x.type===kind&&!x.locked)||copy.find(x=>x.type===kind&&!x.locked)
@@ -185,6 +190,7 @@ Rectangle {
         if(!fits(t,c)) { c.timeline_start=frame(t.clips.reduce((v,x)=>Math.max(v,endOf(x)),0)+1/30) }
         if(!fits(t,c)) {message="Материал не помещается на дорожке.";return}
         let edit=pendingSidecars[s.id]
+        if(edit && kind==="audio" && (edit.censor_ranges||[]).length) {message="Сначала откройте мастер как видео, чтобы сохранить интервалы цензуры.";return}
         if(edit && ((edit.cues||[]).length || (edit.censor_ranges||[]).length) && (c.timeline_start!==0 || tracks.some(x=>x.clips.length))) {
             message="Материал с субтитрами или цензурой откройте в пустом проекте, чтобы не потерять таймкоды.";return
         }
@@ -288,6 +294,13 @@ Rectangle {
     }
     Connections {
         target:backend
+        function onSourceEditData(token,id,data,error){
+            let p=root.pendingSourceRequest;if(!p||p.token!==token)return;root.pendingSourceRequest=null
+            if(error){root.message=error;return}
+            root.pendingSidecars=Object.assign({},root.pendingSidecars,{[id]:data})
+            if(p.signature!==root.snapshot()||p.cursor!==root.cursor||p.track!==root.activeTrack){root.message="Монтаж изменился; повторите добавление материала.";return}
+            root.addSource(root.source(id),p.audio)
+        }
         function onRecordingSaved(file) {
             if(root.recordAnchor&&!backend.busy){root.recordAnchor=Object.assign({},root.recordAnchor,{path:backend.localFolder(file)});backend.importEditor(file)}
             else {root.recordAnchor=null;root.message="WAV сохранён. Импортируйте его из папки Recordings."}
