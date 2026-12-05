@@ -56,7 +56,7 @@ public:
         connect(&player_,&QMediaPlayer::tracksChanged,this,[this]{if(player_.activeVideoTrack()!=-1)player_.setActiveVideoTrack(-1);});
         connect(&buffer_,&QAudioBufferOutput::audioBufferReceived,this,[this](const QAudioBuffer &b){
             if(!playing_||!b.isValid()||(meter_.isValid()&&meter_.elapsed()<90))return;
-            meter_.restart();const auto f=b.format();const int ch=f.channelCount();if(ch<1)return;
+            meter_.start();const auto f=b.format();const int ch=f.channelCount();if(ch<1)return;
             auto sample=[&](int i)->double{
                 switch(f.sampleFormat()){
                     case QAudioFormat::UInt8:return (double(b.constData<quint8>()[i])-128.)/128.;
@@ -97,6 +97,8 @@ class Backend final : public QObject {
     Q_PROPERTY(QVariantList exports READ exports NOTIFY stateChanged)
     Q_PROPERTY(QVariantList savedIds READ savedIds NOTIFY stateChanged)
     Q_PROPERTY(QVariantMap components READ components NOTIFY componentsChanged)
+    Q_PROPERTY(QVariantList captionFonts READ captionFonts NOTIFY captionCatalogChanged)
+    Q_PROPERTY(QVariantList captionPresets READ captionPresets NOTIFY captionCatalogChanged)
     Q_PROPERTY(bool recording READ recording NOTIFY recordingChanged)
     Q_PROPERTY(int recordingSeconds READ recordingSeconds NOTIFY recordingChanged)
     Q_PROPERTY(bool dspBusy READ dspBusy NOTIFY dspChanged)
@@ -117,6 +119,35 @@ public:
         if (base_.isValid() && !base_.isEmpty()) { poll_.start(); componentPoll_.start(); QTimer::singleShot(0, this, &Backend::refresh); QTimer::singleShot(0, this, &Backend::refreshComponents); }
     }
     ~Backend() override {if(recorder_)finishRecording(false,false);}
+    QVariantList captionFonts()const{return captionFonts_;}
+    QVariantList captionPresets()const{return captionPresets_;}
+    Q_INVOKABLE QUrl captionFontUrl(const QString &id)const{
+        if(id=="legacy"||!QRegularExpression("^(open-sans-heavy|noto-sans|noto-serif|custom-[0-9a-f]{24})$").match(id).hasMatch())return {};
+        return base_.isEmpty()?QUrl():base_.resolved(QUrl("/api/caption-studio/fonts/"+id));
+    }
+    Q_INVOKABLE void refreshCaptionCatalog(){
+        if(base_.isEmpty()||captionCatalogBusy_)return;
+        captionCatalogBusy_=true;request("/api/caption-studio",{},false,[this](const QJsonObject&o,const QString&e){
+            captionCatalogBusy_=false;if(!e.isEmpty()){setNotice(e);return;}captionFonts_=o.value("fonts").toArray().toVariantList();captionPresets_=o.value("presets").toArray().toVariantList();emit captionCatalogChanged();
+        });
+    }
+    Q_INVOKABLE void saveCaptionPreset(const QString &name,const QVariantMap &design){
+        if(!connected_||name.trimmed().isEmpty())return;
+        request("/api/caption-studio/presets",{{"name",name.trimmed()},{"design",QJsonObject::fromVariantMap(design)}},true,[this](const QJsonObject&,const QString&e){
+            setNotice(e.isEmpty()?"Пресет сохранён.":e);if(e.isEmpty())refreshCaptionCatalog();
+        });
+    }
+    Q_INVOKABLE void importCaptionFont(const QUrl &url){
+        if(!url.isLocalFile()||!connected_)return;
+        QFile file(url.toLocalFile());if(!file.open(QIODevice::ReadOnly)||file.size()<12||file.size()>8*1024*1024){setNotice("Выберите TTF/OTF до 8 МБ.");return;}
+        QNetworkRequest req(base_.resolved(QUrl("/api/caption-studio/fonts")));req.setHeader(QNetworkRequest::ContentTypeHeader,"application/octet-stream");req.setTransferTimeout(30000);
+        req.setAttribute(QNetworkRequest::RedirectPolicyAttribute,QNetworkRequest::ManualRedirectPolicy);
+        auto *reply=net_.post(req,file.readAll());connect(reply,&QNetworkReply::finished,this,[this,reply]{
+            const auto o=QJsonDocument::fromJson(reply->readAll()).object();const QString err=reply->errorString();const bool failed=reply->error()!=QNetworkReply::NoError;reply->deleteLater();
+            if(failed||!o.value("ok").toBool()){setNotice(o.value("error").toString(err));return;}
+            captionFonts_=o.value("fonts").toArray().toVariantList();captionPresets_=o.value("presets").toArray().toVariantList();emit captionCatalogChanged();emit captionFontImported(o.value("id").toString());setNotice("Шрифт добавлен.");
+        });
+    }
     bool recording()const{return recorder_!=nullptr;}
     int recordingSeconds()const{return recorder_&&recordClock_.isValid()?int(recordClock_.elapsed()/1000):0;}
     bool dspBusy()const{return dspBusy_;}
@@ -274,6 +305,8 @@ public:
     Q_INVOKABLE QString localFolder(const QUrl &url) const { return url.isLocalFile() ? url.toLocalFile() : QString(); }
 signals:
     void stateChanged();
+    void captionCatalogChanged();
+    void captionFontImported(QString id);
     void recordingChanged();
     void recordingSaved(QUrl file);
     void recordingDiscarded();
@@ -344,6 +377,7 @@ private:
             done(o, error);
         });
     }
+    QVariantList captionFonts_,captionPresets_;bool captionCatalogBusy_=false;
     QAudioSource *recorder_=nullptr;QFile recordFile_;QString recordPath_;QAudioFormat recordFormat_;QElapsedTimer recordClock_;QTimer recTimer_;
     QTemporaryDir dspDir_;QAudioOutput dspOutput_;QMediaPlayer dspPlayer_;bool dspBusy_=false;quint64 dspGeneration_=0;
     QUrl base_;

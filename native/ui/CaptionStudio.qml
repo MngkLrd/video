@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Dialogs
 
 ScrollView {
     id:root
@@ -15,6 +16,20 @@ ScrollView {
         {name:"Подложка",design:{font_id:"noto-sans",style:"boxed",size:100,outline:5}}
     ]
     clip:true;contentWidth:availableWidth
+    readonly property var fonts:backend.captionFonts.length?backend.captionFonts:[{id:"legacy",name:"Arial"},{id:"open-sans-heavy",name:"Open Sans"},{id:"noto-sans",name:"Noto Sans"},{id:"noto-serif",name:"Noto Serif"}]
+    readonly property var presets:backend.captionPresets.length?backend.captionPresets:builtins
+    onVisibleChanged:if(visible&&backend.connected)backend.refreshCaptionCatalog()
+    Connections {
+        target:backend
+        function onCaptionFontImported(id){if(root.visible)root.change({font_id:id})}
+        function onStateChanged(){if(root.visible&&backend.connected&&!backend.captionFonts.length)backend.refreshCaptionCatalog()}
+    }
+    FileDialog {id:fontDialog;title:"Добавить шрифт";nameFilters:["Шрифты (*.ttf *.otf)"];onAccepted:backend.importCaptionFont(selectedFile)}
+    Dialog {
+        id:presetDialog;title:"Сохранить пресет";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel
+        onAccepted:backend.saveCaptionPreset(presetName.text,root.design)
+        TextField{id:presetName;placeholderText:"Название пресета";maximumLength:60;width:250}
+    }
     function change(p){timeline.setSubtitles({design:Object.assign({},design,p)})}
     function edit(i){
         editIndex=i
@@ -42,11 +57,15 @@ ScrollView {
         Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:root.timeline.speechStatus||"Whisper анализирует аудиомикс проекта.";color:"#a1a9b5"}
         Button{text:"Отменить анализ";visible:!!root.timeline.speechJob;onClicked:backend.cancel(root.timeline.speechJob)}
         Label{text:"Оформление";font.bold:true}
-        ComboBox{Layout.fillWidth:true;model:root.builtins;textRole:"name";onActivated:root.timeline.setSubtitles({design:root.builtins[currentIndex].design})}
+        ComboBox{Layout.fillWidth:true;model:root.presets;textRole:"name";onActivated:if(root.presets[currentIndex])root.timeline.setSubtitles({design:root.presets[currentIndex].design})}
+        RowLayout{
+            Button{text:"Сохранить стиль";enabled:backend.connected;onClicked:presetDialog.open()}
+            Button{text:"Импорт TTF/OTF";enabled:backend.connected;onClicked:fontDialog.open()}
+        }
         GridLayout{
             columns:2;Layout.fillWidth:true
             Label{text:"Шрифт"}
-            ComboBox{Layout.fillWidth:true;model:["Arial","Open Sans","Noto Sans","Noto Serif"];currentIndex:Math.max(0,["legacy","open-sans-heavy","noto-sans","noto-serif"].indexOf(root.design.font_id||"legacy"));onActivated:root.change({font_id:["legacy","open-sans-heavy","noto-sans","noto-serif"][currentIndex]})}
+            ComboBox{Layout.fillWidth:true;model:root.fonts;textRole:"name";currentIndex:Math.max(0,root.fonts.findIndex(f=>f.id===(root.design.font_id||"legacy")));onActivated:if(root.fonts[currentIndex])root.change({font_id:root.fonts[currentIndex].id})}
             Label{text:"Размер, %"}
             SpinBox{from:50;to:150;value:Math.round(root.design.size||100);editable:true;onValueModified:root.change({size:value})}
             Label{text:"Положение"}

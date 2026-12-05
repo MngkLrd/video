@@ -128,7 +128,8 @@ Rectangle {
     }
     function clone(o) { return JSON.parse(JSON.stringify(o)) }
     function uid(prefix) { return prefix + "-" + Date.now().toString(36) + "-" + (++serial) }
-    function timingSignature() { return JSON.stringify(tracks.map(t=>[t.id,t.clips.map(c=>[c.id,c.source_id,c.timeline_start,c.source_in,c.source_out])])) }
+    readonly property string timingCache: JSON.stringify(tracks.map(t=>[t.id,t.clips.map(c=>[c.id,c.source_id,c.timeline_start,c.source_in,c.source_out])]))
+    function timingSignature() { return timingCache }
     function snapshot() { return JSON.stringify({tracks:tracks,aspect:aspect,snap:snap,subtitles:subtitles,censor_ranges:censorRanges,sidecar_anchor:sidecarAnchor,caption_anchor:captionAnchor,censor_anchor:censorAnchor}) }
     function restore(s) {
         let p=JSON.parse(s); tracks=p.tracks; aspect=p.aspect; snap=p.snap
@@ -261,7 +262,7 @@ Rectangle {
                 }
             }
             checkpoint(); tracks=ts;aspect=["9:16","16:9","1:1"].includes(p.project.aspect)?p.project.aspect:"9:16";snap=p.project.snap!==false
-            subtitles=p.project.subtitles||{cues:[]};if(!Array.isArray(subtitles.cues))subtitles={cues:[]};censorRanges=Array.isArray(p.project.censor_ranges)?p.project.censor_ranges:[];sidecarAnchor=p.sidecar_anchor||"";selected="";activeTrack=tracks[0].id;cursor=0;dirty=false
+            subtitles=p.project.subtitles||{cues:[]};if(!Array.isArray(subtitles.cues))subtitles={cues:[]};censorRanges=Array.isArray(p.project.censor_ranges)?p.project.censor_ranges:[];sidecarAnchor=p.sidecar_anchor||"";captionAnchor=p.caption_anchor||sidecarAnchor;censorAnchor=p.censor_anchor||sidecarAnchor;selected="";activeTrack=tracks[0].id;cursor=0;dirty=false
             message=tracks.some(t=>t.clips.some(c=>!source(c.source_id)))?"Некоторые исходники отсутствуют в текущей медиатеке.":"Проект открыт."
         } catch(e){message=String(e)}
     }
