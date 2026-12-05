@@ -1,0 +1,34 @@
+{
+  "manifest_version": 3,
+  "name": "Twitch AI Clipper — Live Scout",
+  "version": "0.25.1",
+  "description": "Captures one explicitly selected Twitch tab for local Live Scout analysis.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxYLcxJUtD9pYdbpxEHciI0ATkPIFqt63y/1ifSVEm3Pns2T0F7J4wD99iOAU6pRD2GAnC8VXBZEjTBtGypHkdLVDPR3ZrIwGHWSSZSH9LZGmggRMTFXE+pyr4OpGmMJ1gA8VGo2As209DpKF5ebjmE5vHARpzez/f8OuvJEayRmXCGYOD9u7OT1cPmkCXqXLiZ19GsPh8FBuF7yP3zLiH8Fw2+s3Refafz25D8j9vB6+CTXkcjHKEqUVV3MHzZhvmDd9OVYdGpJ/BCOOe95SekKL3ayfZ49AdVBmt3VH6MK54DlRqKobWTwK7MlL2+Eae13wc9ojIE9z4TktvLZjhwIDAQAB",
+  "permissions": [
+    "activeTab",
+    "offscreen",
+    "scripting",
+    "storage",
+    "tabCapture"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1/*",
+    "http://localhost/*",
+    "https://www.twitch.tv/*",
+    "https://player.twitch.tv/*",
+    "https://twitch.tv/*",
+    "https://*.twitch.tv/*"
+  ],
+  "background": {
+    "service_worker": "service_worker.js"
+  },
+  "action": {
+    "default_title": "Live Scout — выбрать вкладку",
+    "default_popup": "popup.html"
+  },
+  "icons": {
+    "16": "icon16.png",
+    "48": "icon48.png",
+    "128": "icon128.png"
+  }
+}

@@ -1,0 +1,3 @@
+Twitch AI Clipper 0.40.5
+Exact webcam crop and stable empty-edge removal
+Windows Desktop x64

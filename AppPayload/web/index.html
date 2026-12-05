@@ -1,0 +1,907 @@
+<!doctype html>
+<html lang="ru" data-theme="dark">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#171a20"><title>Twitch AI Clipper</title>
+<link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/production.css">
+<link rel="stylesheet" href="/workbench.css">
+<script src="/gpu_compositor.js" defer></script>
+<script src="/app.js" defer></script>
+<script src="/production.js" defer></script>
+<script src="/workbench.js" defer></script>
+<script src="/activity.js" defer></script>
+</head>
+<body>
+<div class="app-shell">
+  <header class="app-command-bar">
+    <div class="app-identity" aria-label="Twitch AI Clipper"><span class="app-mark" aria-hidden="true"></span><strong>Clipper</strong></div>
+    <div class="workspace-history" aria-label="История переходов">
+      <button id="workspaceBack" type="button" class="app-command" aria-label="Назад" data-help="Вернуться в предыдущий раздел · Alt + ←" disabled>‹</button>
+      <button id="workspaceForward" type="button" class="app-command" aria-label="Вперёд" data-help="Открыть следующий раздел · Alt + →" disabled>›</button>
+    </div>
+    <nav class="workspace-nav" aria-label="Рабочие зоны">
+      <button class="workspace-tab active" data-page="create" aria-current="page" data-ui-icon="wand">Создать</button>
+      <button class="workspace-tab" data-page="sources" data-ui-icon="folder">Медиатека<span class="workspace-count" id="navSourcesCount">0</span></button>
+      <button class="workspace-tab" data-page="review" data-ui-icon="film">Монтаж</button>
+      <button class="workspace-tab" data-page="live-scout" data-ui-icon="activity">Live Scout</button>
+      <button class="workspace-tab" data-page="jobs" data-ui-icon="list">Очередь<span class="workspace-count" id="navJobsCount">0</span></button>
+      <button class="workspace-tab" data-page="components" data-ui-icon="cpu">AI<span id="componentBusy" class="component-busy" hidden></span></button>
+    </nav>
+    <div class="app-command-actions">
+      <div id="workspaceActivity" class="workspace-activity" aria-label="Фоновые процессы">
+        <button id="workspaceActivityMain" class="workspace-activity-main" type="button" aria-label="Нет активных процессов" disabled><span class="workspace-activity-meter" aria-hidden="true"><span id="workspaceActivityFill"></span></span><span id="workspaceActivityPercent">—</span></button>
+        <button id="workspaceActivityMore" class="workspace-activity-more" type="button" aria-label="Другие активные процессы" aria-expanded="false" aria-controls="workspaceActivityMenu" hidden></button>
+        <div id="workspaceActivityTip" class="workspace-activity-tip" role="tooltip" hidden></div>
+        <div id="workspaceActivityMenu" class="workspace-activity-menu" hidden></div>
+      </div>
+      <details class="workspace-tools" id="workspaceTools">
+        <summary data-help="Открыть субтитры, монологи и настройки">Инструменты</summary>
+        <div class="workspace-menu">
+          <button data-page="quick-scan">Ручной поиск Twitch</button>
+          <button data-page="highlights">Анализ моментов</button>
+          <button data-page="batch-studio">Пакетная нарезка</button>
+          <button data-page="subtitles">Субтитры готового видео</button>
+          <button data-page="monologues">Монологи</button><button data-page="studio">Расширенный автоотбор</button>
+          <button data-page="settings">Настройки</button>
+          <button data-open-dir="data">Папка данных</button>
+        </div>
+      </details>
+      <button class="app-command" id="themeToggle" type="button" aria-pressed="true" aria-label="Тёмная тема" title="Переключить тёмную и светлую тему"><span class="theme-glyph" aria-hidden="true"></span><span id="themeToggleLabel">Тёмная тема</span></button>
+      <button class="app-command app-command-open" id="openVideoCommand" type="button" title="Открыть файл (Ctrl+O)"><span aria-hidden="true">＋</span> Импорт</button>
+    </div>
+  </header>
+  <div class="main-area">
+    <main>
+      <section class="page" id="page-quick-scan">
+        <div class="workspace-heading">
+          <div><h1>Поиск моментов в Twitch</h1><p>Открой VOD, выбери диапазон и собери клипы из найденных моментов.</p></div>
+          <button class="button button-secondary" data-page="create">Автоматический отбор</button>
+        </div>
+        <div class="quick-grid">
+          <section class="panel quick-setup">
+            <div class="panel-top"><h2>Источник</h2></div>
+            <div class="field"><label class="field-label" for="quickSource">Запись из медиатеки</label><select id="quickSource"><option value="">Сначала добавь Twitch VOD</option></select></div>
+            <div class="quick-add-row"><input id="quickVodUrl" type="url" placeholder="Вставь ссылку на Twitch VOD" spellcheck="false"><button id="quickAddVod" class="button button-secondary">Добавить</button></div>
+            <div id="quickSourceMeta" class="quick-source-meta"><span class="meta-dot"></span> Источник ещё не выбран</div>
+
+            <div class="panel-sep"></div>
+            <div class="panel-top"><h3>Диапазон</h3></div>
+            <div class="choice-row" id="quickRangeChoices">
+              <button type="button" class="choice-chip selected" data-quick-range="all"><b>Весь VOD</b></button>
+              <button type="button" class="choice-chip" data-quick-range="hour"><b>1 час</b></button>
+              <button type="button" class="choice-chip" data-quick-range="custom"><b>Отрезок</b></button>
+            </div>
+            <div class="quick-range-fields disabled" id="quickRangeFields">
+              <div class="field"><label class="field-label" for="quickRangeStart">НАЧАЛО</label><input id="quickRangeStart" value="00:00:00" inputmode="numeric" placeholder="00:00:00"></div>
+              <div class="range-divider">→</div>
+              <div class="field"><label class="field-label" for="quickRangeEnd">КОНЕЦ</label><input id="quickRangeEnd" value="00:00:00" inputmode="numeric" placeholder="08:00:00"></div>
+            </div>
+
+            <div class="panel-sep"></div>
+            <div class="panel-top"><h3>Метод поиска</h3></div>
+            <div class="scan-modes" id="quickScanModes">
+              <button type="button" class="scan-mode-card selected" data-quick-mode="radar">
+                <span class="mode-copy"><b>Radar</b><small>Поиск пиков звука</small></span>
+              </button>
+              <button type="button" class="scan-mode-card" data-quick-mode="deep">
+                <span class="mode-copy"><b>Deep Scan</b><small>Звук и распознавание речи</small></span>
+              </button>
+            </div>
+            <details class="quick-advanced">
+              <summary>Тонкие настройки</summary>
+              <div class="two-cols"><div class="field"><label class="field-label" for="quickWhisper">WHISPER</label><select id="quickWhisper"><option value="tiny" selected>tiny · быстрее</option><option value="base">base · сбалансировано</option><option value="small">small · точнее</option></select></div><div class="field"><label class="field-label" for="quickGenre">ПРОФИЛЬ КОНТЕНТА</label><select id="quickGenre"><option value="gaming" selected>Киберспорт / игры</option><option value="talk">Разговорный</option><option value="mixed">Смешанный</option><option value="auto">Авто</option></select></div></div>
+              <div class="field"><label class="field-label" for="quickMinScore">МИНИМАЛЬНЫЙ БАЛЛ</label><input id="quickMinScore" type="number" min="0" max="100" value="15"></div>
+              <p class="input-hint">Баллы показывают силу сигналов, а не гарантированное качество момента.</p>
+            </details>
+            <button id="quickStartScan" class="button button-primary button-wide quick-start">Найти моменты</button>
+            <button class="small-button component-inline" data-components="whisper" id="quickWhisperInstall" hidden>Установить Faster Whisper</button><p id="quickPreflight" class="input-hint" role="status">Radar не требует Whisper. Для скачивания и экспорта нужны yt-dlp, FFmpeg и FFprobe.</p>
+          </section>
+
+          <section class="quick-side-column">
+            <div class="panel quick-progress-panel">
+              <div class="panel-top"><h3 id="quickProgressTitle">Поиск не запущен</h3><span id="quickProgressBadge" class="badge">Ожидание</span></div>
+              <div class="quick-progress-track"><span id="quickProgressFill" style="width:0%"></span></div>
+              <div class="quick-progress-meta"><span id="quickProgressText">Добавь VOD и запусти поиск</span><b id="quickProgressPercent">0%</b></div>
+              <div id="quickProgressPreview" class="quick-progress-preview" hidden><div class="progress-placeholder"><span class="placeholder-play">▶</span><b>Здесь появятся найденные моменты</b><small>Предпросмотр будет привязан к реальным таймкодам VOD</small></div></div>
+            </div>
+            <section class="panel quick-results-panel">
+          <div class="quick-results-head"><div><h2>Найденные моменты <span id="quickCandidateCount" class="heading-counter">0</span></h2><p id="quickResultsHint">После поиска здесь появится список кандидатов с таймкодами и сигналами.</p></div><div class="quick-bulk-actions"><button id="quickSelectTop" class="button button-secondary" disabled>Выбрать топ-10</button><button id="quickClearSelection" class="button button-outline" disabled>Снять выбор</button></div></div>
+          <div id="quickCandidateTimeline" class="quick-candidate-timeline" hidden aria-label="Карта найденных моментов"></div>
+          <section class="action-map-panel" id="quickActionPanel" hidden>
+            <div class="action-map-head"><div><h3>Карта активности</h3></div><span class="action-map-disclaimer">Оценка сигнала, не вероятность</span></div>
+            <canvas id="quickActionCanvas" width="1200" height="170" aria-label="График относительной аудиоактивности по времени"></canvas>
+            <div class="action-map-axis"><span id="quickActionStart">—</span><span>Пики звуковой активности</span><span id="quickActionEnd">—</span></div>
+            <div id="quickActionPeaks" class="action-peak-list"><span class="quick-timeline-empty">Пики появятся после первого обработанного блока.</span></div>
+            <p id="quickActionHint" class="input-hint">Высокий пик может означать крик, выстрел, музыку или звуковой эффект. Кликни по графику или пику, чтобы открыть соответствующий момент VOD.</p>
+          </section>
+          <div id="quickCandidates" class="quick-candidates"><div class="quick-empty"><div class="empty-icon">✦</div><b>Пока нет найденных моментов</b><small>Запусти Radar или Deep Scan. Кандидаты появятся здесь.</small></div></div>
+          <div class="quick-export-bar" hidden>
+            <div class="quick-export-count"><b id="quickSelectedCount">0</b><span>выбрано из <span id="quickAvailableCount">0</span></span></div>
+            <div class="quick-export-options"><label><span>Формат</span><select id="quickExportAspect"><option value="9:16">9:16 · Shorts</option><option value="16:9">16:9 · YouTube</option><option value="1:1">1:1 · Square</option></select></label><label><span>Макет</span><select id="quickExportFraming"><option value="contain">Вписать</option><option value="blur">Размытый фон</option><option value="crop">Заполнить / обрезать</option><option value="smart_crop" disabled>Smart Crop · из пресета</option></select></label><label><span>Субтитры</span><select id="quickExportSubtitle"><option value="none">Без субтитров</option><option value="sidecar">Отдельный SRT</option><option value="burn">Встроить в видео</option></select></label><label><span>Стиль текста</span><select id="quickExportSubtitleStyle"><option value="clean" selected>Чистые белые</option><option value="bold">Жирные</option><option value="boxed">С подложкой</option></select></label><label><span>Положение</span><select id="quickExportSubtitlePosition"><option value="bottom">Снизу</option><option value="top">Сверху</option><option value="center">По центру</option></select></label><label><span>Качество</span><select id="quickExportQuality"><option value="fast">Быстро</option><option value="balanced" selected>Сбалансировано</option><option value="high">Максимум</option></select></label><label class="quick-effect-check"><input type="checkbox" id="quickExportMirror"><span>Отзеркалить</span></label><label class="quick-tint-control"><span>Серая вуаль <b id="quickExportGrayTintValue">0%</b></span><input type="range" id="quickExportGrayTint" min="0" max="10" step="0.5" value="0"></label></div>
+            <div class="export-preset-manager" data-preset-prefix="quickExport">
+              <div class="preset-manager-row"><select id="quickExportPresetSelect" aria-label="Сохранённые пресеты"><option value="">Мои пресеты экспорта</option></select><button type="button" class="small-button primary" id="quickExportPresetApply">Применить</button><button type="button" class="small-button" id="quickExportPresetDefault">★ По умолчанию</button><button type="button" class="small-button" id="quickExportPresetDelete">Удалить</button></div>
+              <div class="preset-save-row"><input id="quickExportPresetName" maxlength="40" placeholder="Название пресета, например CS2 Shorts"><label><input type="checkbox" id="quickExportPresetScope"> Только для этого VOD</label><button type="button" class="small-button primary" id="quickExportPresetSave">Сохранить настройки</button></div>
+              <small id="quickExportPresetHint">Пресеты сохраняются локально. Пресет с вебкой привязывается к конкретному VOD.</small>
+            </div>
+            <div class="quick-production-actions"><button id="quickRefineSelected" class="button button-secondary" disabled>Проверить выбранные <span>✳</span></button><button id="quickExportSelected" class="button button-primary" disabled>Собрать Shorts <span>↗</span></button></div>
+          </div>
+          <p id="quickRefineHint" class="quick-refine-hint">После Radar выбери лучшие моменты и проверь только их: распознавание речи + три реальных кадра на каждый момент.</p>
+          <div id="quickExports" class="quick-exports"></div>
+        </section>
+          </section>
+        </div>
+      </section>
+
+      <section class="page" id="page-overview">
+        <div class="hero"><div class="hero-glow"></div><div class="eyebrow"><span class="eyebrow-line"></span> LIVE SCOUT + CLIP FACTORY · ITERATION 22</div><h1>Твой контент.<br><em>Умный монтаж.</em></h1><p>Собирай исходники Twitch и локальные видео в едином месте. Проверяй качество и формат экспорта. Доступны анализ сцен, монтажный план, экспорт коротких клипов и длинных нарезок с проверкой результата.</p><div class="hero-actions"><button class="button button-primary" data-page="sources">Добавить источник <span>↗</span></button><button class="button button-outline" data-page="studio">Открыть монтажную →</button></div><div class="hero-visual"><div class="wave-lines"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><span class="hero-visual-label">FRAME / 001</span></div></div>
+        <div class="stats-grid"><div class="stat-card"><span class="stat-label">ВСЕ ИСТОЧНИКИ</span><b id="statSources">0</b><small>Добавлено в библиотеку</small><span class="stat-icon">◫</span></div><div class="stat-card"><span class="stat-label">ГОТОВО К РАБОТЕ</span><b id="statReady">0</b><small>Файлы доступны локально</small><span class="stat-icon">◉</span></div><div class="stat-card"><span class="stat-label">ЗАДАЧИ В РАБОТЕ</span><b id="statActive">0</b><small>Очередь обработки</small><span class="stat-icon">≋</span></div><div class="stat-card"><span class="stat-label">ЭКСПОРТИРОВАНО</span><b id="statExports">0</b><small>Проверочные MP4-файлы</small><span class="stat-icon">↗</span></div></div>
+        <div class="section-header"><div><div class="kicker">SYSTEM ROADMAP</div><h2>Процесс обработки</h2></div><span class="subtle-caption">Что работает сейчас</span></div>
+        <div class="pipeline"><div class="pipe-card unlocked"><div class="pipe-num">01 — ACTIVE</div><div class="pipe-icon">◫</div><h3>Импорт материала</h3><p>Twitch VOD, MP4 и прочие видеозаписи. Проверка через FFprobe.</p><span class="pipe-state active-state">ДОСТУПНО</span></div><div class="pipe-card unlocked"><div class="pipe-num">02 — ACTIVE</div><div class="pipe-icon">⌁</div><h3>AI-анализ сцен</h3><p>Речь, аудио, видеосигналы и предварительные оценки кандидатов.</p><span class="pipe-state active-state">ДОСТУПНО</span></div><div class="pipe-card unlocked"><div class="pipe-num">03 — ACTIVE</div><div class="pipe-icon">◈</div><h3>Проверочный экспорт</h3><p>Реальный видеофайл в 16:9, 9:16 или 1:1 через FFmpeg.</p><span class="pipe-state active-state">ДОСТУПНО</span></div></div>
+        <div class="notice"><span class="notice-icon">i</span><span>Доступен предварительный поиск моментов по аудио и речи. <b>Без Ollama рейтинг эвристический</b>, с локальной Ollama можно анализировать смысл текста. Качество сцен пока не гарантировано. Визуальные изменения и речь учитываются, но не доказывают интересность материала.</span></div>
+      </section>
+
+      <section class="page" id="page-live-scout">
+        <div class="page-heading"><div class="kicker">LIVE EVENT DISCOVERY · CHROME TAB CAPTURE</div><h1>Live Scout</h1><p>Запускает отдельное управляемое окно Chromium через Playwright. Расширение Clipper захватывает конкретную Twitch-вкладку в фоне: можно переключаться на другие вкладки и окна, не прерывая наблюдение. Whisper и LLM во время эфира не запускаются.</p></div>
+        <div class="live-scout-grid">
+          <div class="panel live-config">
+            <div class="panel-top"><h3>01 / Источник трансляции</h3><span class="mini-tag">WINDOW / TAB</span></div>
+            <div class="field"><label class="field-label" for="liveChannel">TWITCH-КАНАЛ (НЕОБЯЗАТЕЛЬНО)</label><input id="liveChannel" placeholder="например: shroud" maxlength="25"></div>
+            <div class="field"><label class="field-label" for="liveProfile">ПРОФИЛЬ АНАЛИЗА</label><select id="liveProfile"><option value="universal">Универсальный</option><option value="gaming">Игровой</option><option value="talk">Разговорный</option><option value="podcast">Подкаст / реакция</option></select></div>
+            <div class="notice notice-muted"><span class="notice-icon">i</span><span>Clipper откроет отдельный профиль Chromium. После запуска автоматически откроется отдельная панель управления Live Scout: в ней выберешь Twitch-вкладку и запустишь захват. Иконка расширения в панели браузера больше не обязательна. Не закрывай и не перезагружай выбранную Twitch-вкладку.</span></div>
+            <button class="small-button" data-components="browser">Установить Chromium для Live Scout</button>
+            <button id="liveStart" class="button button-primary button-wide">Открыть управляемый Chromium и начать</button>
+            <button id="liveOpenExtension" class="button button-outline button-wide" disabled>Открыть панель управления Live Scout</button>
+            <button id="liveLegacyStart" class="button button-secondary button-wide">Старый способ: системный выбор вкладки</button>
+            <button id="liveStop" class="button button-secondary button-wide" disabled>Остановить наблюдение</button>
+            <div class="live-status-grid">
+              <div class="live-status"><span id="liveCaptureDot" class="dep-light"></span><div><b>Захват</b><small id="liveCaptureStatus">Не запущен</small></div></div>
+              <div class="live-status"><span id="liveAudioDot" class="dep-light"></span><div><b>Аудио</b><small id="liveAudioStatus">Ожидает источник</small></div></div>
+              <div class="live-status"><span id="liveChatDot" class="dep-light"></span><div><b>Чат OCR</b><small id="liveChatStatus">Проверяем компонент</small></div></div>
+              <div class="live-status"><span id="liveVisualDot" class="dep-light"></span><div><b>Видеосигнал</b><small id="liveVisualStatus">Ожидает источник</small></div></div>
+            </div>
+            <p id="liveScoutNotice" class="input-hint">Во время наблюдения приложение не записывает весь стрим. На сервер отправляются только числовые показатели и небольшие изображения области чата для OCR.</p>
+          </div>
+          <div class="panel live-preview-panel">
+            <div class="panel-top"><h3>02 / Управляемая вкладка Chromium</h3><span class="mini-tag">BACKGROUND TAB CAPTURE</span></div>
+            <div id="livePreviewWrap" class="live-preview-wrap"><video id="livePreview" autoplay muted playsinline></video><canvas id="liveOverlay"></canvas><div id="livePreviewPlaceholder" class="live-preview-placeholder">После запуска откроется отдельное окно Chromium. Выбери Twitch-вкладку через расширение Clipper.</div></div>
+            <div class="review-actions"><button id="liveSelectChat" class="button button-secondary" disabled>Как выделить чат</button><button id="liveClearChat" class="button button-secondary" disabled>Сбросить инструкцию</button></div>
+            <p id="liveChatRegionHint" class="input-hint">Область чата выделяется прямо на Twitch-вкладке через расширение Clipper. После этого можешь перейти в любую другую вкладку. Захват продолжится в фоне.</p>
+          </div>
+        </div>
+        <div class="section-header"><div><div class="kicker">LIVE EVENT TIMELINE</div><h2>Найденные моменты <span id="liveEventCount" class="heading-counter">0</span></h2></div><span id="liveElapsed" class="subtle-caption">Ожидание запуска</span></div>
+        <div class="live-metrics-grid">
+          <div class="stat-card"><span class="stat-label">ОБРАБОТАНО</span><b id="liveMetricTime">00:00</b><small>Время наблюдения</small></div>
+          <div class="stat-card"><span class="stat-label">СООБЩЕНИЯ ЧАТА</span><b id="liveMetricChat">0</b><small>Новые OCR-строки</small></div>
+          <div class="stat-card"><span class="stat-label">СОБЫТИЯ</span><b id="liveMetricEvents">0</b><small>Кандидаты на нарезку</small></div>
+          <div class="stat-card"><span class="stat-label">АУДИОСИГНАЛЫ</span><b id="liveMetricAudio">0</b><small>Сильные / длинные события</small></div>
+        </div>
+        <div class="live-signal-strip">
+          <div class="live-signal-chip"><span>СВЯЗЬ С CLIPPER</span><b id="liveMetricHealth">—</b></div>
+          <div class="live-signal-chip"><span>РЕЧЬ ЗА 30 СЕК</span><b id="liveMetricSpeech">—</b></div>
+          <div class="live-signal-chip"><span>ЧАТ / МИН</span><b id="liveMetricChatRate">—</b></div>
+          <div class="live-signal-chip"><span>ГРОМКОСТЬ К БАЗЕ</span><b id="liveMetricLoudness">—</b></div>
+          <div class="live-signal-chip"><span>СОВПАДЕНИЕ СИГНАЛОВ</span><b id="liveMetricFusion">—</b></div>
+        </div>
+        <div class="panel live-marker-panel">
+          <div class="panel-top"><h3>Ручная отметка момента</h3><span class="mini-tag">MANUAL BOOKMARK</span></div>
+          <p class="input-hint">Увидел важный эпизод? Отметь его вручную. Мы сохраним контекст до и после клика, а затем включим этот фрагмент в восстановление VOD независимо от автоматического рейтинга.</p>
+          <div class="live-marker-controls">
+            <div class="field"><label class="field-label" for="liveMarkerNote">КОРОТКАЯ ЗАМЕТКА (НЕОБЯЗАТЕЛЬНО)</label><input id="liveMarkerNote" maxlength="120" placeholder="Например: камбэк, важная реакция, смешной момент"></div>
+            <div class="field"><label class="field-label" for="liveMarkerPre">ДО СОБЫТИЯ, СЕК</label><input id="liveMarkerPre" type="number" min="0" max="120" value="25"></div>
+            <div class="field"><label class="field-label" for="liveMarkerPost">ПОСЛЕ СОБЫТИЯ, СЕК</label><input id="liveMarkerPost" type="number" min="0" max="120" value="30"></div>
+            <button id="liveAddMarker" class="button button-primary" disabled>● Отметить момент <kbd>M</kbd></button>
+          </div>
+          <p id="liveMarkerStatus" class="input-hint">Кнопка станет доступна после начала захвата и получения первого сигнала.</p>
+        </div>
+        <div id="liveEventList" class="live-event-list"><div class="empty-state"><div class="empty-icon">◉</div><h3>Пока нет событий</h3><p>После запуска здесь появятся автоматические кандидаты и твои ручные отметки.</p></div></div>
+        <div class="panel live-vod-panel">
+          <div class="panel-top"><h3>03 / Привязка записи после эфира</h3><span class="mini-tag">LIVE → VOD RECOVERY</span></div>
+          <div class="inline-field"><input id="liveVodUrl" type="url" placeholder="https://www.twitch.tv/videos/123456789"><button id="liveAttachVod" class="button button-secondary" disabled>Сохранить ссылку VOD</button></div>
+          <div class="live-recovery-settings">
+            <div class="field"><label class="field-label" for="livePlaybackDelay">ЗАДЕРЖКА LIVE-ПЛЕЕРА, СЕК</label><input id="livePlaybackDelay" type="number" min="0" max="180" step="1" value="15"></div>
+            <div class="field"><label class="field-label" for="liveManualOffset">РУЧНОЙ VOD OFFSET, СЕК (НЕОБЯЗАТЕЛЬНО)</label><input id="liveManualOffset" type="number" min="0" step="1" placeholder="Автоматически по Twitch timestamp"></div>
+            <div class="field"><label class="field-label" for="liveMinScore">МИНИМАЛЬНЫЙ БАЛЛ</label><input id="liveMinScore" type="number" min="0" max="100" step="1" value="25"></div>
+            <div class="field"><label class="field-label" for="liveTargetMinutes">ЦЕЛЕВАЯ ДЛИТЕЛЬНОСТЬ СБОРКИ</label><select id="liveTargetMinutes"><option value="1200">20 минут</option><option value="1800">30 минут</option><option value="2700">45 минут</option><option value="3600" selected>60 минут</option><option value="5400">90 минут</option><option value="7200">120 минут</option></select></div>
+          </div>
+          <div class="review-actions live-recovery-actions"><button id="liveAlignVod" class="button button-secondary" disabled>Сопоставить таймкоды и оценить объём</button><button id="liveRecoverVod" class="button button-primary" disabled>Скачать фрагменты и собрать черновик</button></div>
+          <div class="live-fingerprint-tools">
+            <div class="field"><label class="field-label" for="liveFingerprintRadius">РАДИУС ПОИСКА АУДИОСОВПАДЕНИЙ</label><select id="liveFingerprintRadius"><option value="60">±60 секунд</option><option value="120" selected>±120 секунд</option><option value="180">±180 секунд</option><option value="300">±300 секунд</option></select></div>
+            <div class="live-recovery-actions"><button id="liveFingerprintAlign" class="button button-secondary" disabled>Уточнить синхронизацию по аудио</button><button id="liveFingerprintCancel" class="button button-secondary" disabled>Отменить поиск</button></div>
+          </div>
+          <p id="liveFingerprintSummary" class="input-hint">Аудиоотпечатки будут собираться во время новых эфиров версии 0.17.</p>
+          <p id="liveFingerprintStatus" class="input-hint"></p>
+          <p id="liveVodStatus" class="input-hint">Сохрани ссылку на архивный VOD. Приложение оценит смещение по Twitch timestamp и задержке плеера, затем покажет выбранные диапазоны до загрузки.</p>
+          <p id="liveRecoverySummary" class="input-hint"></p>
+        </div>
+      </section>
+
+      <section class="page" id="page-sources">
+        <div class="wb-page-title"><div><h1>Медиатека</h1><p>Исходники и записи, готовые к работе</p></div><div class="wb-title-actions"><button type="button" class="button button-secondary" data-page="quick-scan" data-ui-icon="radio">Добавить Twitch VOD</button><button type="button" id="libraryImport" class="button button-primary" data-ui-icon="plus">Импорт видео</button></div></div>
+        <div class="wb-library-tools">
+          <details class="wb-import-details"><summary data-ui-icon="link">Добавить по ссылке или пути</summary>
+            <div class="source-grid"><div class="field"><label class="field-label" for="vodUrl">Ссылка Twitch VOD</label><div class="inline-field"><input id="vodUrl" type="url" placeholder="https://www.twitch.tv/videos/123456789" spellcheck="false"><button id="addVod" class="button button-primary">Добавить</button></div></div>
+            <div class="field"><label class="field-label" for="localPath">Локальный путь</label><div class="inline-field"><input id="localPath" placeholder="C:\Videos\stream.mp4" spellcheck="false"><button id="addLocalPath" class="button button-secondary">Добавить</button></div><div class="upload-row"><label for="fileUpload" class="upload-link">Выбрать файл</label><input type="file" id="fileUpload" accept="video/*,.mkv,.ts,.flv" hidden></div><div id="uploadBar" class="upload-meter hidden"><span id="uploadBarFill"></span></div></div></div>
+          </details>
+          <div class="select-compact"><label for="addGenre">Профиль</label><select id="addGenre"><option value="auto">Автоматический</option><option value="talk">Разговорный</option><option value="gaming">Игровой</option><option value="mixed">Смешанный</option></select></div>
+        </div>
+        <div class="wb-collection-header"><h2>Все материалы <span id="sourceListCount" class="heading-counter">0</span></h2><input id="librarySearch" type="search" placeholder="Поиск по имени" aria-label="Поиск по медиатеке"><select id="libraryFilter" aria-label="Тип материала"><option value="all">Все типы</option><option value="local">Локальные</option><option value="vod">Twitch VOD</option></select></div>
+        <div id="sourcesTable" class="source-list"><div class="empty-state"><div class="empty-icon">◫</div><h3>Пока нет исходников</h3><p>Добавь Twitch VOD или локальное видео.</p></div></div>
+      </section>
+
+      <section class="page" id="page-highlights">
+        <div class="page-heading"><div class="kicker">CLIP FACTORY · WORKFLOW</div><h1>Анализ моментов</h1><p>Выбери видео, найди эпизоды, посмотри их прямо здесь и отправь лучшие в монтажную дорожку.</p><div class="workflow-shortcuts"><button class="button button-secondary" data-page="sources">Открыть медиатеку</button><button class="button button-secondary" data-open-timeline-source>Открыть монтажную дорожку</button></div></div>
+        <div class="analysis-workspace">
+        <div class="panel analysis-panel"><div class="panel-top"><h2>Поиск эпизодов</h2></div>
+        <div class="field"><label class="field-label" for="analysisSource">ВИДЕО</label><select id="analysisSource"><option value="">Сначала добавь доступное видео</option></select></div>
+        <div class="two-cols"><div class="field"><label class="field-label" for="analysisBackend">МЕТОД АНАЛИЗА</label><select id="analysisBackend"><option value="speech">Речь + аудио (faster-whisper)</option><option value="ollama">Речь + локальная Ollama</option><option value="audio">Только звук (без ASR)</option><option value="visual" selected>Звук + видеоряд (без ASR)</option><option value="multimodal">Речь + звук + видеоряд</option><option value="vision_ollama">Речь + кадры + Ollama Vision</option></select></div>
+        <div class="field"><label class="field-label" for="analysisWhisper">МОДЕЛЬ РАСПОЗНАВАНИЯ</label><select id="analysisWhisper"><option value="tiny">tiny · быстрее</option><option value="base" selected>base · оптимально для старта</option><option value="small">small · точнее, медленнее</option><option value="medium">medium · тяжёлая</option></select></div></div>
+        <div class="two-cols"><div class="field"><label class="field-label" for="analysisLanguage">ЯЗЫК РЕЧИ</label><select id="analysisLanguage"><option value="auto">Авто</option><option value="ru">Русский</option><option value="en">Английский</option><option value="uk">Украинский</option><option value="de">Немецкий</option><option value="es">Испанский</option><option value="fr">Французский</option></select></div>
+        <div class="field"><label class="field-label" for="analysisOllama">ЛОКАЛЬНАЯ МОДЕЛЬ OLLAMA</label><input id="analysisOllama" value="qwen2.5:3b" placeholder="qwen2.5:3b"></div></div>
+        <button id="startAnalysis" class="button button-primary button-wide">Найти моменты</button>
+        <div class="component-inline" id="analysisComponentLinks" hidden><button class="small-button" data-components="whisper">Faster Whisper</button><button class="small-button" data-components="qwen">Qwen</button></div><p id="analysisMethodHint" class="input-hint">Поиск по изменениям звука и видеоряда.</p>
+        <div class="panel-sep"></div>
+        <details class="settings-disclosure"><summary>Дополнительные настройки анализа</summary><div class="disclosure-body"><div class="two-cols"><div class="field"><label class="field-label" for="analysisMin">МИН. ДЛИНА МОМЕНТА, СЕК.</label><input id="analysisMin" type="number" min="3" max="600" value="25"></div><div class="field"><label class="field-label" for="analysisMax">МАКС. ДЛИНА МОМЕНТА, СЕК.</label><input id="analysisMax" type="number" min="3" max="600" value="90"></div></div><div class="two-cols"><div class="field"><label class="field-label" for="analysisLimit">МАКС. ЧИСЛО МОМЕНТОВ</label><select id="analysisLimit"><option value="15">15 · компактный список</option><option value="25" selected>25 · рекомендуется</option><option value="40">40 · подробный поиск</option><option value="60">60 · максимум деталей</option></select></div><div class="field"><label class="field-label" for="analysisFrameInterval">ИНТЕРВАЛ АНАЛИЗА КАДРОВ, СЕК.</label><select id="analysisFrameInterval"><option value="1">1 · тщательнее, медленнее</option><option value="2" selected>2 · рекомендуется</option><option value="3">3</option><option value="5">5 · быстрее</option><option value="10">10 · экономичный</option></select></div></div><div class="two-cols"><div class="field"><label class="field-label" for="analysisVisionModel">ЛОКАЛЬНАЯ VISION-МОДЕЛЬ (OLLAMA)</label><input id="analysisVisionModel" value="llava:7b" placeholder="llava:7b"></div><div class="field"><label class="field-label" for="analysisVisionLimit">СКОЛЬКО СЦЕН ПРОВЕРЯТЬ ВИЗУАЛЬНО (1–30)</label><input id="analysisVisionLimit" type="number" min="1" max="30" step="1" value="10"></div></div><div class="notice notice-muted"><span>Ollama — локальная среда запуска моделей. Например, llava:7b анализирует несколько кадров выбранного момента. Это не анализ всего видео и не облачный сервис.</span></div></div></details><div class="panel-sep"></div><details class="settings-disclosure"><summary>Полный цикл: анализ и автоматическая сборка</summary><div class="disclosure-body"><div class="panel-top"><h3>Clip Factory · длинная версия и Shorts</h3><span class="mini-tag">ONE CLICK</span></div>
+        <p class="input-hint">Один запуск: анализ → Reverse Editing → длинная нарезка заданной длительности. Shorts необязательны. Выбранный исходник должен быть локальным. Смысловая проверка доступна только с настоящей Ollama.</p>
+        <div class="two-cols"><div class="field"><label class="field-label" for="localAutoMinutes">ДЛИННАЯ ВЕРСИЯ, МИН.</label><input type="number" id="localAutoMinutes" min="1" max="240" value="45"></div><div class="field"><label class="field-label" for="localAutoCount">SHORTS, ШТ.</label><input type="number" id="localAutoCount" min="0" max="20" value="0"></div></div>
+        <div class="two-cols"><div class="field"><label class="field-label" for="localAutoScore">ПОРОГ ИНТЕРЕСНОСТИ, 0–100</label><input type="number" id="localAutoScore" min="0" max="100" value="30"></div><div class="field"><label class="field-label" for="localAutoShortMax">МАКС. ДЛИНА SHORTS, СЕК.</label><input type="number" id="localAutoShortMax" min="15" max="600" value="90"></div></div>
+        <div class="two-cols"><div class="field"><label class="field-label" for="localFactoryMode">АЛГОРИТМ ОТБОРА</label><select id="localFactoryMode"><option value="reverse" selected>Clip Factory · Reverse + Duration First</option><option value="classic">Классический поиск хайлайтов</option></select></div><div class="field"><label class="field-label" for="localAssembly">МОНТАЖ</label><select id="localAssembly"><option value="auto" selected>Быстрый одним проходом · с fallback</option><option value="legacy">Совместимый по сценам</option></select></div></div>
+        <label class="review-check"><input type="checkbox" id="localAutoSemantic"> Строгая смысловая оценка через Ollama (без модели запуск не состоится)</label>
+        <div class="review-actions"><button id="localAutoCheck" class="button button-secondary">Проверить готовность</button><button id="localAutoStart" class="button button-primary">Анализировать и собрать видео ↗</button></div>
+        <p id="localAutoPreflight" class="input-hint" role="status">Сначала выберите локальный источник. Без нейросети рейтинг остаётся предварительным.</p></div></details>
+        </div>
+        <section class="panel analysis-results">
+        <div class="section-header"><div><div class="kicker">SCENE LIBRARY</div><h2>Найденные моменты <span id="highlightCount" class="heading-counter">0</span></h2></div><span id="analysisStatus" class="subtle-caption">Выберите видео для анализа</span></div>
+        <div class="highlight-toolbar">
+          <div class="field"><label class="field-label" for="highlightSort">СОРТИРОВКА</label><select id="highlightSort"><option value="time" selected>По времени видео</option><option value="score">По рейтингу</option></select></div>
+          <div class="field"><label class="field-label" for="highlightWindow">ВРЕМЕННОЙ ОТРЕЗОК</label><select id="highlightWindow"><option value="all">Всё видео</option></select></div>
+          <span id="highlightVisibleCount" class="subtle-caption">Моменты появятся после анализа</span>
+        </div>
+        <div id="highlightList" class="highlight-list"><div class="empty-state"><div class="empty-icon">✦</div><h3>Сцены пока не найдены</h3><p>Выберите видео выше и запустите анализ.</p></div></div>
+        </section>
+        </div>
+        <details class="settings-disclosure workflow-advanced"><summary>Автоматический монтаж и дополнительные инструменты</summary><div class="disclosure-body">
+        <div class="panel compilation-panel" id="directorPanel">
+          <div class="panel-top"><h3>Clip Factory · монтажный план</h3><span class="mini-tag">v0.11 / STREAM</span></div>
+          <p class="input-hint">План строится из реальных кандидатов: уточнение границ по репликам, устранение повторов, отбор по качеству и заданной длительности. Отсутствие ручной проверки не гарантирует готовности к публикации.</p>
+          <div class="three-cols">
+            <div class="field"><label class="field-label" for="directorOrder">ПОРЯДОК СЦЕН</label><select id="directorOrder"><option value="chronological">Хронологически</option><option value="ranked">По рейтингу</option></select></div>
+            <div class="field"><label class="field-label" for="directorMax">МАКС. ЧИСЛО СЦЕН</label><input id="directorMax" type="number" min="1" max="200" value="130"></div>
+            <div class="field"><label class="field-label" for="directorShort">КОРОТКИХ КЛИПОВ В ПАКЕТЕ</label><input id="directorShort" type="number" min="0" max="20" value="0"></div>
+          </div>
+          <div class="field"><label class="field-label" for="directorShortAspect">ФОРМАТ КОРОТКИХ КЛИПОВ (ОТДЕЛЬНО ОТ ДЛИННОЙ НАРЕЗКИ)</label><select id="directorShortAspect"><option value="9:16">9:16 · TikTok / Shorts</option><option value="16:9">16:9 · горизонтальное видео</option><option value="1:1">1:1 · квадрат</option></select></div>
+          <div class="two-cols"><div class="field"><label class="field-label" for="directorFactoryMode">АЛГОРИТМ ДЛИННОЙ НАРЕЗКИ</label><select id="directorFactoryMode"><option value="reverse" selected>Clip Factory · отбор под хронометраж</option><option value="classic">Классический Best-of</option></select></div><div class="field"><label class="field-label" for="directorAssemblyMode">СПОСОБ ЭКСПОРТА</label><select id="directorAssemblyMode"><option value="auto" selected>Один FFmpeg-проход + безопасный fallback</option><option value="legacy">По сценам</option></select></div></div>
+          <div class="field"><label class="field-label" for="directorReview">ПРОВЕРКА СМЫСЛА</label><select id="directorReview"><option value="off">Без Ollama: предварительная оценка</option><option value="ollama">Локальная Ollama: проверка текста сцен</option></select></div>
+          <label class="review-check"><input type="checkbox" id="directorApprovedOnly"> Использовать при автоматическом экспорте только вручную одобренные AI-сцены (отклонённые исключаются всегда)</label>
+          <div class="two-cols"><button id="generatePlan" class="button button-secondary" disabled>Сформировать монтажный план</button><button id="startBatch" class="button button-primary" disabled>Экспортировать пакет: клипы + нарезка</button></div>
+          <div class="notice notice-muted"><span>При экспорте: нормализация громкости, короткие аудиофейды и техническая проверка файла через FFprobe. Проверка текста не равна просмотру готового ролика.</span></div>
+          <div id="directorPlanPreview" class="director-preview"><p class="input-hint">Для просмотра плана сначала проведите анализ источника.</p></div>
+        </div>
+        <div class="panel compilation-panel"><div class="panel-top"><h3>Собрать длинную нарезку</h3><span class="mini-tag">BEST-OF</span></div><div class="three-cols"><div class="field"><label class="field-label" for="compileMinutes">ЦЕЛЬ, МИНУТ</label><input id="compileMinutes" type="number" min="1" max="240" value="45"></div><div class="field"><label class="field-label" for="compileScore">ПОРОГ ОЦЕНКИ 0–100</label><input id="compileScore" type="number" min="0" max="100" value="30"></div><div class="field"><label class="field-label" for="compileAspect">ФОРМАТ</label><select id="compileAspect"><option value="16:9">16:9</option><option value="9:16">9:16</option><option value="1:1">1:1</option></select></div></div><button class="button button-secondary" id="compileVideo" disabled>Собрать нарезку из найденных сцен</button><p class="input-hint">Clip Factory в первую очередь формирует длинные разговорные блоки и добирает длительность подтверждёнными сценами; если материала не хватает, получится короче цели. Рядом с MP4 сохраняется технический отчёт .report.json.</p></div>
+
+        </div></details>
+      </section>
+
+      <section class="page" id="page-monologues">
+        <div class="page-heading"><div class="kicker">SPEECH INTELLIGENCE / HUMAN REVIEW</div><h1>Монологи и спорные моменты</h1><p>Поиск длинных речевых участков по плотности речи. Независимая очередь ручной проверки. Уверенность алгоритма не равна интересности истории.</p></div>
+        <div class="panel analysis-panel">
+          <div class="panel-top"><h3>Поиск длинных речевых эпизодов</h3><span class="mini-tag">v0.8</span></div>
+          <div class="field"><label class="field-label" for="monologueSource">ИСТОЧНИК</label><select id="monologueSource"><option value="">Выберите источник</option></select></div>
+          <div class="two-cols">
+            <div class="field"><label class="field-label" for="monologueMethod">ИСТОЧНИК РЕЧЕВОЙ АКТИВНОСТИ</label><select id="monologueMethod"><option value="transcript">Расшифровка Whisper (без дополнительного VAD)</option><option value="silero">Silero VAD ONNX (опционально, локальный MP4)</option></select></div>
+            <div class="field"><label class="field-label" for="monologueMin">МИН. ДЛИТЕЛЬНОСТЬ, СЕК.</label><input id="monologueMin" type="number" min="60" max="7200" value="120"></div>
+          </div>
+          <div class="two-cols"><div class="field"><label class="field-label" for="monologueDensity">МИН. ПЛОТНОСТЬ РЕЧИ, %</label><input id="monologueDensity" type="number" min="20" max="98" value="55"></div>
+            <div class="field"><label class="field-label" for="monologuePause">ДОПУСТИМАЯ ПАУЗА, СЕК.</label><input id="monologuePause" type="number" min="1" max="60" value="18"></div></div>
+          <div class="review-actions"><button id="monologueStart" class="button button-primary">Найти длинные монологи ↗</button><button id="monologueRefresh" class="button button-secondary">Обновить результаты</button></div>
+          <p class="input-hint">Для ASR требуется предварительная расшифровка или установленный faster-whisper. Для Silero требуется опциональный локальный пакет. Пока нет speaker diarization: чужую речь нельзя уверенно приписать стримеру.</p>
+        </div>
+        <div class="section-header"><div><div class="kicker">EDITORIAL REVIEW</div><h2>Очередь проверки <span id="reviewQueueCount" class="heading-counter">0</span></h2></div><span id="reviewQueueCounts" class="subtle-caption">Выберите источник</span></div>
+        <div class="panel"><div class="two-cols"><div class="field"><label class="field-label" for="reviewQueueFilter">ПОКАЗАТЬ</label><select id="reviewQueueFilter"><option value="pending">Непроверенные</option><option value="all">Все эпизоды</option><option value="approved">Одобренные</option><option value="rejected">Отклонённые</option></select></div><div class="field"><label class="field-label" for="reviewQueueKind">ТИП</label><select id="reviewQueueKind"><option value="all">Все типы</option><option value="monologue">Длинные монологи</option><option value="highlight">Обычные AI-сцены</option></select></div></div>
+        <p class="input-hint">Одобрение / отклонение сохраняется в SQLite. Отклонённые обычные AI-сцены исключаются из новых длинных и коротких монтажей. Монологи отдельно не добавляются автоматически в подборку.</p></div>
+        <div id="reviewQueueItems" class="highlight-list"><div class="empty-state">Результаты появятся после анализа.</div></div>
+      </section>
+
+      <section class="page visible" id="page-create">
+        <div class="wb-page-title"><div><h1>Создать видео</h1><p>Вставь ссылку на стрим, выбери результат. Остальное Clipper сделает сам.</p></div><div class="wb-title-actions"><button id="productionResume" class="button button-secondary" data-ui-icon="film" hidden>Продолжить черновик</button><button class="button button-secondary" data-page="review" data-ui-icon="film">Открыть монтаж</button></div></div>
+        <div class="wb-production-grid">
+          <section class="panel wb-production-config">
+            <form id="productionForm">
+              <div class="wb-production-step"><span class="wb-step-number">1</span><div><h2>Материал</h2><p>Запись Twitch или видео с компьютера</p></div></div>
+              <div class="wb-production-segment"><button type="button" data-production-source="url" aria-pressed="true" data-ui-icon="radio">Ссылка Twitch VOD</button><button type="button" data-production-source="library" aria-pressed="false" data-ui-icon="folder">Медиатека</button><button type="button" data-production-source="folder" aria-pressed="false" data-ui-icon="folder">Папка</button></div>
+              <div id="productionUrlPanel" class="field"><label for="productionUrl" class="field-label">Ссылка на запись</label><div class="production-play-row"><input id="productionUrl" type="url" placeholder="https://www.twitch.tv/videos/…" required><button id="productionPlayLink" type="submit" class="button button-primary" data-help="Запустить с текущими настройками">▶ Play</button></div><p id="productionUrlHint" class="input-hint">Ссылка на запись Twitch. Весь VOD не нужно скачивать вручную.</p></div>
+              <div id="productionLibraryPanel" class="field" hidden><label for="productionLibrary" class="field-label">Видео из медиатеки</label><div class="inline-field"><select id="productionLibrary"></select><button id="productionOpen" type="button" class="button button-secondary" data-ui-icon="plus">Импорт</button></div><p class="input-hint" id="productionSourceMeta"></p></div>
+              <div id="productionFolderPanel" class="field" hidden><label for="productionFolder" class="field-label">Папка с записями</label><div class="inline-field"><input id="productionFolder" type="text" placeholder="C:\Videos\Dota" disabled><button id="productionFolderPick" type="button" class="button button-secondary">Выбрать</button></div><p class="input-hint">До 40 видео из одной папки, по порядку имён. Один длинный выпуск, без копирования исходников.</p></div>
+              <details id="productionRange" class="wb-advanced">
+                <summary id="productionRangeSummary">Отрезок анализа · вся запись</summary>
+                <div class="two-cols"><div class="field"><label class="field-label" for="productionRangeStart">Начало</label><input id="productionRangeStart" type="text" inputmode="text" placeholder="00:00:00" maxlength="16"></div>
+                <div class="field"><label class="field-label" for="productionRangeEnd">Конец</label><input id="productionRangeEnd" type="text" inputmode="text" placeholder="До конца записи" maxlength="16"></div></div>
+                <p class="input-hint">Например, 02:10:00 – 02:40:00. Пустые поля означают всю запись.</p>
+              </details>
+              <div class="wb-production-step"><span class="wb-step-number">2</span><div><h2>Результат</h2><p>Выбери формат готового материала</p></div></div>
+              <div class="wb-production-output">
+                <button class="wb-output-card" type="button" data-production-output="long" aria-pressed="true"><span class="wb-ratio wide"></span><span><b>Длинное видео</b><small>16:9 · нарезка</small></span></button>
+                <button class="wb-output-card" type="button" data-production-output="shorts" aria-pressed="false"><span class="wb-ratio vertical"></span><span><b>Shorts</b><small>9:16 · клипы</small></span></button>
+                <button class="wb-output-card" type="button" data-production-output="both" aria-pressed="false"><span class="wb-ratio both"></span><span><b>Оба формата</b><small>Видео + клипы</small></span></button>
+              </div>
+              <div id="productionLongModePanel" class="field"><label class="field-label" for="productionLongMode">Тип длинного монтажа</label><select id="productionLongMode"><option value="digest" selected>Умная выжимка всего стрима</option><option value="highlights">Лучшие моменты · по длительности</option><option value="conversation">Разговорный монтаж · убрать тихий фарм и паузы</option></select></div>
+              <div id="productionRetentionPanel" class="field" hidden><label class="field-label" for="productionRetain">Сохранить от записи, %</label><div class="inline-field"><input id="productionRetain" type="number" min="10" max="100" value="70"><span>%</span></div><p class="input-hint">Цель: сохранить разговорные главы в хронологии. Без искусственного заполнения тишиной.</p></div>
+              <div id="productionConversationFocusPanel" class="field" hidden><label class="field-label" for="productionConversationFocus">Что оставить</label><select id="productionConversationFocus"><option value="talk">Обсуждения, монологи, реакции</option><option value="talk_game">Разговоры + игровые коллы</option></select><p class="input-hint">Связные реплики сохраняются. Реклама, технические паузы и повторы исключаются; AI-режиссёр уточняет смысл через Qwen.</p></div>
+              <div id="productionLongPanel" class="field"><label class="field-label" for="productionMinutes">Целевая длительность, мин</label><div class="wb-duration-row"><button data-production-minutes="10" type="button">10 мин</button><button data-production-minutes="20" type="button">20 мин</button><button data-production-minutes="40" type="button">40 мин</button><div class="production-custom-minutes"><input type="number" id="productionMinutes" min="1" max="240" value="20" required aria-label="Своя длительность"><span>мин</span></div></div></div>
+              <div id="productionShortPanel" hidden><div class="three-cols"><div class="field"><label class="field-label" for="productionCount">Количество</label><input id="productionCount" type="number" min="1" max="20" value="5"></div><div class="field"><label class="field-label" for="productionShortMin">От, сек</label><input id="productionShortMin" type="number" min="3" max="600" value="10"></div><div class="field"><label class="field-label" for="productionShortMax">До, сек</label><input id="productionShortMax" type="number" min="3" max="600" value="120"></div></div><div class="field"><label class="field-label" for="productionFraming">Кадрирование Shorts</label><select id="productionFraming"><option value="crop">Заполнить кадр</option><option value="contain">Вписать целиком · размытый фон</option></select></div></div>
+              <div class="field" id="productionLongFramingRow"><label class="field-label" for="productionLongFraming">Кадрирование длинного видео</label><select id="productionLongFraming"><option value="contain">Вписать целиком · размытый фон</option><option value="crop">Заполнить кадр</option></select></div>
+              <div class="production-effects-grid" id="productionEffectsGrid"><label id="productionCombineRow" class="review-check production-group-check" data-help="Склеить близкие или тематически связанные короткие события; каждый отрезок скачивается отдельно"><input type="checkbox" id="productionCombine" checked> Склеивать связанные моменты</label><label class="review-check production-group-check" data-help="Отразить всё изображение по горизонтали. Субтитры, добавленные приложением, остаются читаемыми."><input type="checkbox" id="productionMirror"> Отзеркалить</label><label id="productionSubtitlesRow" class="review-check production-group-check" data-help="Субтитры в готовом Shorts + редактируемый SRT и чистый мастер. При быстром анализе распознаются только выбранные фрагменты."><input type="checkbox" id="productionSubtitles"> Shorts с субтитрами</label><div class="production-gray-row"><label class="review-check production-group-check" title="Лёгкая нейтральная серая вуаль на основном видео, без обесцвечивания и без влияния на фон."><input type="checkbox" id="productionGray"> Серый эффект</label><div class="production-gray-value"><input type="number" id="productionGrayStrength" min="0.1" max="10" step="0.1" value="2" aria-label="Сила серого эффекта в процентах" title="0,1–10%: прозрачность серой вуали. Рекомендуется 2%."><span>%</span></div></div></div>
+              <label id="productionCaptionCensorRow" class="review-check production-group-check" title="Заменить матерные слова звёздочками, не изменяя звук"><input type="checkbox" id="productionCaptionCensor" checked> Автоцензура субтитров (****)</label><div id="productionWebcamPanel"><div class="two-cols production-webcam-row"><div class="field"><label class="field-label" for="productionWebcam">Вебка стримера</label><select id="productionWebcam" data-help="Авто ищет вебку во всём исходном кадре. Направление ограничивает область поиска, а не задаёт размеры рамки. Любая найденная вебка переносится наверх по центру."><option value="off">Без переноса</option><option value="auto">Авто поиск → сверху по центру</option><option value="top-left">Искать сверху слева</option><option value="top-right">Искать сверху справа</option><option value="bottom-left">Искать снизу слева</option><option value="bottom-right">Искать снизу справа</option><option value="middle-left">Искать слева по центру</option><option value="middle-right">Искать справа по центру</option><option value="top-center">Искать сверху по центру</option><option value="bottom-center">Искать снизу по центру</option></select></div><div class="field"><label class="field-label" for="productionWebcamSize" title="Процент от ширины готового вертикального кадра">Ширина вебки в Shorts, %</label><input id="productionWebcamSize" type="number" min="15" max="90" value="78" title="Ширина вебки относительно готового Shorts; пропорции исходной вебки сохраняются, высота ограничена 28% кадра." data-help="Процент от ширины готового Shorts. Например, 78% при ширине 720 пикселей — около 562 пикселей. Высота не более 28% кадра."></div></div><p id="productionWebcamSizeHelp" class="input-hint"></p><div class="inline-field" id="productionWebcamActions" hidden><button type="button" class="button button-secondary button-small" id="productionWebcamPreview">Проверить и поправить рамку</button><button type="button" class="text-button" id="productionWebcamReset" hidden>Сбросить</button></div><p class="input-hint" id="productionWebcamHint"></p><button type="button" id="productionVisionInstall" data-components="opencv" class="button button-secondary button-small" hidden>Установить OpenCV</button></div>
+              <label class="review-check production-group-check" data-help="Whisper находит матерные слова в готовых отрезках. Вокруг каждого слова отключается звук примерно на 0,2 секунды. Работает независимо от субтитров."><input type="checkbox" id="productionCensor"> Автоматически запикать мат</label>
+              <details id="productionExtra" class="wb-advanced" hidden><summary>Дополнительные параметры результата</summary><label class="review-check"><input id="productionWebcamTrim" type="checkbox" checked> Убирать устойчивые пустые полосы внутри рамки вебки</label><p class="input-hint">Проверяются реальные кадры выбранного клипа. Рамка никогда не расширяется. Отключи для строго ручного выделения без подрезки.</p></details>
+              <div class="wb-production-step"><span class="wb-step-number">3</span><div><h2>Поиск моментов</h2><p>Скорость и глубина анализа</p></div></div>
+              <div class="two-cols"><div class="field"><label for="productionGenre" class="field-label">Тип контента</label><select id="productionGenre"><option value="mixed">Смешанный</option><option value="gaming">Игры</option><option value="talk">Разговорный</option><option value="auto">Авто</option></select></div><div class="field"><label for="productionAnalysis" class="field-label">Метод</label><select id="productionAnalysis" data-help="Выбери звук и кадры, быстрый аудиоанализ или распознавание речи через Whisper. Qwen добавляет смысловую оценку."><option value="auto" selected>Play · быстрый автоанализ</option><option value="balanced">Звук и кадры</option><option value="sparse">Эксперимент · быстрый поиск по кадрам</option><option value="fast">Быстрый анализ звука</option><option value="speech">Звук, кадры, речь</option><option value="semantic">AI-режиссёр · Whisper + Qwen</option></select></div></div>
+              <p class="input-hint" id="productionAnalysisHint"></p><div id="productionBriefPanel" class="field" hidden><label class="field-label" for="productionBrief">Что считать интересным?</label><textarea rows="2" id="productionBrief" maxlength="500" placeholder="Например: клатчи, смешные споры и эмоциональные реакции. Не включать рекламу."></textarea><p class="input-hint">Qwen использует это задание при оценке текста. События без речи могут остаться непонятыми.</p></div><button id="productionInstall" data-page="components" type="button" class="button button-secondary button-small" hidden>Установить AI-компоненты</button>
+              <details class="wb-advanced"><summary>Настройки качества, моделей и отбора</summary><div class="two-cols"><div class="field"><label class="field-label" for="productionWhisper">Whisper</label><select id="productionWhisper"><option value="tiny">Tiny</option><option value="base" selected>Base</option><option value="small">Small</option><option value="medium">Medium</option></select></div><div class="field"><label class="field-label" for="productionQwen">Qwen</label><select id="productionQwen"><option value="qwen2.5:3b">Qwen 2.5 · 3B</option><option value="qwen2.5:7b">Qwen 2.5 · 7B</option><option value="qwen3.5:2b">Qwen 3.5 · 2B</option><option value="qwen3.5:4b">Qwen 3.5 · 4B</option><option value="qwen3.5:9b">Qwen 3.5 · 9B</option></select></div><div class="field"><label class="field-label" for="productionScore" title="Единственный порог первичной оценки 0–100. Подходящие одиночные эпизоды не отклоняются повторно по отдельному порогу завершённости.">Минимальный балл</label><input title="Порог первичной оценки. Реклама, пустая речь и дубликаты исключаются независимо от балла." id="productionScore" type="number" min="0" max="100" value="15"></div><div class="field"><label class="field-label" for="productionQuality">Качество</label><select id="productionQuality"><option value="fast">Быстрое</option><option value="balanced" selected>Сбалансированное</option><option value="high">Высокое</option></select></div><div class="field"><label class="field-label" for="productionResolution">Разрешение MP4</label><select id="productionResolution"><option value="720">720p · быстрее</option><option value="1080">1080p · Full HD</option></select></div><div class="field"><label class="field-label" for="productionEncoder">Кодировщик</label><select id="productionEncoder" data-help="Проверяет реальное аппаратное кодирование. Если GPU или драйвер недоступны, экспорт продолжится на CPU."><option value="auto">Авто · видеокарта / CPU</option><option value="nvidia">NVIDIA NVENC</option><option value="amd">AMD AMF</option><option value="intel">Intel Quick Sync</option><option value="cpu">CPU x264</option></select></div><div class="field"><label class="field-label">Повторный анализ</label><label class="review-check"><input type="checkbox" id="productionRefresh"> Не использовать кэш</label></div></div></details>
+            </form>
+          </section>
+          <section class="panel wb-production-results"><div class="wb-pane-header"><h2>Производство</h2><div class="production-pane-actions"><button class="text-button" type="button" data-open-dir="exports">Папка видео ↗</button><button class="text-button" type="button" data-page="jobs">Очередь →</button></div></div><div class="wb-production-action-area">              <div class="wb-production-submit"><div><small>Будет создано</small><b id="productionSummary"></b></div><button id="productionStart" type="submit" form="productionForm" class="button button-primary">Собрать нарезку</button></div><p id="productionStatus" role="status" class="input-hint"></p>
+</div><div class="wb-production-segment"><button type="button" data-production-filter="all" aria-pressed="true">Все <span id="productionAllCount">0</span></button><button type="button" data-production-filter="active">В работе <span id="productionActiveCount">0</span></button><button type="button" data-production-filter="completed">Готово <span id="productionDoneCount">0</span></button></div><div id="productionResults"></div></section>
+        </div>
+      </section>
+      <section class="page" id="page-studio">
+        <div class="workspace-heading">
+          <div><h1>Автоотбор и экспорт</h1><p>Выбери исходник и собери отдельные клипы или одну нарезку.</p></div>
+        </div>
+        <div class="studio-workspace">
+          <section class="panel auto-picker" aria-labelledby="autoPickerTitle">
+            <div class="panel-top"><h2 id="autoPickerTitle">Автоматический отбор</h2></div>
+            <form id="studioAutoForm" aria-describedby="studioAutoStatus">
+              <div class="field"><label class="field-label" for="studioAutoSource">Исходное видео</label><select id="studioAutoSource"></select></div>
+              <fieldset class="auto-output"><legend class="field-label">Что собрать</legend>
+                <label class="auto-mode"><input type="radio" name="studioAutoMode" value="shorts" checked><span><b>Короткие клипы</b><small>Отдельные вертикальные MP4</small></span></label>
+                <label class="auto-mode"><input type="radio" name="studioAutoMode" value="long"><span><b>Длинная нарезка</b><small>Один горизонтальный MP4</small></span></label>
+              </fieldset>
+              <div id="studioAutoShortFields" class="auto-short-fields">
+                <div class="field"><label class="field-label" for="studioAutoCount">Количество</label><input id="studioAutoCount" type="number" min="1" max="20" value="5" required></div>
+                <div class="field"><label class="field-label" for="studioAutoMin">От, сек</label><input id="studioAutoMin" type="number" min="3" max="600" value="30" required></div>
+                <div class="field"><label class="field-label" for="studioAutoMax">До, сек</label><input id="studioAutoMax" type="number" min="3" max="600" value="90" required></div>
+              </div>
+              <div id="studioAutoLongFields" hidden><div class="field"><label class="field-label" for="studioAutoMinutes">Целевая длительность, мин</label><input id="studioAutoMinutes" type="number" min="1" max="240" value="30" required disabled></div></div>
+              <div class="field"><label class="field-label" for="studioAutoAnalysis">Метод анализа</label>
+                <select id="studioAutoAnalysis"><option value="auto">Авто</option><option value="audio">Только звук</option><option value="speech">Звук и речь (Whisper)</option><option value="multimodal">Звук, кадры и речь (Whisper)</option></select>
+              </div>
+              <div class="auto-button-row"><button id="studioAutoStart" class="button button-primary" type="submit" disabled>Собрать клипы</button><button class="button button-secondary" data-page="sources" type="button">Медиатека</button></div>
+              <p id="studioAutoStatus" class="input-hint" role="status">Добавь локальное видео или скачай VOD в медиатеке.</p>
+            </form>
+          </section>
+          <div class="studio-workspace-side">
+            <section class="panel studio-source-tools">
+              <div class="panel-top"><h2>Работа с исходником</h2></div>
+              <p id="studioSourceStatus" class="source-selection-caption">Выбери видео для автоотбора.</p>
+              <div class="studio-source-links">
+                <button id="studioReviewMoments" class="button button-secondary" type="button" disabled>Посмотреть моменты <span aria-hidden="true">→</span></button>
+                <button id="studioOpenEditor" class="button button-secondary" type="button" disabled>Открыть в монтаже <span aria-hidden="true">→</span></button>
+              </div>
+            </section>
+            <details class="manual-export-drawer"><summary>Ручной экспорт отрезка</summary><div class="panel studio-config"><div class="panel-top"><h2>Ручной экспорт</h2></div><div class="field"><label class="field-label" for="studioSource">ИСТОЧНИК</label><select id="studioSource"><option value="">Сначала добавь видео</option></select></div><div class="source-meta" id="studioMeta">Выберите доступный локальный файл</div>
+            <div class="panel-sep"></div><div class="panel-top"><h3>Формат кадра</h3></div><div class="aspect-grid"><button type="button" class="aspect-btn selected" data-aspect="16:9"><span class="aspect-icon landscape"></span><b>16:9</b><small>YouTube</small></button><button type="button" class="aspect-btn" data-aspect="9:16"><span class="aspect-icon portrait"></span><b>9:16</b><small>Shorts / TikTok</small></button><button type="button" class="aspect-btn" data-aspect="1:1"><span class="aspect-icon square"></span><b>1:1</b><small>Square</small></button></div><div class="two-cols"><div class="field"><label class="field-label" for="studioFraming">КАДРИРОВАНИЕ</label><select id="studioFraming"><option value="contain">Сохранить весь кадр</option><option value="crop">Заполнить кадр (центр)</option></select></div><div class="field"><label class="field-label" for="studioQuality">КАЧЕСТВО</label><select id="studioQuality"><option value="fast">Быстро</option><option value="balanced">Сбалансировано</option><option value="high">Максимальное</option></select></div></div>
+            <div class="panel-sep"></div><div class="panel-top"><h3>Отрезок</h3></div><div class="two-cols"><div class="field"><label class="field-label" for="studioStart">НАЧАЛО (СЕКУНДЫ)</label><input id="studioStart" type="number" min="0" max="1000000" step="0.5" value="0"></div><div class="field"><label class="field-label" for="studioDuration">ДЛИТЕЛЬНОСТЬ (СЕКУНДЫ)</label><input id="studioDuration" type="number" min="3" max="180" step="1" value="30"></div></div><button id="startExport" class="button button-primary button-wide">Экспортировать отрезок</button></div></details>
+            <div class="panel exports-panel"><div class="panel-top"><h3>Готовые экспорты</h3><button class="text-button" data-open-dir="exports">Открыть папку ↗</button></div><div id="exportsList" class="exports-list"><p class="hint-blank">Пока нет экспортированных видео.</p></div></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="page" id="page-review">
+        <div class="editor-page-heading wb-editor-header">
+          <div class="montage-switch" aria-label="Режим монтажа">
+            <button type="button" class="montage-mode active" data-page="review" aria-current="page" data-ui-icon="film">Монтаж</button>
+            <button type="button" id="openBatchFromEditor" class="montage-mode" data-ui-icon="layers" data-help="Разделить текущий исходник на серию клипов">Пакетная нарезка</button>
+          </div>
+          <div class="wb-project-info"><b id="wbProjectName">Новый монтаж</b><small id="wbProjectState">Готов к работе</small></div>
+          <div class="editor-project-actions">
+            <button id="wbLayoutMedia" class="timeline-tool wb-icon-action" type="button" aria-pressed="true" data-ui-icon="panel-left" title="Скрыть или показать медиабраузер" aria-label="Медиабраузер"></button>
+            <button id="wbLayoutInspector" class="timeline-tool wb-icon-action" type="button" aria-pressed="true" data-ui-icon="panel-right" title="Скрыть или показать инспектор" aria-label="Инспектор"></button>
+            <button id="editorPreviewFit" class="timeline-tool wb-icon-action" type="button" data-ui-icon="reset" title="Сбросить положение или размер предпросмотра" aria-label="Сбросить просмотр"></button>
+            <button id="wbResetLayout" class="timeline-tool wb-icon-action" type="button" data-ui-icon="layout" title="Вернуть стандартное расположение панелей" aria-label="Сбросить панели"></button>
+            <button id="timelineSave" class="button button-secondary button-small" type="button" disabled data-ui-icon="save">Сохранить</button>
+            <button id="wbExportOpen" class="button button-primary button-small" type="button" disabled data-ui-icon="upload">Экспорт</button>
+          </div>
+        </div>
+        <div class="wb-toolstrip">
+          <span class="wb-strip-label">Инструменты</span>
+          <div class="wb-toolstrip-content" id="wbToolstrip"></div>
+          <div class="wb-toolstrip-end"><button id="wbShortcutHelp" class="timeline-tool" type="button" data-ui-icon="keyboard" title="Горячие клавиши">Клавиши</button></div>
+        </div>
+
+        <div class="creator-editor-grid">
+          <aside class="panel editor-media-panel">
+            <div class="wb-pane-header"><h3>Медиабраузер</h3><button id="wbEditorImport" class="timeline-tool wb-icon-action" type="button" data-ui-icon="plus" title="Импорт файла" aria-label="Импорт файла"></button></div>
+            <div class="wb-bin-tabs" role="tablist" aria-label="Материалы">
+              <button id="wbMediaTab" title="Файлы проекта. Перетащи материал на дорожку." type="button" role="tab" aria-selected="true" aria-controls="wbMediaPane" data-ui-icon="folder">Файлы <span id="wbMediaCount"></span></button>
+              <button id="wbMomentsTab" title="Кандидаты, найденные анализом исходного файла." type="button" role="tab" aria-selected="false" aria-controls="wbMomentsPane" data-ui-icon="activity">Моменты <span id="editorAIMomentCount">0</span></button>
+            </div>
+            <div id="wbMediaPane" class="wb-bin-pane" role="tabpanel">
+              <input type="search" id="wbMediaSearch" placeholder="Найти материал" aria-label="Найти материал">
+              <div id="wbMediaItems" class="wb-media-items"></div>
+              <button class="text-button wb-all-media" type="button" data-page="sources">Управление медиатекой</button>
+              <p class="wb-bin-tip">Клик для просмотра. Перетащи файл на шкалу или нажми «+».</p>
+            </div>
+            <div id="wbMomentsPane" class="wb-bin-pane" role="tabpanel" hidden>
+              <div class="field wb-current-source-field"><label class="field-label" for="reviewSource">Материал</label><select id="reviewSource"><option value="">Выберите материал</option></select></div>
+              <div id="editorSourceState" class="editor-source-state">Выберите локальное видео или готовый AI-клип.</div>
+              <button id="downloadSection" class="button button-secondary button-wide" type="button" disabled>Скачать отрезок Twitch VOD</button>
+              <p id="editorVodDownloadHint" class="input-hint" hidden>Для локального видео используй «Экспорт клипа».</p>
+              <div class="wb-moment-actions"><button id="timelineImport" class="button button-secondary button-small" type="button">＋ Все моменты</button><button id="editorAIMomentRefresh" class="timeline-tool wb-icon-action" type="button" data-ui-icon="refresh" title="Обновить моменты" aria-label="Обновить моменты"></button></div>
+              <button id="editorAnalyzeSource" class="button button-secondary button-small" type="button" disabled>Анализ исходника ↗</button>
+              <div id="editorAIMomentList" class="editor-ai-moment-list"><div class="editor-bin-empty"><b>Нет моментов</b><span>Запусти анализ выбранного видео.</span></div></div>
+            </div>
+          </aside>
+          <div id="wbMediaDivider" class="wb-vertical-divider" role="separator" tabindex="0" aria-label="Ширина медиабраузера" aria-orientation="vertical"></div>
+
+          <section class="panel editor-preview-panel">
+            <div class="editor-preview-head wb-monitor-head">
+              <div class="wb-monitor-tabs" role="group" aria-label="Монитор">
+                <button id="wbMonitorSource" type="button" aria-pressed="false" data-ui-icon="film">Исходник</button>
+                <button id="wbMonitorOutput" type="button" aria-pressed="true" data-ui-icon="play">Монтаж</button>
+              </div>
+              <div class="editor-preview-format">
+                <label class="sr-only" for="reviewAspect">Формат кадра</label>
+                <button id="editorSourceGuide" type="button" class="timeline-tool" data-ui-icon="crop" title="Исходный кадр с рамкой будущего результата">Рамка</button>
+                <select id="reviewAspect" aria-label="Формат результата"><option value="9:16" selected>9:16</option><option value="16:9">16:9</option><option value="1:1">1:1</option></select>
+                <button id="editorPreviewFocus" class="timeline-tool wb-icon-action" type="button" aria-pressed="false" aria-label="Развернуть предпросмотр" title="Развернуть предпросмотр · Esc" data-ui-icon="maximize"></button>
+              </div>
+            </div>
+            <div class="wb-monitor-status"><span id="wbMonitorName">Нет материала</span><span id="editorPreviewNotice" role="status" hidden></span><span id="editorGpuStatus" class="gpu-status" title="Режим предпросмотра">Ожидание</span></div>
+            <div id="reviewPreview" class="review-preview editor-canvas-host">
+              <div class="editor-bin-empty wb-monitor-empty"><span class="wb-empty-icon" data-ui-icon="film"></span><b>Открой видео</b><span>Импортируй файл или выбери материал в медиабраузере.</span><button class="button button-primary" type="button" id="wbEmptyImport" data-ui-icon="plus">Импортировать видео</button></div>
+            </div>
+            <p id="reviewHint" class="input-hint editor-preview-hint">Превью использует те же параметры кадрирования, зеркала и блюра, что и экспорт.</p>
+          </section>
+
+          <div id="wbInspectorDivider" class="wb-vertical-divider" role="separator" tabindex="0" aria-label="Ширина инспектора" aria-orientation="vertical"></div>
+          <aside class="panel editor-settings-panel">
+            <div class="wb-pane-header"><h3 id="wbInspectorTitle">Параметры клипа</h3><button id="wbInspectorHide" class="timeline-tool wb-icon-action" type="button" data-ui-icon="panel-right" title="Скрыть инспектор" aria-label="Скрыть инспектор"></button></div><div id="editorSelectionScope" class="input-hint editor-selection-scope"></div><div class="inspector-tabs" role="tablist" aria-label="Параметры клипа">
+              <button id="editorTabClip" type="button" role="tab" data-inspector-tab="clip" aria-controls="editorPaneClip" aria-selected="true" data-ui-icon="sliders">Клип</button>
+              <button id="editorTabFrame" type="button" role="tab" data-inspector-tab="frame" aria-controls="editorPaneFrame" aria-selected="false" tabindex="-1" data-ui-icon="crop">Кадр</button>
+              <button id="editorTabAudio" type="button" role="tab" data-inspector-tab="audio" aria-controls="editorPaneAudio" aria-selected="false" tabindex="-1" data-ui-icon="audio">Звук</button><button id="editorTabMasks" type="button" role="tab" data-inspector-tab="masks" aria-controls="editorPaneMasks" aria-selected="false" tabindex="-1" data-ui-icon="mask">Маски</button>
+              <button type="button" role="tab" id="editorTabWebcam" data-inspector-tab="webcam" aria-controls="editorPaneWebcam" aria-selected="false" tabindex="-1" data-ui-icon="camera">Вебка</button><button type="button" role="tab" id="editorTabCaptions" data-inspector-tab="captions" aria-controls="editorPaneCaptions" aria-selected="false" tabindex="-1" data-ui-icon="text">Субтитры</button><button id="editorTabExport" type="button" role="tab" data-inspector-tab="export" aria-controls="editorPaneExport" aria-selected="false" tabindex="-1" data-ui-icon="upload">Экспорт клипа</button>
+            </div>
+            <div class="inspector-pane" id="editorPaneClip" role="tabpanel" aria-labelledby="editorTabClip">
+            <div class="editor-trim-panel editor-trim-inspector">
+              <div class="panel-top"><h3>Границы фрагмента</h3></div>
+              <div class="editor-trim-markers">
+                <button id="markReviewStart" class="button button-secondary button-small" type="button">Начало по курсору</button>
+                <button id="markReviewEnd" class="button button-secondary button-small" type="button">Конец по курсору</button>
+              </div>
+              <div class="two-cols">
+                <div class="field"><label class="field-label" for="reviewStart">Начало, с</label><input id="reviewStart" type="number" min="0" step="0.033333" value="0"></div>
+                <div class="field"><label class="field-label" for="reviewEnd">Конец, с</label><input id="reviewEnd" type="number" min="0" step="0.033333" value="60"></div>
+              </div>
+              <div class="editor-trim-actions">
+                <button id="timelineAdd" class="button button-primary" type="button">Добавить отрезок</button>
+                <button id="timelineClipApply" class="button button-secondary" type="button" disabled>Применить границы</button>
+              </div>
+            </div>
+            <section class="editor-inspector-section editor-clip-inspector">
+              <div class="editor-section-title"><b>Выбранный клип</b></div>
+              <div class="field"><label class="field-label" for="timelineClipTitle">Название</label><input id="timelineClipTitle" maxlength="100" placeholder="Название сцены" disabled></div>
+              <div class="field editor-range-field"><label class="field-label" for="timelineClipVolume">Громкость <b id="timelineClipVolumeValue">100%</b></label><input id="timelineClipVolume" type="range" min="0" max="200" step="1" value="100" disabled></div>
+              <div class="field editor-range-field"><label class="field-label" for="timelineClipOpacity">Непрозрачность <b id="timelineClipOpacityValue">100%</b></label><input id="timelineClipOpacity" type="range" min="0" max="100" step="1" value="100" disabled></div>
+              <label class="review-check editor-toggle"><input id="timelineClipAudioEnabled" type="checkbox" checked disabled> Использовать звук этого видеоклипа</label>
+              <div class="editor-effect-actions"><button id="timelineClipDuplicate" class="button button-secondary button-small" type="button" disabled>Дублировать</button><button id="timelineClipRemove" class="button button-secondary button-small" type="button" disabled>Удалить клип</button></div>
+            </section>
+            </div>
+            <div class="inspector-pane" id="editorPaneFrame" role="tabpanel" aria-labelledby="editorTabFrame" hidden>
+            <section class="editor-inspector-section">
+              <div class="editor-section-title"><b>Кадрирование и фон</b></div>
+              <div class="field">
+                <label class="field-label" for="reviewFraming">Заполнение кадра</label>
+                <select id="reviewFraming">
+                  <option value="contain">Вписать целиком</option>
+                  <option value="crop">Заполнить кадр с обрезкой</option>
+                  <option value="blur_background" selected>Размытый фон + исходное видео</option>
+                </select>
+              </div>
+              <label class="review-check editor-toggle"><input type="checkbox" id="reviewMirror"> Отзеркалить видео</label>
+            </section>
+            <section class="editor-inspector-section">
+              <div class="editor-section-title"><b>Положение и масштаб</b></div>
+              <div class="field editor-range-field"><label class="field-label" for="reviewZoom">Масштаб <b id="reviewZoomValue">100%</b></label><input id="reviewZoom" type="range" min="50" max="250" step="1" value="100"></div>
+              <div class="field editor-range-field"><label class="field-label" for="reviewPositionX">По горизонтали <b id="reviewPositionXValue">0%</b></label><input id="reviewPositionX" type="range" min="-50" max="50" step="1" value="0"></div>
+              <div class="field editor-range-field"><label class="field-label" for="reviewPositionY">По вертикали <b id="reviewPositionYValue">0%</b></label><input id="reviewPositionY" type="range" min="-50" max="50" step="1" value="0"></div>
+              <button id="editorTransformReset" class="button button-secondary button-small" type="button">Сбросить положение</button>
+              <p class="input-hint">Можно перетаскивать само изображение прямо в окне предпросмотра.</p>
+            </section>
+            </div>
+            <div class="inspector-pane" id="editorPaneAudio" role="tabpanel" aria-labelledby="editorTabAudio" hidden><section class="editor-inspector-section" id="wbAudioControls"><div class="editor-section-title"><b>Звук выбранного клипа</b></div><p id="wbAudioHint" class="input-hint">Выбери клип со звуком на шкале.</p><button id="wbExtractAudio" type="button" class="button button-secondary" data-ui-icon="audio">Извлечь на аудиодорожку</button></section><section class="editor-inspector-section"><div class="editor-section-title"><b>Запикивание мата</b></div>
+ <p class="input-hint">Отключает общий звук на 0,2 сек вокруг найденного слова. Исходные дорожки не меняются. После перестановки клипов повтори поиск.</p>
+ <div class="field"><label for="editorCensorModel">Модель Whisper</label><select id="editorCensorModel"><option value="tiny">Tiny · быстрее</option><option value="base" selected>Base · сбаланс.</option><option value="small">Small · точнее</option><option value="medium">Medium</option></select></div>
+ <button id="editorCensorAuto" type="button" class="button button-primary">Найти и запикать мат</button>
+ <button id="editorCensorAtCursor" type="button" class="button button-secondary button-small">+ Приглушить 0,2 с по курсору</button><p class="input-hint">Также можно дважды нажать на свободное место дорожки «Приглушение мата» или нажать + слева от неё.</p>
+ <div class="two-cols"><div class="field"><label for="editorCensorStart">Начало, сек.</label><input id="editorCensorStart" type="number" min="0" step=".01" value="0"></div><div class="field"><label for="editorCensorEnd">Конец, сек.</label><input id="editorCensorEnd" type="number" min="0" step=".01" value=".2"></div></div>
+ <button id="editorCensorSave" type="button" class="button button-secondary button-small">Добавить / сохранить участок</button>
+ <button id="editorCensorClear" type="button" class="button button-secondary button-small">Убрать все приглушения</button>
+ <p id="editorCensorJobStatus" class="input-hint" role="status"></p>
+ <div id="editorCensorRanges" class="editor-mask-list"></div>
+ </section></div><div class="inspector-pane" id="editorPaneMasks" role="tabpanel" aria-labelledby="editorTabMasks" hidden>
+            <section class="editor-inspector-section">
+              <div class="editor-section-title"><b>Маски и эффекты</b></div>
+              <label class="review-check editor-toggle"><input type="checkbox" id="enableBlur"> Включить выбранную маску</label>
+              <div class="editor-mask-toolbar"><button id="editorMaskAdd" class="button button-secondary button-small" type="button">＋ Новая маска</button><button id="editorMaskApplySelected" type="button" class="button button-secondary button-small" title="Копировать выбранную маску в каждый выделенный видеоклип">На выделенные</button><button id="editorMaskDelete" class="button button-secondary button-small" type="button" disabled>Удалить маску</button></div>
+              <div id="editorMaskList" class="editor-mask-list"><span class="input-hint">Масок пока нет. Создай маску и нарисуй область на кадре.</span></div>
+              <div class="two-cols">
+                <div class="field"><label class="field-label" for="editorMaskEffect">ЭФФЕКТ</label><select id="editorMaskEffect"><option value="blur">Размытие</option><option value="pixelate">Пикселизация</option><option value="solid">Цветная заливка</option><option value="tint">Прозрачный серый фильтр</option></select></div>
+                <div class="field"><label class="field-label" for="editorMaskShape">ФОРМА</label><select id="editorMaskShape"><option value="rect">Прямоугольник</option><option value="ellipse">Эллипс</option></select></div>
+              </div>
+              <div class="field editor-range-field"><label class="field-label" for="reviewBlurStrength">СИЛА ЭФФЕКТА <b id="reviewBlurStrengthValue">18 / 64</b></label><input id="reviewBlurStrength" type="range" min="2" max="64" step="1" value="18"></div>
+              <div class="field editor-range-field"><label class="field-label" for="editorMaskFeather">РАСТУШЁВКА <b id="editorMaskFeatherValue">2%</b></label><input id="editorMaskFeather" type="range" min="0" max="25" step="1" value="2"></div>
+              <div class="field"><label for="editorMaskOpacity" class="field-label">НЕПРОЗРАЧНОСТЬ МАСКИ, %</label><input id="editorMaskOpacity" type="range" min="0" max="100" value="100" title="0% — прозрачная, 100% — непрозрачная заливка"></div><div class="field"><label class="field-label" for="editorMaskColor">ЦВЕТ ЗАЛИВКИ</label><input id="editorMaskColor" type="color" value="#111111"></div>
+              <div class="editor-effect-actions">
+                <button id="blurKeyframeAdd" class="button button-secondary button-small" type="button" disabled>◆ Ключевой кадр</button>
+                <button id="blurKeyframeReset" class="button button-secondary button-small" type="button" disabled>Сбросить ключи</button>
+              </div>
+              <div id="blurKeyframeList" class="blur-keyframe-list"><span class="input-hint">Нарисуй рамку на превью и добавляй ключевые кадры по мере движения объекта.</span></div>
+              <p id="reviewBlurCoordinates" class="input-hint">Маски можно добавлять независимо: блюр, пикселизация и цветная заливка.</p>
+            </section>
+            </div>
+            <div class="inspector-pane" id="editorPaneWebcam" role="tabpanel" hidden>
+  <div class="editor-inspector-section"><div class="panel-top"><h3>Перенос вебки</h3></div>
+  <p class="input-hint">Выбери видеоклип на шкале. Обведи вебку на исходном кадре, затем выбери её новое положение.</p>
+  <button id="editorWebcamDraw" class="button button-primary" type="button" title="Перейти к исходнику и выделить прямоугольник мышью">Выделить вебку</button>
+  <label class="review-check editor-toggle"><input type="checkbox" id="editorWebcamEnabled"> Перенос включён</label>
+  <div class="field"><label class="field-label" for="editorWebcamPosition">ПОЛОЖЕНИЕ</label><select id="editorWebcamPosition"><option value="top-center" selected>Сверху по центру</option><option value="top-right">Сверху справа</option><option value="top-left">Сверху слева</option><option value="bottom-right">Снизу справа</option><option value="bottom-left">Снизу слева</option></select></div>
+  <div class="field"><label class="field-label" for="editorWebcamSize">Размер, % ширины</label><input type="range" min="12" max="90" value="78" id="editorWebcamSize"></div>
+  <label class="review-check editor-toggle"><input type="checkbox" id="editorWebcamBlur" checked> Размыть старое место</label>
+  <button id="editorWebcamDelete" type="button" class="button button-secondary">Удалить перенос</button></div>
+ </div>
+ <div class="inspector-pane" id="editorPaneCaptions" role="tabpanel" hidden>
+ <div class="editor-inspector-section"><div class="panel-top"><h3>Субтитры монтажа</h3></div>
+ <p class="input-hint">Нажми на блок текста на шкале или на субтитр в превью, чтобы сразу изменить его.</p><label class="review-check"><input type="checkbox" id="editorCaptionCensor" checked> Автоцензура текста (****)</label><p class="input-hint">Заменяет только мат в превью, MP4 и SRT. Исходный текст доступен для правки.</p>
+ <div class="field"><label for="editorCaptionScale">Размер субтитров: <span id="editorCaptionScaleValue">100%</span></label><input id="editorCaptionScale" type="range" min="50" max="150" step="5" value="100"></div>
+ <div class="two-cols"><select id="editorCaptionModel" title="Модель Faster Whisper"><option value="tiny">Tiny · быстрее</option><option value="base" selected>Base · сбаланс.</option><option value="small">Small · точнее</option></select><select id="editorCaptionLanguage" title="Язык распознавания"><option value="auto">Авто</option><option value="ru">Русский</option><option value="en">English</option></select></div>
+ <button type="button" class="button button-primary" id="editorCaptionAuto" title="Распознать только звук текущего монтажного проекта">Распознать речь</button><button type="button" class="button button-secondary button-small" id="editorCaptionComponents">AI-компоненты</button><p id="editorCaptionJobStatus" class="input-hint" role="status"></p>
+ <div class="two-cols"><div class="field"><label for="editorCaptionStart">От, сек.</label><input id="editorCaptionStart" type="number" min="0" step=".1" value="0"></div><div class="field"><label for="editorCaptionEnd">До, сек.</label><input id="editorCaptionEnd" type="number" min="0" step=".1" value="2"></div></div>
+ <div class="field"><label for="editorCaptionText">Текст</label><textarea id="editorCaptionText" rows="3" maxlength="500" placeholder="Введите текст субтитра"></textarea></div>
+ <button id="editorCaptionAtCursor" type="button" class="button button-secondary button-small">Время по курсору</button>
+ <button id="editorCaptionAdd" type="button" class="button button-primary button-small">Добавить / сохранить</button>
+ <label class="button button-secondary button-small caption-import">Импорт SRT<input type="file" accept=".srt,text/plain" id="editorCaptionImport"></label>
+ <div id="editorCaptionList" class="editor-mask-list"></div>
+ </div></div>
+ <div class="inspector-pane" id="editorPaneExport" role="tabpanel" aria-labelledby="editorTabExport" hidden>
+            <section class="editor-inspector-section editor-export-section">
+              <div class="editor-section-title"><b>Экспорт выбранного клипа</b><span>OUTPUT</span></div>
+              <div class="editor-export-summary">
+                <div><span>Формат</span><b id="editorOutputAspect">9:16 · 720 × 1280</b></div>
+                <div><span>Длительность</span><b id="editorOutputDuration">Выбери отрезок</b></div>
+                <div><span>Эффекты</span><b id="editorOutputEffects">Нет</b></div>
+              </div>
+              <div class="field"><label class="field-label" for="editorExportQuality">КАЧЕСТВО</label><select id="editorExportQuality"><option value="fast">Быстро</option><option value="balanced" selected>Сбалансированно</option><option value="high">Максимальное</option></select></div>
+              <button id="saveReviewEdit" class="button button-primary button-wide" type="button">Экспорт клипа</button>
+              <p class="input-hint">Создаётся отдельный MP4. Исходник остаётся нетронутым.</p>
+            </section>
+            </div>
+          </aside>
+        </div>
+
+        <div id="editorTimelineDivider" class="editor-timeline-divider" role="separator" aria-label="Высота монтажной шкалы" aria-orientation="horizontal" aria-controls="timelineStudio" tabindex="0"></div>
+        <section class="panel timeline-panel" id="timelineStudio">
+          <div class="timeline-heading-row">
+            <h2>Монтажная шкала</h2><button id="wbTimelineOptions" type="button" class="timeline-tool" data-ui-icon="settings" title="Настройки проекта">Проект</button>
+            <div class="timeline-total-box"><b id="timelineTotal">0 сцен</b></div>
+            <button id="timelineExpand" class="button button-secondary" type="button" aria-pressed="false" title="Развернуть монтажную шкалу, чтобы видеть больше дорожек">Развернуть</button>
+            <button id="timelinePreviewFirst" class="button button-secondary" type="button" disabled>▶ Воспроизвести</button>
+          </div>
+          <div class="timeline-controls">
+          <div class="timeline-toolbar">
+            <div class="timeline-tool-group">
+              <button id="timelineUndo" class="timeline-tool" type="button" aria-label="Отменить" title="Отменить · Ctrl+Z" disabled>↶</button>
+              <button id="timelineRedo" class="timeline-tool" type="button" aria-label="Повторить" title="Повторить · Ctrl+Shift+Z" disabled>↷</button>
+              <span class="timeline-tool-divider"></span>
+              <button id="timelineSplit" class="timeline-tool" type="button" title="Разделить по курсору · S" disabled>Разделить</button>
+              <button id="timelineExtractAudio" class="timeline-tool" type="button" disabled>Извлечь звук</button>
+              <button id="timelineDuplicate" class="timeline-tool" type="button" title="Дублировать выбранную сцену" disabled>Дублировать</button>
+              <button id="timelineDelete" class="timeline-tool danger" type="button" title="Удалить выбранную сцену · Delete" disabled>Удалить</button>
+            </div>
+            <div class="timeline-tool-group timeline-view-tools">
+              <label class="timeline-fps-control" for="timelineFps">FPS проекта
+                <select id="timelineFps" title="Частота кадров итогового монтажа">
+                  <option value="24000/1001">23.976</option><option value="24/1">24</option>
+                  <option value="25/1">25</option><option value="30000/1001">29.97</option>
+                  <option value="30/1" selected>30</option><option value="50/1">50</option>
+                  <option value="60000/1001">59.94</option><option value="60/1">60</option>
+                </select>
+              </label>
+              <label class="timeline-snap-toggle"><input id="timelineSnap" type="checkbox" checked> Привязка</label>
+              <button id="timelineZoomOut" class="timeline-tool" type="button" title="Уменьшить масштаб">−</button>
+              <span id="timelineZoomValue" class="timeline-zoom-value">100%</span>
+              <button id="timelineZoomIn" class="timeline-tool" type="button" title="Увеличить масштаб">＋</button>
+              <button id="timelineZoomFit" class="timeline-tool" type="button" title="Вписать весь монтаж">Вписать</button>
+            </div>
+          </div>
+          <div class="timeline-track-actions">
+            <button id="timelineAddVideoTrack" class="timeline-tool" type="button">＋ Видео</button>
+            <button id="timelineAddAudioTrack" class="timeline-tool" type="button">＋ Аудио</button>
+            <button id="timelineAddEffectsTrack" class="timeline-tool" type="button">＋ Эффекты</button>
+            <button id="timelineAddEffectClip" class="timeline-tool" type="button" title="Добавить эффектный интервал по текущему диапазону">＋ Общая маска</button>
+          </div>
+          <div class="timeline-transition">
+            <label for="timelineClipTransition">Переход перед клипом</label>
+            <select id="timelineClipTransition" aria-label="Переход к выбранному клипу" disabled>
+              <option value="auto">Автоматически · пресет проекта</option>
+              <option value="cut">Без перехода · склейка</option><option value="dissolve">Растворение</option><option value="fade">Плавное появление</option><option value="dip_black">Через чёрный</option><option value="dip_white">Через белый</option><option value="slideleft">Сдвиг влево</option><option value="slideright">Сдвиг вправо</option><option value="wipeleft">Шторка справа налево</option><option value="wiperight">Шторка слева направо</option>
+            </select>
+            <input id="timelineClipTransitionDuration" type="number" aria-label="Длительность перехода в секундах" min="0.1" max="1.5" step="0.05" value="0.35" disabled>
+            <span aria-hidden="true">с</span>
+            <div class="timeline-transition-actions"><button id="timelineTransitionPreview" type="button" class="small-button" disabled>▶ Просмотреть</button><button id="timelineTransitionAll" type="button" class="small-button" disabled>На все склейки дорожки</button></div>
+            <p class="input-hint" id="timelineTransitionHint">Выбери видеоклип. Переход ставится перед ним, не меняя длину монтажа.</p>
+          </div>
+          <div class="timeline-settings-tools">
+            <div class="field timeline-quality-field"><label class="field-label" for="timelineQuality">Качество</label><select id="timelineQuality"><option value="fast">Быстро</option><option value="balanced" selected>Сбалансированно</option><option value="high">Качественно</option></select></div>
+            <div class="timeline-footer-buttons">
+              <button id="timelineLoad" class="button button-secondary" type="button" data-ui-icon="folder">Открыть план</button>
+              <button id="timelineClear" class="button button-secondary" type="button" disabled>Очистить</button>
+            </div>
+          </div>
+          </div>
+          <div id="timelineTrack" class="timeline-track-shell" aria-label="Многодорожечная монтажная дорожка">
+            <div id="timelineScroll" class="timeline-scroll">
+              <div id="timelineInner" class="timeline-inner">
+                <div class="timeline-label-column">
+                  <div class="timeline-label-header">Дорожки</div>
+                  <div id="timelineTrackLabels" class="timeline-track-labels"></div>
+                </div>
+                <div class="timeline-content">
+                  <div id="timelineRuler" class="timeline-ruler"></div>
+                  <div id="timelineTrackRows" class="timeline-track-rows"></div>
+                  <div id="timelinePlayhead" class="timeline-playhead"><span></span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="timeline-meta"><span id="timelineHint" class="timeline-feedback">Добавь AI-моменты или текущий отрезок.</span><span class="timeline-readouts"><b id="timelineFrameReadout">TC 00:00:00:00 · кадр 0</b><span id="timelineDurationMeta">0:00</span></span></div>
+          <div id="timelineList" class="hidden" aria-hidden="true"></div>
+        </section>
+
+        <details class="vod-tools-disclosure wb-remote-tools">
+          <summary>Работа с Twitch VOD и автоматический поиск моментов</summary>
+          <div class="vod-tools-body">
+            <div class="vod-download-tools">
+              <div class="panel-top"><h3>Скачать фрагмент Twitch VOD</h3><span class="mini-tag">VOD ONLY</span></div>
+              <p class="input-hint">Используется только для удалённого Twitch VOD. Для локального файла нажми «Экспорт клипа» выше.</p>
+              <button id="loadVodInfo" class="button button-secondary">Получить метаданные VOD</button>
+            </div>
+            <div class="panel-sep"></div>
+            <div class="panel-top"><h3>Автопоиск по Twitch VOD</h3><span class="mini-tag">BETA</span></div>
+            <div class="two-cols">
+              <div class="field"><label class="field-label" for="remoteBackend">ТИП АНАЛИЗА</label><select id="remoteBackend"><option value="speech" selected>Речь + звук (Whisper)</option><option value="multimodal">Речь + звук + кадры</option><option value="audio">Только аудиосигналы</option><option value="visual">Звук и смена кадров</option></select></div>
+              <div class="field"><label class="field-label" for="remoteScanMode">СПОСОБ АНАЛИЗА VOD</label><select id="remoteScanMode"><option value="fast_audio" selected>Быстрый потоковый · звук</option><option value="legacy_chunks">Совместимый · временные видеофрагменты</option></select></div>
+            </div>
+            <p class="input-hint" id="remoteModeHelp">Потоковый анализ речи и звука. Для анализа визуальных игровых событий выбери совместимый режим.</p>
+            <div class="two-cols">
+              <div class="field"><label class="field-label" for="remoteMinutes">ЦЕЛЬ ДЛИННОЙ НАРЕЗКИ, МИН</label><input type="number" id="remoteMinutes" min="1" max="240" value="45"></div>
+              <div class="field"><label class="field-label" for="remoteScore">ПОРОГ 0–100</label><input type="number" id="remoteScore" min="0" max="100" value="30"></div>
+            </div>
+            <div class="two-cols">
+              <div class="field"><label class="field-label" for="remoteFactoryMode">АЛГОРИТМ НАРЕЗКИ</label><select id="remoteFactoryMode"><option value="reverse" selected>Clip Factory · Reverse / Duration First</option><option value="classic">Классический Best-of</option></select></div>
+              <div class="field"><label class="field-label" for="remoteAssemblyMode">СБОРКА ДЛИННОГО ВИДЕО</label><select id="remoteAssemblyMode"><option value="auto" selected>Один FFmpeg-проход + fallback</option><option value="legacy">Совместимая сборка по сценам</option></select></div>
+            </div>
+            <div class="field"><label class="field-label" for="remoteFraming">КАДРИРОВАНИЕ ДЛИННОГО ВИДЕО</label><select id="remoteFraming"><option value="contain" selected>Вписать целиком</option><option value="crop">Заполнить кадр с обрезкой</option></select></div>
+            <div class="two-cols">
+              <div class="field"><label class="field-label" for="remoteChunk">РАЗМЕР БЛОКА, МИН</label><select id="remoteChunk"><option value="300">5 минут</option><option value="600" selected>10 минут</option><option value="900">15 минут</option></select></div>
+              <div class="field"><label class="field-label" for="remoteShortCount">SHORTS, ШТ</label><input id="remoteShortCount" type="number" min="0" max="20" value="0"></div>
+            </div>
+            <div class="two-cols">
+              <div class="field"><label class="field-label" for="remoteShortAspect">ФОРМАТ SHORTS</label><select id="remoteShortAspect"><option value="9:16" selected>9:16</option><option value="16:9">16:9</option><option value="1:1">1:1</option></select></div>
+              <div class="field"><label class="field-label" for="remoteQuality">КАЧЕСТВО ЭКСПОРТА</label><select id="remoteQuality"><option value="fast" selected>Быстро</option><option value="balanced">Сбалансированно</option><option value="high">Качественно</option></select></div>
+            </div>
+            <div class="two-cols">
+              <div class="field"><label class="field-label" for="remoteShortMin">МИН. SHORT, СЕК</label><input id="remoteShortMin" type="number" min="3" max="600" value="15"></div>
+              <div class="field"><label class="field-label" for="remoteShortMax">МАКС. SHORT, СЕК</label><input id="remoteShortMax" type="number" min="3" max="600" value="90"></div>
+            </div>
+            <div class="two-cols">
+              <div class="field"><label class="field-label" for="remoteWhisper">WHISPER</label><select id="remoteWhisper"><option value="tiny">tiny</option><option value="base" selected>base</option><option value="small">small</option><option value="medium">medium</option></select></div>
+              <div class="field"><label class="field-label" for="remoteOllamaModel">ЛОКАЛЬНАЯ МОДЕЛЬ OLLAMA</label><input id="remoteOllamaModel" value="qwen2.5:3b"></div>
+            </div>
+            <label class="review-check"><input id="remoteSemantic" type="checkbox"> Требовать смысловую оценку Ollama для речевых стримов</label>
+            <button id="startRemoteAuto" class="button button-primary">Запустить анализ Twitch VOD</button>
+          </div>
+        </details>
+        <dialog id="wbCaptionEditDialog" class="wb-dialog"><div class="wb-dialog-header"><h2>Редактировать субтитр</h2><button type="button" class="timeline-tool wb-icon-action" data-dialog-close="wbCaptionEditDialog" title="Закрыть" data-ui-icon="close"></button></div><div class="wb-dialog-body"><div class="two-cols"><div class="field"><label for="wbCaptionEditStart">Начало, сек.</label><input id="wbCaptionEditStart" type="number" min="0" step=".001"></div><div class="field"><label for="wbCaptionEditEnd">Конец, сек.</label><input id="wbCaptionEditEnd" type="number" min="0" step=".001"></div></div><div class="field"><label for="wbCaptionEditText">Текст субтитра</label><textarea id="wbCaptionEditText" maxlength="500" rows="5"></textarea></div><p id="wbCaptionCensorPreview" class="input-hint"></p></div><div class="wb-dialog-footer"><button type="button" class="button button-secondary" data-dialog-close="wbCaptionEditDialog">Отмена</button><button type="button" class="button button-primary" id="wbCaptionEditSave">Сохранить</button></div></dialog>
+        <dialog id="wbExportDialog" class="wb-dialog"><div class="wb-dialog-header"><h2>Экспорт монтажа</h2><button type="button" class="timeline-tool wb-icon-action" data-dialog-close="wbExportDialog" title="Закрыть" aria-label="Закрыть" data-ui-icon="close"></button></div><div class="wb-dialog-body"><div class="field"><label for="wbExportName" class="field-label">Название файла</label><div class="wb-export-filename"><input id="wbExportName" maxlength="100" placeholder="Монтаж"><span>.mp4</span></div></div><div id="wbExportSummary" class="wb-export-summary"></div><div id="wbExportSettings"></div><div id="wbExportProgressPanel" class="wb-export-progress" hidden><div class="wb-export-progress-head"><b id="wbExportPhase">В очереди</b><b id="wbExportPercent">0%</b></div><progress id="wbExportProgress" max="100" value="0"></progress><p id="wbExportResult" class="input-hint" role="status"></p><button id="wbExportCancelJob" class="button button-secondary button-small" type="button" hidden>Отменить экспорт</button></div><p class="input-hint" id="wbExportFolderPath"></p></div><div class="wb-dialog-footer wb-export-footer"><button id="wbExportOpenFolder" type="button" class="text-button">Открыть папку экспорта ↗</button><button id="wbExportClose" class="button button-secondary" data-dialog-close="wbExportDialog" type="button">Отмена</button><button id="timelineRender" class="button button-primary" type="button" disabled data-ui-icon="upload">Экспортировать MP4</button></div></dialog>
+        <dialog id="wbProjectDialog" class="wb-dialog"><div class="wb-dialog-header"><h2>Настройки проекта</h2><button type="button" class="timeline-tool wb-icon-action" data-dialog-close="wbProjectDialog" aria-label="Закрыть" data-ui-icon="close"></button></div><div class="wb-dialog-body" id="wbProjectSettings"><p class="input-hint">Частота кадров определяет точность монтажной шкалы.</p>
+          <div class="field"><label class="review-check"><input type="checkbox" id="timelineAutoTransitions" checked> Автоматические переходы на склейках</label><p class="input-hint">Применяются на соседних клипах с разными исходниками или пропущенным отрезком. Непрерывный разрез одного кадра не меняется. Ручные переходы сохраняются.</p><button type="button" id="timelineAutoApplyExisting" class="button button-secondary button-small">Назначить авто существующим склейкам без эффекта</button></div>
+          <div class="two-cols"><div class="field"><label class="field-label" for="timelineAutoTransitionType">Пресет</label><select id="timelineAutoTransitionType"><option value="dissolve">Растворение</option><option value="fade">Плавное появление</option><option value="dip_black">Через чёрный</option><option value="dip_white">Через белый</option><option value="slideleft">Сдвиг влево</option><option value="slideright">Сдвиг вправо</option><option value="wipeleft">Шторка справа налево</option><option value="wiperight">Шторка слева направо</option></select></div><div class="field"><label class="field-label" for="timelineAutoTransitionSeconds">Длительность, с</label><input id="timelineAutoTransitionSeconds" type="number" min="0.1" max="1.5" step="0.05" value="0.25"></div></div></div><div class="wb-dialog-footer"><button type="button" class="button button-primary" data-dialog-close="wbProjectDialog">Готово</button></div></dialog>
+        <dialog id="wbKeysDialog" class="wb-dialog"><div class="wb-dialog-header"><h2>Управление монтажом</h2><button type="button" class="timeline-tool wb-icon-action" data-dialog-close="wbKeysDialog" aria-label="Закрыть" data-ui-icon="close"></button></div><div class="wb-dialog-body"><dl class="wb-keys"><dt>Воспроизвести / пауза</dt><dd><kbd>Пробел</kbd></dd><dt>Разделить по курсору</dt><dd><kbd>S</kbd></dd><dt>Удалить выбранные клипы</dt><dd><kbd>Delete</kbd></dd><dt>Отменить / повторить</dt><dd><kbd>Ctrl Z</kbd> / <kbd>Ctrl Shift Z</kbd></dd><dt>Сохранить</dt><dd><kbd>Ctrl S</kbd></dd><dt>Импорт</dt><dd><kbd>Ctrl O</kbd></dd><dt>Множественное выделение</dt><dd><kbd>Shift</kbd> + клик</dd><dt>Перемещение по кадрам</dt><dd><kbd>←</kbd> / <kbd>→</kbd></dd><dt>Масштаб шкалы</dt><dd><kbd>Ctrl</kbd> + колесо</dd></dl></div><div class="wb-dialog-footer"><button type="button" class="button button-primary" data-dialog-close="wbKeysDialog">Готово</button></div></dialog>
+      </section>
+      <section class="page" id="page-batch-studio">
+        <div class="batch-workspace-heading">
+          <div class="montage-switch" aria-label="Режим монтажа">
+            <button type="button" class="montage-mode" id="openEditorFromBatch">Редактор</button>
+            <button type="button" class="montage-mode active" data-page="batch-studio" aria-current="page">Пакетная нарезка</button>
+            <button type="button" data-page="subtitles" class="montage-mode">Субтитры</button>
+          </div>
+          <span id="batchSourceContext" class="workspace-context"></span>
+          <button class="button button-secondary" id="batchToTimeline" type="button" disabled data-help="Добавить диапазоны рассчитанных частей в конец текущего монтажа. Оформление пакетного экспорта применяется при экспорте частей.">Добавить части на шкалу</button>
+        </div>
+        <div class="batch-workspace">
+          <aside class="batch-setup-column">
+            <section class="panel batch-panel batch-source-controls"><div class="panel-top"><h2>Исходник</h2></div>
+              <div class="field"><label class="field-label" for="batchSource">ВИДЕО ИЗ МЕДИАТЕКИ</label><select id="batchSource"><option value="">Выбери видео</option></select></div>
+              <div id="batchSourceInfo" class="batch-source-info">Добавь видео в медиатеку или выбери существующий файл.</div>
+              <button id="batchLoadDuration" class="button button-secondary button-small hidden">Определить длительность VOD</button>
+              <div class="batch-edit-requires-source"><div class="panel-sep"></div>
+              <div class="panel-top"><h2>Деление</h2></div>
+              <div class="batch-mode-grid">
+                <button type="button" class="batch-mode-card selected" data-batch-mode="duration"><span class="batch-mode-icon">◷</span><b>По длительности</b></button>
+                <button type="button" class="batch-mode-card" data-batch-mode="count"><span class="batch-mode-icon">▦</span><b>По количеству</b></button>
+              </div>
+              <div class="batch-field-row">
+                <div class="field" id="batchDurationFields"><label class="field-label" for="batchSegmentMinutes">Длительность, мин</label><input id="batchSegmentMinutes" data-help="Длительность каждой части в минутах, включая дробные значения." type="number" min="0.25" max="240" step="0.25" value="5"></div>
+                <div class="field hidden" id="batchCountFields"><label class="field-label" for="batchSegmentNumber">Количество частей</label><input id="batchSegmentNumber" type="number" min="1" max="1200" value="10"></div>
+                <div class="field"><label class="field-label" for="batchOverlap">Нахлёст, с</label><input id="batchOverlap" type="number" min="0" max="10" step="0.5" value="0"></div>
+              </div>
+              <div class="batch-field-row">
+                <div class="field"><label class="field-label" for="batchRangeStart">Начало</label><input id="batchRangeStart" data-help="Формат ЧЧ:ММ:СС. Допускаются миллисекунды." value="00:00:00" spellcheck="false"></div>
+                <div class="field"><label class="field-label" for="batchRangeEnd">Конец</label><input id="batchRangeEnd" data-help="Формат ЧЧ:ММ:СС. Допускаются миллисекунды." value="00:00:00" spellcheck="false"></div>
+              </div>
+              <div class="batch-calculation" id="batchCalculation"><b>Ожидаем расчёт</b><span>Выбери источник, чтобы увидеть количество файлов и длительность каждой части.</span></div></div></section>
+            <section class="panel batch-panel batch-layout-controls"><div class="panel-top"><h2>Формат и кадр</h2></div>
+              <div class="batch-aspect-row" id="batchAspectChoices">
+                <button type="button" class="batch-aspect selected" data-batch-aspect="9:16"><span class="aspect-glyph portrait"></span><b>9:16</b><small>Shorts / Reels</small></button>
+                <button type="button" class="batch-aspect" data-batch-aspect="16:9"><span class="aspect-glyph landscape"></span><b>16:9</b><small>YouTube</small></button>
+                <button type="button" class="batch-aspect" data-batch-aspect="1:1"><span class="aspect-glyph square"></span><b>1:1</b><small>Square</small></button>
+              </div>
+              <div class="batch-preset-grid" id="batchLayoutChoices">
+                <button type="button" class="batch-preset selected" data-batch-layout="blur"><span class="preset-demo demo-blur"><i></i></span><b>Центр + Blur</b><small>Весь 16:9 кадр, фон размыт</small></button>
+                <button type="button" class="batch-preset" data-batch-layout="contain"><span class="preset-demo demo-contain"><i></i></span><b>Вписать</b><small>Чёрные поля, ничего не обрезается</small></button>
+                <button type="button" class="batch-preset" data-batch-layout="crop"><span class="preset-demo demo-crop"><i></i></span><b>Заполнить</b><small>Центральная часть кадра</small></button>
+                <button type="button" class="batch-preset" data-batch-layout="smart_crop"><span class="preset-demo demo-smart"><i></i></span><b>Smart Crop</b><small>Кадр следует за лицом</small></button>
+              </div>
+              </section>
+          </aside>
+          <section class="panel batch-stage-panel" aria-label="Предпросмотр пакетной нарезки">
+            <div class="panel-top"><h2>Предпросмотр</h2><span id="batchStageAspect" class="workspace-context">9:16</span></div>
+            <div id="batchEmptyPreview" class="batch-empty-preview">
+              <b>Добавьте исходное видео</b>
+              <p>Откройте локальный файл или выберите запись из медиатеки.</p>
+              <div class="batch-empty-actions"><button class="button button-primary" type="button" id="batchOpenFile">Открыть файл</button><button class="button button-secondary" type="button" data-page="sources">Медиатека</button></div>
+            </div>
+            <div id="batchVisuals" class="batch-visuals" hidden>
+              <div class="batch-original-pane"><h3>Исходник</h3><div class="batch-source-stage" id="batchSourceStage">
+                <video id="batchSourceVideo" muted playsinline controls preload="metadata"></video>
+                <div id="batchSourceOverlay" class="batch-source-overlay"><div id="batchWebcamSelection" class="batch-webcam-selection"></div></div>
+                <div class="batch-stage-hint" id="batchStageHint">Выбери локальный видеофайл для предпросмотра</div>
+              </div></div>
+              <div class="batch-result-pane"><h3>Результат</h3><div class="batch-output-frame"><canvas id="batchLayoutCanvas" width="720" height="1280"></canvas></div><small id="batchPreviewHint">Текущий кадр</small></div>
+            </div>
+            <div class="batch-summary" id="batchSummary" hidden>
+              <div><span>Частей</span><b id="batchSummaryCount">—</b></div>
+              <div><span>Длительность</span><b id="batchSummaryDuration">—</b></div>
+              <div><span>Субтитры</span><b id="batchSummarySubtitles">Выкл.</b></div>
+            </div>
+            <div class="batch-parts" id="batchPartList" hidden></div>
+          </section>
+          <aside class="batch-inspect-column">
+            <details class="panel batch-panel batch-inspector" id="batchWebcamPanel" open><summary>Вебкамера</summary><div class="batch-inspector-content">
+              <label class="batch-toggle"><input type="checkbox" id="batchWebcamEnabled"><span><b>Вынести вебку отдельным слоем</b><small>Выдели её область на исходном кадре и выбери новое положение.</small></span></label>
+              <div class="batch-webcam-actions"><button type="button" id="batchSelectWebcam" class="button button-secondary button-small" disabled>Выделить вебку мышью</button><span id="batchWebcamRegionHint">Область не выбрана</span></div>
+              <div class="batch-webcam-actions smart-actions"><button type="button" id="batchSmartScan" class="button button-secondary button-small" disabled>Найти лицо автоматически</button><button type="button" id="batchApplyWebcamSuggestion" class="button button-ghost button-small" disabled>Применить найденную вебку</button></div>
+              <div class="component-inline" id="batchVisionInstall" hidden><button class="small-button" type="button" data-components="opencv">Установить OpenCV</button></div><p id="batchSmartStatus" class="input-hint">Локальный анализ кадров. Для игрового видео можно автоматически найти стабильную область вебки; для разговорного — следить за лицом.</p>
+              <div id="batchWebcamOptions" hidden><div class="batch-field-row">
+                <div class="field"><label class="field-label" for="batchWebcamPosition">НОВОЕ ПОЛОЖЕНИЕ</label><select id="batchWebcamPosition"><option value="top-left">Сверху слева</option><option value="top-right" selected>Сверху справа</option><option value="bottom-left">Снизу слева</option><option value="bottom-right">Снизу справа</option></select></div>
+                <div class="field"><label class="field-label" for="batchWebcamSize">РАЗМЕР ВЕБКИ</label><input id="batchWebcamSize" type="range" min="12" max="90" value="28"><small id="batchWebcamSizeValue">28% ширины</small></div>
+              </div>
+              <label class="batch-toggle compact"><input type="checkbox" id="batchWebcamMask" checked><span><b>Размыть старое место вебки</b><small>Без удаления исходного фона. При необходимости можно оставить старое место.</small></span></label>
+              </div></div></details>
+            <details class="panel batch-panel batch-inspector" id="batchSubtitlePanel"><summary>Субтитры</summary><div class="batch-inspector-content">
+              <div class="field"><label class="field-label" for="batchSubtitleMode">КАК ДОБАВИТЬ СУБТИТРЫ</label><select id="batchSubtitleMode"><option value="none">Не нужны</option><option value="sidecar">Отдельный SRT-файл</option><option value="burn">Встроить в видео</option></select></div>
+              <div class="batch-field-row">
+                <div class="field"><label class="field-label" for="batchSubtitleStyle">ОФОРМЛЕНИЕ</label><select id="batchSubtitleStyle"><option value="clean">Чистые белые</option><option value="bold">Жирные контрастные</option><option value="boxed">С тёмной подложкой</option></select></div>
+                <div class="field"><label class="field-label" for="batchWhisperModel">ЛОКАЛЬНАЯ МОДЕЛЬ</label><select id="batchWhisperModel"><option value="tiny">Tiny · быстрее</option><option value="base" selected>Base · баланс</option><option value="small">Small · точнее</option></select></div>
+              </div>
+              <div class="field"><label class="field-label" for="batchSubtitleLanguage">ЯЗЫК РЕЧИ</label><select id="batchSubtitleLanguage"><option value="auto">Автоопределение</option><option value="ru">Русский</option><option value="en">English</option><option value="uk">Українська</option><option value="de">Deutsch</option></select></div>
+              <div class="field"><label class="field-label" for="batchSubtitlePosition">ПОЛОЖЕНИЕ СУБТИТРОВ</label><select id="batchSubtitlePosition"><option value="bottom">Снизу · safe area</option><option value="top">Сверху</option><option value="center">По центру</option></select></div>
+              <div class="component-inline" id="batchWhisperInstall" hidden><button class="small-button" type="button" data-components="whisper">Установить Faster Whisper</button></div></div></details>
+            <details class="panel batch-panel batch-inspector"><summary>Финальная обработка</summary><div class="batch-inspector-content">
+              <label class="batch-toggle compact"><input type="checkbox" id="batchMirrorVideo"><span><b>Отзеркалить видео</b><small>Отражает весь итоговый кадр по горизонтали, включая вынесенную вебку. Текст субтитров остаётся читаемым.</small></span></label>
+              <div class="field batch-tint-field"><label class="field-label" for="batchGrayTint">СИЛА НЕЙТРАЛЬНО-СЕРОЙ ВУАЛИ <b id="batchGrayTintValue">0%</b></label><input id="batchGrayTint" type="range" min="0" max="10" step="0.5" value="0"><small>Едва заметная серая тональная накладка, не размытие. 0% отключает эффект; 1–3% — деликатная обработка.</small></div>
+              </div></details>
+            <details class="panel batch-panel batch-inspector"><summary>Пресеты</summary><div class="batch-inspector-content">
+              <div class="export-preset-manager batch-preset-manager" data-preset-prefix="batch">
+                <div class="preset-manager-row"><select id="batchPresetSelect" aria-label="Сохранённые пресеты"><option value="">Мои пресеты экспорта</option></select><button type="button" class="small-button primary" id="batchPresetApply">Применить</button><button type="button" class="small-button" id="batchPresetDefault">★ По умолчанию</button><button type="button" class="small-button" id="batchPresetDelete">Удалить</button></div>
+                <div class="preset-save-row"><input id="batchPresetName" maxlength="40" placeholder="Название пресета, например Twitch Vertical"><label><input type="checkbox" id="batchPresetScope"> Только для этого VOD</label><button type="button" class="small-button primary" id="batchPresetSave">Сохранить настройки</button></div>
+                <small id="batchPresetHint">Сохраняются формат, макет, вебка, Mirror, серая вуаль и субтитры.</small>
+              </div>
+              </div></details>
+          </aside>
+        </div>
+        <div class="batch-command-dock"><div class="batch-dock-summary"><b id="batchSegmentCount">—</b> <span>частей</span><div class="batch-mission-track" hidden><span id="batchMissionFill"></span></div></div><div class="batch-dock-controls"><div class="batch-field-row">
+                <div class="field"><label class="field-label" for="batchQuality">КАЧЕСТВО</label><select id="batchQuality"><option value="fast" selected>Быстро</option><option value="balanced">Сбалансированно</option><option value="high">Максимальное</option></select></div>
+                <div class="field batch-dock-result"><label class="field-label" for="batchOutputHint">Результат</label><div id="batchOutputHint" class="batch-output-hint">MP4-файлы + отчёт</div></div>
+              </div>
+              <button type="button" id="batchStart" class="button button-primary button-wide" disabled>Экспортировать части</button>
+              <p id="batchStartHint" class="input-hint">Выберите источник.</p></div></div>
+      </section>
+      <section class="page" id="page-subtitles">
+        <div class="page-heading"><div class="kicker">CREATOR STUDIO · SUBTITLE EDITOR</div><div class="montage-switch"><button class="montage-mode" data-page="review">Монтажная шкала</button><button class="montage-mode" data-page="batch-studio">Пакетная нарезка</button><button class="montage-mode active" data-page="subtitles" aria-current="page">Субтитры</button></div><h1>Субтитры</h1><p>Исправляй распознанный текст, таймкоды и положение строк. Сохраняй SRT отдельно или пересобирай MP4 с уже исправленными субтитрами. Повторный Whisper не требуется.</p></div>
+        <div class="subtitle-studio-layout">
+          <section class="panel subtitle-editor-panel">
+            <div class="panel-top"><div><div class="kicker">ШАГ 01</div><h2>Выбери готовое видео</h2></div><span class="mini-tag">LOCAL SRT</span></div>
+            <div class="field"><label class="field-label" for="subtitleExportSelect">ЭКСПОРТ</label><select id="subtitleExportSelect"><option value="">Выбери MP4 из медиатеки экспортов</option></select></div>
+            <div id="subtitleStudioStatus" class="batch-source-info">Выбери экспорт, для которого уже созданы субтитры.</div>
+            <video id="subtitleVideo" class="subtitle-video" controls playsinline preload="metadata"></video>
+            <div class="subtitle-toolbar"><b>Текстовые фрагменты</b><div><button id="subtitleAddCue" class="button button-secondary button-small" disabled>+ Строка по текущему времени</button><button id="subtitleSave" class="button button-primary button-small" disabled>Сохранить SRT</button></div></div>
+            <div id="subtitleCueList" class="subtitle-cue-list"><div class="empty-state"><h3>Субтитры ещё не загружены</h3><p>Выбери экспорт с готовым SRT.</p></div></div>
+          </section>
+          <aside class="subtitle-options-column">
+            <section class="panel batch-panel"><div class="panel-top"><div><div class="kicker">ШАГ 02</div><h2>Оформление</h2></div><span class="mini-tag">STYLE</span></div>
+              <div class="field"><label class="field-label" for="subtitleRenderStyle">СТИЛЬ</label><select id="subtitleRenderStyle"><option value="clean">Чистые белые</option><option value="bold" selected>Жирные контрастные</option><option value="boxed">Тёмная подложка</option></select></div>
+              <div class="field"><label class="field-label" for="subtitleRenderPosition">ПОЛОЖЕНИЕ</label><select id="subtitleRenderPosition"><option value="bottom">Снизу</option><option value="top">Сверху</option><option value="center">По центру</option></select></div>
+              <div class="field"><label class="field-label" for="subtitleRenderScale">РАЗМЕР: <span id="subtitleRenderScaleValue">100%</span></label><input id="subtitleRenderScale" type="range" min="50" max="150" step="5" value="100"></div>
+              <div class="field"><label class="field-label" for="subtitleRenderQuality">КАЧЕСТВО ПЕРЕКОДИРОВАНИЯ</label><select id="subtitleRenderQuality"><option value="fast">Быстро</option><option value="balanced" selected>Сбалансированно</option><option value="high">Максимальное</option></select></div>
+              <div class="subtitle-safe-preview"><div class="subtitle-safe-frame" id="subtitleSafeFrame" data-position="bottom" data-style="bold"><span id="subtitleSafePreviewText">Предпросмотр субтитров</span></div><small>Положение можно проверить на готовом видео. Встраивание создаст отдельный MP4 и не изменит оригинал.</small></div>
+              <button id="subtitleApply" class="button button-primary button-wide" disabled>Встроить в отдельный MP4 ↗</button>
+              <p class="input-hint">Сохранение SRT не запускает Whisper. Встраивание требует только FFmpeg и использует уже исправленный файл.</p>
+            </section>
+          </aside>
+        </div>
+      </section>
+      <section class="page" id="page-jobs"><div class="page-heading"><div class="kicker">BACKGROUND TASKS</div><h1>Очередь задач</h1><p>Загрузка Twitch VOD и проверочные экспорты без блокировки интерфейса.</p></div><div class="section-header compact"><div><h2>История задач <span id="jobsListCount" class="heading-counter">0</span></h2></div><div class="task-legend"><span class="dot in-progress"></span> В работе <span class="dot done"></span> Завершено <span class="dot failed"></span> Ошибка</div></div><div id="jobsList" class="jobs-list"><div class="empty-state"><div class="empty-icon">≋</div><h3>Задач пока нет</h3><p>Добавь Twitch VOD или запусти тестовый экспорт.</p></div></div></section>
+
+      <section class="page" id="page-components">
+        <div class="workspace-heading">
+          <div><h1>AI-компоненты</h1><p>Установка движков и моделей на этот компьютер.</p></div>
+          <button type="button" id="componentCheck" class="button button-secondary">Проверить установку</button>
+        </div>
+        <div class="components-workspace">
+          <section class="component-list"><article class="panel component-card"><h2>Совместимость AI</h2><p id="productionCompatibility">Проверка компонентов…</p><div class="component-compat-grid"><div><b>Без моделей</b><small>Поиск по звуку и кадрам, монтаж</small></div><div><b>Только Whisper</b><small>Речь, субтитры, границы эпизодов</small></div><div><b>Только Qwen</b><small>Оценка готовых SRT локального файла; без текста — обычный поиск</small></div><div><b>Whisper + Qwen</b><small>Речь и смысловая оценка эпизодов</small></div></div></article>
+            <article class="panel component-card" id="component-whisper">
+              <div class="component-card-header" data-help="Работает самостоятельно: распознаёт речь, делает субтитры, выделяет разговоры. Qwen необязателен."><span class="component-symbol speech">Aa</span><div><h2>Faster Whisper</h2><p>Распознавание речи, субтитры и анализ реплик.</p></div><span class="component-status" id="componentWhisperStatus">Проверка</span></div>
+              <div class="component-card-controls"><label class="field">Модель<select id="componentWhisperModel"><option value="tiny">Tiny · быстро</option><option value="base" selected>Base · сбалансировано</option><option value="small">Small · точнее</option><option value="all">Все три · Tiny + Base + Small</option></select></label><button class="button button-primary" data-install-component="whisper">Установить и скачать модель</button><button type="button" class="button button-secondary" id="useWhisperModel" hidden>Использовать в анализе</button></div>
+              <div class="component-model-list" id="componentWhisperModels"></div><p class="input-hint">Tiny, Base и Small имеют отдельные веса. Скачай комплект один раз и выбирай любую из установленных моделей.</p>
+            </article>
+            <article class="panel component-card" id="component-qwen">
+              <div class="component-card-header" data-help="Qwen 2.5 и 3.5 оценивают текст в AI-режиссёре. Для смысловой оценки нужны реплики от Whisper или готовые SRT рядом с локальным видео. Без текста работают звук и кадры."><span class="component-symbol reasoning">Q</span><div><h2>Qwen / Ollama</h2><p>Локальная смысловая оценка реплик и моментов.</p></div><span class="component-status" id="componentQwenStatus">Проверка</span></div>
+              <div class="component-card-controls"><label class="field">Модель<select id="componentQwenModel"><option value="qwen2.5:3b">3B · 1,9 ГБ</option><option value="qwen2.5:7b">2.5 7B · 4,7 ГБ</option><option value="qwen3.5:2b">3.5 2B · ~3 ГБ</option><option value="qwen3.5:4b">3.5 4B · ~4 ГБ (рекомендуем)</option><option value="qwen3.5:9b">3.5 9B · ~7 ГБ</option></select></label><button class="button button-primary" data-install-component="qwen">Установить Ollama и Qwen</button><button type="button" class="button button-secondary" id="useQwenModel" hidden>Использовать в анализе</button></div>
+              <div class="component-model-list" id="componentQwenModels"></div><p class="input-hint">Собственный сервер Clipper запускается перед оценкой текста и закрывается после задачи. Уже открытая Ollama не трогается.</p>
+              <p class="input-hint">При первой установке откроется официальный установщик Ollama. После установки Clipper загрузит выбранную модель. Потребуется около 4 ГБ для Ollama и место для модели.</p>
+            </article>
+            <article class="panel component-card" id="component-opencv">
+              <div class="component-card-header"><span class="component-symbol vision">◎</span><div><h2>OpenCV</h2><p>Поиск лиц, вебка и автоматическое кадрирование.</p></div><span class="component-status" id="componentOpenCVStatus">Проверка</span></div>
+              <div class="component-card-controls"><button class="button button-secondary" data-install-component="opencv">Установить OpenCV</button></div>
+            </article>
+            <article class="panel component-card" id="component-browser">
+              <div class="component-card-header"><span class="component-symbol browser">◉</span><div><h2>Chromium для Live Scout</h2><p>Управляемый браузер для наблюдения за Twitch.</p></div><span class="component-status" id="componentBrowserStatus">Проверка</span></div>
+              <div class="component-card-controls"><button class="button button-secondary" data-install-component="browser">Установить Playwright и Chromium</button></div>
+            </article>
+          </section>
+          <aside class="panel component-progress-panel">
+            <div class="panel-top"><h2>Состояние установки</h2></div>
+            <div id="componentProgressLabel" class="component-status-text" role="status">Выберите нужный компонент.</div>
+            <progress id="componentProgress" max="100" value="0" hidden></progress>
+            <p id="componentProgressHint" class="input-hint">Установленные модели можно использовать в анализе и монтаже.</p>
+            <pre id="componentInstallLog" class="component-install-log" hidden></pre>
+            <div class="component-system"><b>Системные инструменты</b><div id="componentCoreStatus"></div></div>
+          </aside>
+        </div>
+      </section>
+      <section class="page" id="page-settings"><div class="page-heading"><div class="kicker">PREFERENCES</div><h1>Настройки</h1><p>Оформление, экспорт и компоненты.</p></div><div class="settings-grid"><div class="panel settings-theme"><div class="panel-top"><h3>Оформление</h3></div><div class="field"><label class="field-label" for="settingTheme">Тема приложения</label><select id="settingTheme"><option value="dark">Тёмная</option><option value="light">Светлая</option></select></div></div><div class="panel"><div class="panel-top"><h3>Системные компоненты</h3><span class="mini-tag">DIAGNOSTICS</span></div><div class="dependency-list" id="dependencyList"></div><button class="button button-secondary" data-page="components">Установить AI-компоненты</button><button class="button button-secondary" id="checkSystem" style="margin-top:14px">Проверить свободное место и инструменты</button><p id="machineResult" class="input-hint" role="status">Запустите диагностику, чтобы проверить текущую папку экспорта.</p><p class="input-hint">FFmpeg + FFprobe нужны для обработки; yt-dlp для Twitch; faster-whisper для речи. OpenCV нужен для Smart Reframing. Обслуживание локальных AI-моделей доступно в разделе компонентов.</p></div><div class="panel"><div class="panel-top"><h3>Папка экспорта</h3><span class="mini-tag">FILESYSTEM</span></div><div class="field"><label class="field-label" for="settingOutput">ПУТЬ ДЛЯ ГОТОВЫХ MP4</label><input id="settingOutput" placeholder="C:\\Users\\...\\Videos\\Twitch AI Clipper"><div class="inline-field" style="margin-top:7px"><button id="settingPortableExport" class="text-button" type="button">Папка Export рядом с приложением</button><button class="text-button" type="button" data-open-dir="exports">Открыть ↗</button></div></div><button class="button button-secondary" data-open-dir="exports">Открыть папку ↗</button><p class="input-hint">Путь должен быть абсолютным. Исходники не удаляются автоматически.</p></div><div class="panel"><div class="panel-top"><h3>Профиль роликов</h3><span class="mini-tag">PRESETS</span></div><div class="two-cols"><div class="field"><label class="field-label" for="settingShortMin">КОРОТКИЙ, ОТ (СЕК)</label><input id="settingShortMin" type="number" min="10" max="600"></div><div class="field"><label class="field-label" for="settingShortMax">КОРОТКИЙ, ДО (СЕК)</label><input id="settingShortMax" type="number" min="10" max="600"></div></div><div class="field"><label class="field-label" for="settingLong">ДЛИННАЯ НАРЕЗКА, ЦЕЛЬ (МИНУТ)</label><input id="settingLong" type="number" min="5" max="240"></div><p class="input-hint">Эти параметры используются при выборе параметров анализа.</p></div><div class="panel"><div class="panel-top"><h3>Настройки по умолчанию</h3><span class="mini-tag">DEFAULTS</span></div><div class="field"><label class="field-label" for="settingGenre">ТИП КОНТЕНТА</label><select id="settingGenre"><option value="auto">Определять автоматически</option><option value="talk">Разговорный</option><option value="gaming">Игровой</option><option value="mixed">Смешанный</option></select></div><div class="two-cols"><div class="field"><label class="field-label" for="settingAspect">ФОРМАТ ВИДЕО</label><select id="settingAspect"><option value="16:9">16:9</option><option value="9:16">9:16</option><option value="1:1">1:1</option></select></div><div class="field"><label class="field-label" for="settingFrame">КАДРИРОВАНИЕ</label><select id="settingFrame"><option value="contain">Вписать</option><option value="crop">Обрезать по центру</option></select></div></div></div></div><div class="settings-actions"><span>Изменения действуют на новые задачи.</span><button class="button button-primary" id="saveSettings">Сохранить настройки →</button></div></section>
+    </main>
+    <footer class="app-status">
+      <span class="app-connection"><span id="serverDot" class="status-dot"></span><span id="serverStatus">Подключение…</span></span>
+      <span>0.40.5</span>
+    </footer>
+  </div>
+</div>
+<div id="fieldHelpTooltip" class="field-help-tooltip" role="tooltip" hidden></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="discoveryModal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Найденные сцены"><div class="modal-content"><div class="modal-head"><b>Моменты и монтажный план · по мере загрузки</b><button id="closeDiscovery" class="close-btn" aria-label="Закрыть">×</button></div><div id="discoveryContent" style="padding:16px;max-height:58vh;overflow:auto"></div></div></div>
+<div id="quickPreviewModal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Просмотр кандидата"><div class="modal-content quick-preview-modal"><div class="modal-head"><div><b id="quickPreviewTitle">Предпросмотр момента</b><small id="quickPreviewTime" class="modal-subtitle"></small></div><button id="closeQuickPreview" class="close-btn" aria-label="Закрыть">×</button></div><iframe id="quickPreviewFrame" title="Twitch VOD preview" allow="autoplay; fullscreen" referrerpolicy="strict-origin-when-cross-origin"></iframe><div class="modal-bottom">Это реальный Twitch VOD, открытый на выбранном таймкоде. Перемотка внутри плеера доступна.</div></div></div>
+<div id="playerModal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Просмотр видео"><div class="modal-content"><div class="modal-head"><b id="playerModalTitle">Просмотр видео</b><button id="closePlayer" class="close-btn" aria-label="Закрыть">×</button></div><video id="previewPlayer" controls playsinline></video><div id="playerModalHint" class="modal-bottom">Локальный предпросмотр видео.</div></div></div>
+<dialog id="productionCameraDialog" class="production-plan-dialog">
+<div class="production-plan-head"><div><h2>Область вебки на исходнике</h2><p>Выдели только изображение камеры, без игры и игровых плашек.</p></div><button type="button" class="small-button" id="productionCameraClose">Закрыть ×</button></div>
+<div class="production-cam-body"><div class="inline-field"><label for="productionCameraTime">Таймкод</label><input id="productionCameraTime" placeholder="00:00:00"><button type="button" class="button button-secondary" id="productionCameraScan">Найти рамку</button></div>
+<p id="productionCameraStatus" class="input-hint" role="status">Проверка 12 секунд записи.</p>
+<div class="production-cam-image" id="productionCameraImageWrap" hidden><img id="productionCameraImage" alt="Исходный кадр Twitch или локального видео"><div id="productionCameraRect" hidden></div></div>
+<div class="production-cam-coords" id="productionCameraCoords" hidden><label>Слева, %<input type="number" min="0" max="98" step=".1" id="productionCameraX"></label><label>Сверху, %<input type="number" min="0" max="98" step=".1" id="productionCameraY"></label><label>Ширина, %<input type="number" min="2" max="100" step=".1" id="productionCameraW"></label><label>Высота, %<input type="number" min="2" max="100" step=".1" id="productionCameraH"></label></div>
+<div id="productionCameraCropCheck" class="production-camera-crop-check" hidden><canvas id="productionCameraCropPreview" aria-label="Изображение внутри выбранной рамки"></canvas><div><b>Что входит в выделение</b><p id="productionCameraCropInfo" class="input-hint"></p><p class="input-hint">Если здесь есть HUD или лишняя полоса, поправь рамку. При экспорте устойчивые почти чёрные полосы могут быть удалены дополнительно.</p></div></div>
+<p class="input-hint">Перетащи мышь по самому изображению или измени координаты. Подтверждённая область будет внешней границей для всех Shorts этой записи. Ширина в Shorts меняет только масштаб, не область исходника.</p>
+<div class="inline-field"><button type="button" class="button button-primary" id="productionCameraApply" disabled>Использовать эту область</button></div></div></dialog>
+<dialog id="productionPlanDialog" class="production-plan-dialog"><div class="production-plan-head"><div><h2>План нарезки</h2><p id="productionPlanContext"></p></div><button type="button" class="small-button" id="productionPlanClose" aria-label="Закрыть">Закрыть ×</button></div><div id="productionPlanBody"></div></dialog>
+</body></html>

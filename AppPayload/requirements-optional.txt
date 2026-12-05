@@ -1,0 +1,4 @@
+# Optional for Twitch VOD downloads. Local file import + FFmpeg sample export use Python standard library.
+yt-dlp>=2025.1
+
+numpy>=1.26,<3
