@@ -1292,7 +1292,7 @@ class JobManager:
                             from .webcam_geometry import pixel_crop,normalized_crop,cleanup_camera_crop,REVISION
                             outer=pixel_crop(crop,info['width'],info['height'])
                             crop=normalized_crop(outer,info['width'],info['height'])
-                            if opts.get('webcam_trim_borders',True):
+                            if opts.get('webcam_split_screen') or opts.get('webcam_trim_borders',True):
                                 crop,crop_audit=cleanup_camera_crop(downloaded,interval['start'],interval['end'],info,crop,
                                     cancelled=lambda:event.is_set() or self.stop.is_set(),
                                     status=lambda msg:self.repo.update_job(job['id'],message=msg))
@@ -1310,13 +1310,13 @@ class JobManager:
                         cmd=build_creator_render_command(downloaded,target,interval['start'],length,info,
                             {'aspect':aspect,'layout':opts.get('short_framing','contain'),'quality':opts.get('quality','fast'),
                              'mirror':opts.get('mirror',False),'gray_tint':opts.get('gray_tint',0),
-                             'webcam':{'enabled':True,'crop':crop,'position':'top-center','size':opts.get('webcam_size',.78),'mask_original':True}},resolution=resolution,production_picture=True)
+                             'webcam':{'enabled':True,'crop':crop,'position':'top-center','size':opts.get('webcam_size',.78),'mask_original':True,'split_screen':bool(opts.get('webcam_split_screen'))}},resolution=resolution,production_picture=True)
                     else:
                         cmd=render_command(str(downloaded),str(target),interval,aspect,
                             opts.get('short_framing','crop'),opts.get('quality','fast'),has_audio=has_audio,smart_audio=True,resolution=resolution,
                             picture=opts,source_size=(info['width'],info['height']))
                     # Cache geometry by the original selection, not by each retained phrase.
-                    webcams.append({'part':i+1,'source_part':source_index+1,'relocated':bool(crop) and aspect=='9:16','crop':crop,'requested_crop':requested_crop,'geometry':crop_audit,'diagnostic':face_error})
+                    webcams.append({'part':i+1,'source_part':source_index+1,'relocated':bool(crop) and aspect=='9:16','crop':crop,'requested_crop':requested_crop,'geometry':crop_audit,'layout':'split_screen' if crop and aspect=='9:16' and opts.get('webcam_split_screen') else 'overlay' if crop and aspect=='9:16' else 'none','diagnostic':face_error})
                     metrics['rendered_source_seconds']+=length
                     self._run(cmd,job['id'],event,lambda line:None,f'Shorts: монтаж {i+1}/{len(specs)}')
                     # The final file is decoded below. Do not duplicate full decoding for a single part.

@@ -132,6 +132,10 @@ def production_options(obj, *, remote=False, audio=True, deps=None, text_availab
     if type(combine) is not bool:raise ValueError('Некорректная настройка объединения Shorts.')
     webcam=obj.get('webcam_mode','off')
     if webcam not in {'off','auto','top-left','top-right','bottom-left','bottom-right','middle-left','middle-right','top-center','bottom-center'}:raise ValueError('Неизвестное положение вебки.')
+    split_screen=obj.get('webcam_split_screen',False)
+    if type(split_screen) is not bool:raise ValueError('Некорректная настройка Split Screen.')
+    split_screen=split_screen and output!='long'
+    if split_screen and webcam=='off':webcam='auto'
     webcam_crop=obj.get('webcam_crop') if webcam!='off' else None
     if webcam_crop is not None:
         if not isinstance(webcam_crop,dict):raise ValueError('Некорректная область вебки.')
@@ -144,12 +148,14 @@ def production_options(obj, *, remote=False, audio=True, deps=None, text_availab
     webcam_trim=obj.get('webcam_trim_borders',True)
     if type(webcam_trim) is not bool:raise ValueError('Некорректная настройка пустых полос вебки.')
     size=obj.get('webcam_size',78)
-    if type(size) is not int or not 15<=size<=90:raise ValueError('Размер вебки: 15–90% ширины.')
+    if type(size) is not int or not 15<=size<=90:
+        if split_screen:size=78
+        else:raise ValueError('Размер вебки: 15–90% ширины.')
     resolution=obj.get('resolution',720)
     if type(resolution) is not int or resolution not in (720,1080):raise ValueError('Разрешение: 720p или 1080p.')
     return {**bounds,**picture,'long_framing':long_framing,'sparse_visual':analysis=='sparse','sparse_with_audio':adaptive_local,'production':True,'episode_revision':REVISION,'requested_analysis':requested_analysis,
             'editorial_brief':brief,'refresh_analysis':refresh_analysis,'resolution':resolution,
-            'encoder':encoder,'webcam_layout_revision':3,'webcam_trim_borders':webcam_trim,'short_subtitles':subtitles,'short_pacing':pacing,'caption_censor':caption_censor,'censor_profanity':censor,
+            'encoder':encoder,'webcam_layout_revision':4,'webcam_split_screen':split_screen,'webcam_trim_borders':webcam_trim,'short_subtitles':subtitles,'short_pacing':pacing,'caption_censor':caption_censor,'censor_profanity':censor,
             'transcript_mode':'existing' if existing_text else 'recognize','captions_existing_only':bool(text_available and model not in cached),'combine_shorts':combine,'webcam_mode':webcam,'webcam_size':size/100,'webcam_crop':webcam_crop, 'production_output':output, 'genre':genre, 'backend':backend,
             'scan_mode':scan, 'adaptive_storyboard':adaptive, 'fast_chunk_seconds':180 if long_mode=='digest' else 120, 'fast_startup_chunk_seconds':15, 'chunk_seconds':600,
             'language':'auto', 'whisper_model':model, 'review_ollama':analysis=='semantic',
