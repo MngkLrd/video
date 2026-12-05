@@ -35,7 +35,7 @@ def mask_profanity(text: str) -> str:
     return _TOKEN.sub(lambda m:'*'*len(m.group(0)) if is_profanity(m.group(0)) else m.group(0),str(text))
 
 def mask_cues(cues):
-    return [{**c,'text':mask_profanity(c.get('text',''))} for c in cues]
+    return [{**c,'text':mask_profanity(c.get('text','')),**({'words':[{**w,'text':mask_profanity(w.get('text',''))} for w in c['words']]} if c.get('words') else {})} for c in cues]
 
 
 def normalize_mute_ranges(ranges, duration: float) -> list[dict]:

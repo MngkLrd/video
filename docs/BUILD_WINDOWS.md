@@ -5,14 +5,14 @@
 ## 1. Подготовка
 - Возьми актуальный Git main или feature-ветку.
 - Для компиляции оболочки: Go (версия go.mod), доступ к зависимостям из go.sum, Windows или Go cross-compiler; ресурсы генерируются pinned go-winres v0.3.3.
-- Для упаковки: Python 3.10+ и ранее скачанный полный архив vendor baseline, имя и SHA-256 из `docs/vendor-bundle.json`. В текущей цепочке это **0.40.4**. Он был доставлен отдельно заказчику и содержит готовые сторонние библиотеки, модель Tiny и FFmpeg source archive. Не нужен исходный код этого ZIP: пакетировщик берёт из него только перечисленные разделы.
+- Для упаковки: Python 3.10+ и ранее скачанный полный архив vendor baseline, имя и SHA-256 из `docs/vendor-bundle.json`. В текущей цепочке это **0.41.0**. Он был доставлен отдельно заказчику и содержит готовые сторонние библиотеки, модель Tiny и FFmpeg source archive. Не нужен исходный код этого ZIP: пакетировщик берёт из него только перечисленные разделы.
 - Если vendor archive отсутствует, восстанови именно указанную версию из сохранённого релизного архива; не подменяй случайной версией. Для смены vendor обнови manifest, зафиксируй SHA и проведи отдельную проверку.
 
 ## 2. Сборка
 PowerShell:
 ```powershell
 .\build_desktop.ps1
-python tools/package_windows.py --vendor-bundle "C:\Downloads\Twitch_AI_Clipper_v0.40.4_Windows_x64.zip"
+python tools/package_windows.py --vendor-bundle "C:\Downloads\Twitch_AI_Clipper_v0.41.0_Windows_x64.zip"
 ```
 По умолчанию выход: `dist/Twitch_AI_Clipper_v<версия>_Windows_x64.zip`. Можно передать `--exe` и `--output` для кросс-сборки. Скрипт проверяет hash исходного vendor ZIP и целостность результата. После распаковки полной сборки запускается `Twitch_AI_Clipper.exe`.
 

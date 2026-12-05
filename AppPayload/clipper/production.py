@@ -79,6 +79,8 @@ def production_options(obj, *, remote=False, audio=True, deps=None, text_availab
     subtitles=obj.get('short_subtitles',False)
     if type(subtitles) is not bool:raise ValueError('Некорректная настройка субтитров.')
     subtitles=bool(subtitles and count)
+    from .caption_design import normalize_design
+    caption_design=normalize_design(obj.get('caption_design'))
     caption_censor=obj.get('caption_censor',True)
     if type(caption_censor) is not bool:raise ValueError('Неверный параметр автоцензуры текста.')
     censor=obj.get('censor_profanity',False)
@@ -155,7 +157,7 @@ def production_options(obj, *, remote=False, audio=True, deps=None, text_availab
     if type(resolution) is not int or resolution not in (720,1080):raise ValueError('Разрешение: 720p или 1080p.')
     return {**bounds,**picture,'long_framing':long_framing,'sparse_visual':analysis=='sparse','sparse_with_audio':adaptive_local,'production':True,'episode_revision':REVISION,'requested_analysis':requested_analysis,
             'editorial_brief':brief,'refresh_analysis':refresh_analysis,'resolution':resolution,
-            'encoder':encoder,'webcam_layout_revision':4,'webcam_split_screen':split_screen,'webcam_trim_borders':webcam_trim,'short_subtitles':subtitles,'short_pacing':pacing,'caption_censor':caption_censor,'censor_profanity':censor,
+            'encoder':encoder,'webcam_layout_revision':4,'webcam_split_screen':split_screen,'webcam_trim_borders':webcam_trim,'short_subtitles':subtitles,'short_pacing':pacing,'caption_censor':caption_censor,'caption_design':caption_design,'censor_profanity':censor,
             'transcript_mode':'existing' if existing_text else 'recognize','captions_existing_only':bool(text_available and model not in cached),'combine_shorts':combine,'webcam_mode':webcam,'webcam_size':size/100,'webcam_crop':webcam_crop, 'production_output':output, 'genre':genre, 'backend':backend,
             'scan_mode':scan, 'adaptive_storyboard':adaptive, 'fast_chunk_seconds':180 if long_mode=='digest' else 120, 'fast_startup_chunk_seconds':15, 'chunk_seconds':600,
             'language':'auto', 'whisper_model':model, 'review_ollama':analysis=='semantic',
@@ -208,6 +210,9 @@ def submit_production(app, obj):
         raise ValueError('Для Twitch VOD требуется yt-dlp.')
     text_available=bool(local_text(app.repo,source)) if local and (obj.get('analysis')=='semantic' or obj.get('short_subtitles')) else False
     opts = production_options(obj,remote=remote,audio=bool(source.get('audio')) if source else True,deps=deps,text_available=text_available)
+    if opts.get('short_subtitles'):
+        from .caption_design import validate_font
+        opts['caption_design']=validate_font(opts.get('caption_design'),app.repo.root)
     machine = machine_status(app.repo.settings['output_dir'])
     if not machine['writable_parent'] or machine['free_bytes'] < 500*1024**2:
         raise ValueError('Недостаточно места или нет доступа к папке экспорта.')

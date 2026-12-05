@@ -226,22 +226,29 @@ def subtitle_style(style: str, width: int, height: int, position: str = "bottom"
             f"BorderStyle={3 if style=='boxed' else 1},BackColour=&H90000000")
 
 
-def subtitle_filter(path,width,height,style="clean",position="bottom",size=100):
+def subtitle_filter(path,width,height,style="clean",position="bottom",size=100,*,font_directory=None):
     escaped=_ffmpeg_filter_path(path)
     if Path(path).suffix.lower()=='.ass':
-        return f"ass=filename='{escaped}'"
+        return f"ass=filename='{escaped}'"+(f":fontsdir='{_ffmpeg_filter_path(font_directory)}'" if font_directory else "")
     return f"subtitles=filename='{escaped}':force_style='{subtitle_style(style,width,height,position,size)}'"
 
 
-def write_caption_ass(cues, output, width, height, style="clean",position="bottom",size=100):
+def write_caption_ass(cues, output, width, height, style="clean",position="bottom",size=100, *, design=None, font_root=None):
     """Explicit output coordinate system, so libass size and margin are predictable."""
+    from .caption_design import normalize_design,font_record,ass_color,caption_events
+    d=normalize_design(design,style=style,position=position,size=size)
+    style,position,size=d['style'],d['position'],d['size']
     font,align,margin,edge=_caption_metrics(style,width,height,position,size)
+    rec=font_record(d['font_id'],font_root)
+    bold=1 if style=='bold' or rec['bold'] else 0
+    color=ass_color(d['color']);outline_color=ass_color(d['outline_color'])
+    outline=font*d['outline']/100;shadow=font*d['shadow']/100
     header=(
         "[Script Info]\nScriptType: v4.00+\n"
         f"PlayResX: {width}\nPlayResY: {height}\nWrapStyle: 0\nScaledBorderAndShadow: yes\n"
         "\n[V4+ Styles]\n"
         "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
-        f"Style: Default,Arial,{font},&H00FFFFFF,&H00FFFFFF,&H00000000,&H90000000,{1 if style=='bold' else 0},0,0,0,100,100,0,0,{3 if style=='boxed' else 1},{max(1,round(font*.065))},0,{align},{edge},{edge},{margin},1\n"
+        f"Style: Default,{rec['family']},{font},{color},{color},{outline_color},&H90000000,{bold},0,0,0,100,100,0,0,{3 if style=='boxed' else 1},{outline:.3f},{shadow:.3f},{align},{edge},{edge},{margin},1\n"
         "\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n")
     def stamp(sec):
         cs=max(0,round(float(sec)*100));h,cs=divmod(cs,360000);m,cs=divmod(cs,6000);seconds,cs=divmod(cs,100)
@@ -249,9 +256,9 @@ def write_caption_ass(cues, output, width, height, style="clean",position="botto
     lines=[]
     for cue in validate_subtitle_cues(cues,None):
         if stamp(cue['start'])==stamp(cue['end']):continue
-        # No arbitrary ASS commands from imported text.
-        caption=cue['text'].replace('\\','＼').replace('{','｛').replace('}','｝').replace('\r','').replace('\n',r'\N')
-        lines.append(f"Dialogue: 0,{stamp(cue['start'])},{stamp(cue['end'])},Default,,0,0,0,,{caption}\n")
+        for start,end,caption in caption_events(cue,d):
+            if stamp(start)!=stamp(end):
+                lines.append(f"Dialogue: 0,{stamp(start)},{stamp(end)},Default,,0,0,0,,{caption}\n")
     Path(output).write_text(header+''.join(lines),encoding='utf-8-sig')
     return Path(output)
 
@@ -412,11 +419,11 @@ def _srt_time(seconds: float) -> str:
 def compact_caption_cues(rows, *, max_line=24, duration=None):
     """At most two lines, split on real word timestamps and silence where available."""
     out=[]
-    def emit(start,end,text):
+    def emit(start,end,text,timed=None):
         start=max(0.,float(start));end=float(end)
         if duration is not None:end=min(end,duration)
         if end<=start+.025 or not text.strip():return
-        out.append({'start':round(start,3),'end':round(end,3),'text':text})
+        out.append({'start':round(start,3),'end':round(end,3),'text':text,**({'words':timed} if timed else {})})
     def wrap(text):
         return textwrap.wrap(text,width=max_line,break_long_words=True,break_on_hyphens=False)
     for row in rows or []:
@@ -431,17 +438,17 @@ def compact_caption_cues(rows, *, max_line=24, duration=None):
             except (KeyError,TypeError,ValueError):continue
         if words:
             words.sort()
-            group=[];a=b=0.
+            group=[];timed=[];a=b=0.
             for x,y,t in words:
                 if y<=x:continue
                 proposed=' '.join(group+[t])
                 if group and (x-b>.38 or y-a>3.0 or len(wrap(proposed))>2):
-                    emit(a,b,'\n'.join(wrap(' '.join(group))));group=[]
+                    emit(a,b,'\n'.join(wrap(' '.join(group))),timed);group=[];timed=[]
                 if not group:a=x
-                group.append(t);b=y
+                group.append(t);timed.append({'start':x,'end':y,'text':t});b=y
                 if t.endswith(('.', '!', '?')) or len(wrap(' '.join(group)))>=2 and len(' '.join(group))>=max_line*1.7:
-                    emit(a,b,'\n'.join(wrap(' '.join(group))));group=[]
-            if group:emit(a,b,'\n'.join(wrap(' '.join(group))))
+                    emit(a,b,'\n'.join(wrap(' '.join(group))),timed);group=[];timed=[]
+            if group:emit(a,b,'\n'.join(wrap(' '.join(group))),timed)
         else:
             # Cached coarse transcript: approximate timing within the original cue,
             # never extend beyond it or keep a single subtitle visible indefinitely.
@@ -457,6 +464,11 @@ def compact_caption_cues(rows, *, max_line=24, duration=None):
     for i,r in enumerate(out):
         if i+1<len(out):r['end']=min(r['end'],out[i+1]['start'])
         if r['end']>r['start']+.025:clean.append(r)
+    from .caption_design import check_words
+    for cue in clean:
+        words=check_words(cue)
+        if words:cue['words']=words
+        else:cue.pop('words',None)
     return clean
 
 
@@ -533,7 +545,11 @@ def validate_subtitle_cues(cues: list[dict], duration: float | None) -> list[dic
             raise ValueError("Проверь тайминг субтитров: длительность строки должна быть от 0 до 120 секунд.")
         if duration is not None and end>float(duration)+.05:
             raise ValueError("Субтитр выходит за пределы видео.")
-        clean.append({"start":round(start,3),"end":round(end,3),"text":text})
+        cue={"start":round(start,3),"end":round(end,3),"text":text}
+        from .caption_design import check_words
+        words=check_words({**cue,'words':row.get('words')})
+        if words:cue['words']=words
+        clean.append(cue)
     clean.sort(key=lambda x:(x["start"],x["end"]))
     return clean
 
@@ -547,11 +563,11 @@ def serialize_srt(cues: list[dict], duration: float | None = None) -> str:
 def build_subtitle_burn_command(input_file: str | Path, output_file: str | Path,
                                 subtitles_file: str | Path, width: int, height: int,
                                 style: str = "bold", position: str = "bottom",
-                                quality: str = "balanced", ffmpeg: str = "ffmpeg", size=100) -> list[str]:
+                                quality: str = "balanced", ffmpeg: str = "ffmpeg", size=100, *, font_directory=None) -> list[str]:
     if style not in SUBTITLE_STYLES or position not in {"bottom", "top", "center"}:
         raise ValueError("Неверный стиль или положение субтитров.")
     if quality not in QUALITY: raise ValueError("Неизвестное качество экспорта.")
-    filt=subtitle_filter(subtitles_file,width,height,style,position,size)
+    filt=subtitle_filter(subtitles_file,width,height,style,position,size,font_directory=font_directory)
     preset,crf={"fast":("veryfast","24"),"balanced":("medium","21"),"high":("slow","18")}[quality]
     return [ffmpeg,"-hide_banner","-nostdin","-y","-loglevel","error","-i",str(input_file),
             "-vf",f"{filt},setsar=1",

@@ -1956,7 +1956,7 @@ async function loadSubtitleExport(id){
   const result=await api('/api/exports/'+id+'/subtitles',null,'GET');
   const artifact=(appState.exports||[]).find(x=>x.id===id);
   $('#subtitleVideo').src='/api/exports/'+id+'/video';
-  stateUI.subtitleCues=result.cues||[];stateUI.subtitleDuration=Number(result.duration)||0;stateUI.subtitleLoadedExport=id;
+  stateUI.subtitleDesign=CaptionStudio.normalize(result.caption_design||{style:'bold'});stateUI.subtitleCaptionCensor=result.caption_censor;$('#subtitleRenderStyle').value=stateUI.subtitleDesign.style;$('#subtitleRenderPosition').value=stateUI.subtitleDesign.position;$('#subtitleRenderScale').value=stateUI.subtitleDesign.size;updateSubtitleSafePreview();stateUI.subtitleCues=result.cues||[];stateUI.subtitleDuration=Number(result.duration)||0;stateUI.subtitleLoadedExport=id;
   $('#subtitleStudioStatus').textContent=result.exists?`${artifact?.title||'Экспорт'} · ${stateUI.subtitleCues.length} строк · ${dur(stateUI.subtitleDuration)}`:'У этого MP4 пока нет SRT. Создай субтитры в Batch Creator или Quick Export.';
   $('#subtitleSave').disabled=!result.exists&&!stateUI.subtitleCues.length;$('#subtitleAddCue').disabled=false;$('#subtitleApply').disabled=!result.exists&&!stateUI.subtitleCues.length;
   renderSubtitleCues();
@@ -1972,6 +1972,7 @@ $('#subtitleCueList').addEventListener('input',e=>{
  if(e.target.matches('[data-cue-start]'))cue.start=subtitleCueTime(e.target.value);
  else if(e.target.matches('[data-cue-end]'))cue.end=subtitleCueTime(e.target.value);
  else if(e.target.matches('[data-cue-text]'))cue.text=e.target.value;
+ delete cue.words;
  subtitleMarkDirty();
 });
 $('#subtitleCueList').addEventListener('click',e=>{
@@ -1987,8 +1988,8 @@ $('#subtitleAddCue').addEventListener('click',()=>{
 });
 $('#subtitleSave').addEventListener('click',async()=>{
  try{
-  const cues=stateUI.subtitleCues.map(c=>({start:Number(c.start),end:Number(c.end),text:String(c.text||'').trim()})).filter(c=>c.text);
-  const r=await api('/api/exports/'+stateUI.subtitleExportId+'/subtitles',{cues});
+  const cues=stateUI.subtitleCues.map(c=>({...c,start:Number(c.start),end:Number(c.end),text:String(c.text||'').trim()})).filter(c=>c.text);
+  const r=await api('/api/exports/'+stateUI.subtitleExportId+'/subtitles',{cues,caption_design:subtitleDesign(),caption_censor:stateUI.subtitleCaptionCensor});
   stateUI.subtitleCues=cues;stateUI.subtitleDirty=false;$('#subtitleSave').disabled=true;$('#subtitleApply').disabled=false;
   $('#subtitleStudioStatus').textContent=`SRT сохранён · ${r.count} строк · повторное распознавание не требуется.`;toast('Субтитры сохранены.');
  }catch(e){toast(e.message,true);}
@@ -1997,7 +1998,7 @@ $('#subtitleApply').addEventListener('click',async()=>{
  try{
   if(stateUI.subtitleDirty)throw Error('Сначала сохрани изменения SRT.');
   const r=await api('/api/jobs/subtitle-render',{export_id:stateUI.subtitleExportId,style:$('#subtitleRenderStyle').value,
-   position:$('#subtitleRenderPosition').value,quality:$('#subtitleRenderQuality').value,size:Number($('#subtitleRenderScale').value)});
+   position:$('#subtitleRenderPosition').value,quality:$('#subtitleRenderQuality').value,size:Number($('#subtitleRenderScale').value),caption_design:subtitleDesign()});
   toast('Пересборка MP4 добавлена в очередь.');switchPage('jobs');await refresh();
  }catch(e){toast(e.message,true);}
 });
@@ -2006,13 +2007,18 @@ $('#subtitleVideo').addEventListener('timeupdate',()=>{
   const cue=stateUI.subtitleCues[Number(row.dataset.cueIndex)];row.classList.toggle('active',!!cue&&t>=cue.start&&t<=cue.end);
  });
 });
+function subtitleDesign(){return CaptionStudio.normalize({...stateUI.subtitleDesign,style:$('#subtitleRenderStyle').value,position:$('#subtitleRenderPosition').value,size:Number($('#subtitleRenderScale').value)});}
 function updateSubtitleSafePreview(){
  const frame=$('#subtitleSafeFrame');if(!frame)return;
- frame.dataset.position=$('#subtitleRenderPosition').value;frame.dataset.style=$('#subtitleRenderStyle').value;
- const scale=Number($('#subtitleRenderScale').value);$('#subtitleRenderScaleValue').textContent=scale+'%';
- $('#subtitleSafePreviewText').style.fontSize=(6.4*scale/100)+'px';
- $('#subtitleSafePreviewText').textContent=$('#subtitleRenderStyle').value==='clean'?'Чистые белые':$('#subtitleRenderStyle').value==='boxed'?'Тёмная подложка':'Жирные контрастные';
+ const d=subtitleDesign();frame.dataset.position=d.position;frame.dataset.style=d.style;
+ $('#subtitleRenderScaleValue').textContent=d.size+'%';
+ $('#subtitleDesignLabel').textContent=CaptionStudio.summary(d);
+ CaptionStudio.paint($('#subtitleSafePreviewText'),{start:0,end:3,text:'Пример субтитров'},d,1,frame);
 }
+$('#subtitleAdvancedDesign').addEventListener('click',()=>CaptionStudio.open(subtitleDesign(),d=>{
+ stateUI.subtitleDesign=d;$('#subtitleRenderStyle').value=d.style;$('#subtitleRenderPosition').value=d.position;$('#subtitleRenderScale').value=d.size;updateSubtitleSafePreview();
+ if(stateUI.subtitleExportId)subtitleMarkDirty();
+}));
 $('#subtitleRenderPosition').addEventListener('change',updateSubtitleSafePreview);
 $('#subtitleRenderStyle').addEventListener('change',updateSubtitleSafePreview);
 $('#subtitleRenderScale').addEventListener('input',updateSubtitleSafePreview);
@@ -2210,7 +2216,7 @@ function renderReviewSources(){
 
 // A result opened for montage is a real local media item, regardless of
 // whether it was created with subtitles. Reopening never duplicates the clip.
-function placeLocalMediaInTimeline(source,cues=[],censorRanges=[]){
+function placeLocalMediaInTimeline(source,cues=[],censorRanges=[],captionDesign=null,captionCensor=null){
  ensureTimelineProject();
  if(!source?.local_path||!Number.isFinite(Number(source.duration))||Number(source.duration)<=0)
    throw Error('Локальный видеофайл недоступен или его длительность неизвестна.');
@@ -2235,8 +2241,9 @@ function placeLocalMediaInTimeline(source,cues=[],censorRanges=[]){
  track.clips.push(clip);timelineActiveTrackId=track.id;rebindTimelineClips();
  const end=timelineClipDuration(clip);
  const incoming=(Array.isArray(cues)?cues:[]).filter(c=>Number.isFinite(c.start)&&Number.isFinite(c.end)&&c.start>=0&&c.start<end&&c.end>c.start)
-       .map(c=>({...c,start:at+c.start,end:at+Math.min(c.end,end)}));
+       .map(c=>CaptionStudio.shiftCue(c,at+c.start,at+Math.min(c.end,end),at));
  const old=stateUI.editorCaptions||[],keys=new Set(old.map(c=>c.start+'|'+c.end+'|'+c.text));
+ if(!old.length&&captionDesign){stateUI.editorCaptionDesign=CaptionStudio.normalize(captionDesign);stateUI.editorCaptionScale=stateUI.editorCaptionDesign.size;if(captionCensor!=null)stateUI.editorCaptionCensor=captionCensor;}
  stateUI.editorCaptions=[...old,...incoming.filter(c=>!keys.has(c.start+'|'+c.end+'|'+c.text))].sort((a,b)=>a.start-b.start);
  const muteIncoming=(Array.isArray(censorRanges)?censorRanges:[]).filter(c=>Number.isFinite(c.start)&&Number.isFinite(c.end)&&c.start>=0&&c.end>c.start&&c.start<end).map(c=>({start:at+c.start,end:at+Math.min(c.end,end)}));
  stateUI.editorCensorRanges=normalizeEditorCensorRanges([...(stateUI.editorCensorRanges||[]),...muteIncoming]);
@@ -2253,7 +2260,7 @@ async function chooseReviewMaterial(choice){
  if(type==='e'||type==='j'){
   select.disabled=true;
   try{
-   const {source,editable_short,cues,censor_ranges}=await api('/api/sources/from-result',{kind:type==='e'?'export':'job',id});
+   const {source,editable_short,cues,censor_ranges,caption_design,caption_censor}=await api('/api/sources/from-result',{kind:type==='e'?'export':'job',id});
    // An in-flight pre-import state snapshot must not erase the new source.
    if(refreshRequest)await refreshRequest.catch(()=>{});
    if(stateUI.reviewOpenSerial!==serial)return;
@@ -2261,7 +2268,7 @@ async function chooseReviewMaterial(choice){
    stateUI.reviewSelected='s:'+source.id;
    select.disabled=false;
    renderReviewSources();
-   const added=placeLocalMediaInTimeline(source,cues,censor_ranges);
+   const added=placeLocalMediaInTimeline(source,cues,censor_ranges,caption_design,caption_censor);
    if(added)toast(editable_short?'Чистый ролик и отдельные дорожки обработки добавлены в монтаж.':'Готовый ролик добавлен в монтаж.');
    if(editable_short){
     const captionsTab=$('[data-inspector-tab="subtitles"]')||$('[data-inspector-tab="captions"]');
@@ -2979,13 +2986,13 @@ function syncSpeechAfterClipEdit(snapshot){
    const owner=old.filter(r=>start>=r.start-.001&&end<=r.end+.001);
    if(owner.length===1){
     const o=owner[0],n=now.find(r=>r.id===o.id&&r.source===o.source);
-    if(!n){if(timelineTracks.some(t=>t.clips.some(x=>x.id===o.id)))return end-start>=.025&&start<total?[{...c,start,end:Math.min(total,end)}]:[];return [];}
+    if(!n){if(timelineTracks.some(t=>t.clips.some(x=>x.id===o.id)))return end-start>=.025&&start<total?[CaptionStudio.shiftCue(c,start,Math.min(total,end),0)]:[];return [];}
     const lo=Math.max(n.from,o.from+start-o.start),hi=Math.min(n.to,o.from+end-o.start);
     start=n.start+lo-n.from;end=Math.min(n.end,n.start+hi-n.from);
    }
   }
   start=Math.max(0,start);end=Math.min(total,end);
-  return end-start>=.025?[{...c,start,end}]:[];
+  return end-start>=.025?[CaptionStudio.shiftCue(c,start,end,start-c.start)]:[];
  }).sort((a,b)=>a.start-b.start);
  stateUI.editorCaptions=translate(previous.subtitles||[]);
  stateUI.editorCensorRanges=normalizeEditorCensorRanges(translate(previous.censorRanges||[]));
@@ -3022,9 +3029,9 @@ function changeAutomaticTransitions(){
  stateUI.timelineAutoTransitionConfig=timelineAutoConfig({enabled:$('#timelineAutoTransitions').checked,preset:$('#timelineAutoTransitionType').value,seconds:Number($('#timelineAutoTransitionSeconds').value)});
  syncAutoTransitionControls();renderTimeline();renderEditorFrame();
 }
-function timelineSnapshot(){return JSON.stringify({tracks:timelineTracks,autoTransitions:timelineAutoConfig(),subtitles:stateUI.editorCaptions||[],captionScale:stateUI.editorCaptionScale||100,captionCensor:stateUI.editorCaptionCensor!==false,censorRanges:stateUI.editorCensorRanges||[],active:timelineActiveTrackId,fps:$('#timelineFps')?.value||'30/1',snap:$('#timelineSnap')?.checked!==false});}
+function timelineSnapshot(){return JSON.stringify({tracks:timelineTracks,autoTransitions:timelineAutoConfig(),subtitles:stateUI.editorCaptions||[],captionScale:stateUI.editorCaptionScale||100,captionDesign:CaptionStudio.normalize(stateUI.editorCaptionDesign),captionCensor:stateUI.editorCaptionCensor!==false,censorRanges:stateUI.editorCensorRanges||[],active:timelineActiveTrackId,fps:$('#timelineFps')?.value||'30/1',snap:$('#timelineSnap')?.checked!==false});}
 function restoreTimelineSnapshot(raw){
- const parsed=JSON.parse(raw);stateUI.timelineAutoTransitionConfig=timelineAutoConfig(parsed.autoTransitions||{enabled:true});stateUI.editorCaptions=parsed.subtitles||[];stateUI.editorCaptionScale=parsed.captionScale||100;stateUI.editorCaptionCensor=parsed.captionCensor!==false;stateUI.editorCensorRanges=parsed.censorRanges||[];stateUI.editorCensorIndex=null;stateUI.editorCaptionIndex=null;renderEditorCaptions();renderEditorCensorRanges();stateUI.timelineSelection=new Set();timelineTracks=Array.isArray(parsed.tracks)?parsed.tracks:createDefaultTimelineTracks();
+ const parsed=JSON.parse(raw);stateUI.timelineAutoTransitionConfig=timelineAutoConfig(parsed.autoTransitions||{enabled:true});stateUI.editorCaptions=parsed.subtitles||[];stateUI.editorCaptionScale=parsed.captionScale||100;stateUI.editorCaptionDesign=CaptionStudio.normalize(parsed.captionDesign||{size:stateUI.editorCaptionScale});stateUI.editorCaptionCensor=parsed.captionCensor!==false;stateUI.editorCensorRanges=parsed.censorRanges||[];stateUI.editorCensorIndex=null;stateUI.editorCaptionIndex=null;renderEditorCaptions();renderEditorCensorRanges();stateUI.timelineSelection=new Set();timelineTracks=Array.isArray(parsed.tracks)?parsed.tracks:createDefaultTimelineTracks();
  timelineActiveTrackId=parsed.active||timelineTracks.find(t=>t.type==='video')?.id||timelineTracks[0]?.id;
  if($('#timelineFps')&&parsed.fps)$('#timelineFps').value=parsed.fps;stateUI.timelineLastFps=parsed.fps||stateUI.timelineLastFps;
  if($('#timelineSnap'))$('#timelineSnap').checked=parsed.snap!==false;stateUI.timelineSnap=parsed.snap!==false;stateUI.timelineLastSnap=parsed.snap!==false;
@@ -3622,7 +3629,7 @@ function timelinePayload(){
  })}));
  const sourceId=tracks.flatMap(t=>t.clips).find(c=>c.source_id)?.source_id||primary?.source_id;
  return {source_id:sourceId,project:{version:2,auto_transitions:timelineAutoConfig(),fps:{num:fps.num,den:fps.den},aspect:$('#reviewAspect').value,
-  framing:$('#reviewFraming').value,quality:$('#timelineQuality').value,snap:$('#timelineSnap').checked,subtitles:{cues:stateUI.editorCaptions||[],style:'clean',size:stateUI.editorCaptionScale||100,censor_text:stateUI.editorCaptionCensor!==false},censor_ranges:normalizeEditorCensorRanges(stateUI.editorCensorRanges||[]),tracks}};
+  framing:$('#reviewFraming').value,quality:$('#timelineQuality').value,snap:$('#timelineSnap').checked,subtitles:{cues:stateUI.editorCaptions||[],style:CaptionStudio.normalize(stateUI.editorCaptionDesign).style,size:stateUI.editorCaptionScale||100,design:CaptionStudio.normalize({...stateUI.editorCaptionDesign,size:stateUI.editorCaptionScale||100}),censor_text:stateUI.editorCaptionCensor!==false},censor_ranges:normalizeEditorCensorRanges(stateUI.editorCensorRanges||[]),tracks}};
 }
 function timelineAppendPosition(track){
  const end=track.clips.reduce((last,clip)=>Math.max(last,timelineClipStart(clip)+timelineClipDuration(clip)),0);
@@ -3785,12 +3792,12 @@ $('#timelineZoomFit').addEventListener('click',()=>{const scroll=$('#timelineScr
 $('#timelineSnap').addEventListener('change',e=>{stateUI.timelineSnap=e.target.checked;});
 $('#timelineSnap').addEventListener('change',()=>{
  const previous=stateUI.timelineLastSnap!==false;
- timelineRecordBefore(JSON.stringify({tracks:timelineTracks,autoTransitions:timelineAutoConfig(),subtitles:stateUI.editorCaptions||[],captionScale:stateUI.editorCaptionScale||100,captionCensor:stateUI.editorCaptionCensor!==false,censorRanges:stateUI.editorCensorRanges||[],active:timelineActiveTrackId,fps:$('#timelineFps').value,snap:previous}));
+ timelineRecordBefore(JSON.stringify({tracks:timelineTracks,autoTransitions:timelineAutoConfig(),subtitles:stateUI.editorCaptions||[],captionScale:stateUI.editorCaptionScale||100,captionDesign:CaptionStudio.normalize(stateUI.editorCaptionDesign),captionCensor:stateUI.editorCaptionCensor!==false,censorRanges:stateUI.editorCensorRanges||[],active:timelineActiveTrackId,fps:$('#timelineFps').value,snap:previous}));
  stateUI.timelineLastSnap=$('#timelineSnap').checked;toast(stateUI.timelineLastSnap?'Привязка к кадру включена.':'Привязка отключена при перемещении; экспорт всё равно выводится покадрово.');
 });
 $('#timelineFps').addEventListener('change',()=>{
  const previous=stateUI.timelineLastFps||'30/1';
- timelineRecordBefore(JSON.stringify({tracks:timelineTracks,autoTransitions:timelineAutoConfig(),subtitles:stateUI.editorCaptions||[],captionScale:stateUI.editorCaptionScale||100,captionCensor:stateUI.editorCaptionCensor!==false,censorRanges:stateUI.editorCensorRanges||[],active:timelineActiveTrackId,fps:previous,snap:stateUI.timelineLastSnap!==false}));
+ timelineRecordBefore(JSON.stringify({tracks:timelineTracks,autoTransitions:timelineAutoConfig(),subtitles:stateUI.editorCaptions||[],captionScale:stateUI.editorCaptionScale||100,captionDesign:CaptionStudio.normalize(stateUI.editorCaptionDesign),captionCensor:stateUI.editorCaptionCensor!==false,censorRanges:stateUI.editorCensorRanges||[],active:timelineActiveTrackId,fps:previous,snap:stateUI.timelineLastSnap!==false}));
  stateUI.timelineLastFps=$('#timelineFps').value;
  const fps=projectFps();
  for(const track of timelineTracks)for(const clip of track.clips||[]){
@@ -4043,7 +4050,7 @@ $('#timelineLoad').addEventListener('click',async()=>{try{
  stateUI.timelineLastSnap=stateUI.timelineSnap=$('#timelineSnap').checked;
  if(project?.tracks){
   stateUI.timelineAutoTransitionConfig=timelineAutoConfig(project.auto_transitions||{enabled:true});
-  stateUI.editorCaptions=project.subtitles?.cues||[];stateUI.editorCaptionScale=project.subtitles?.size||100;stateUI.editorCaptionCensor=project.subtitles?.censor_text!==false;stateUI.editorCensorRanges=project.censor_ranges||[];stateUI.editorCensorIndex=null;stateUI.editorCaptionIndex=null;renderEditorCaptions();renderEditorCensorRanges();
+  stateUI.editorCaptions=project.subtitles?.cues||[];stateUI.editorCaptionScale=project.subtitles?.size||100;stateUI.editorCaptionDesign=CaptionStudio.normalize(project.subtitles?.design||{style:project.subtitles?.style||'clean',position:project.subtitles?.position||'bottom',size:stateUI.editorCaptionScale});stateUI.editorCaptionCensor=project.subtitles?.censor_text!==false;stateUI.editorCensorRanges=project.censor_ranges||[];stateUI.editorCensorIndex=null;stateUI.editorCaptionIndex=null;renderEditorCaptions();renderEditorCensorRanges();
   $('#reviewAspect').value=project.aspect||'9:16';
   $('#reviewFraming').value=project.framing||'blur_background';
   $('#timelineQuality').value=project.quality||'balanced';
@@ -4845,20 +4852,21 @@ function updateEditorCaptionOverlay(){
  const el=$('#editorCaptionOverlay');if(!el)return;
  const time=stateUI.timelineOutputTime||0,index=captionCueAt(time),cue=(stateUI.editorCaptions||[])[index];
  el.hidden=stateUI.editorSourceGuide||!stateUI.timelinePreviewActive||!cue;
- el.textContent=el.hidden?'':maskEditorCaption(cue.text);el.dataset.captionEdit=String(index);el.title='Нажми, чтобы изменить субтитр';
- const frame=el.parentElement,scale=Number($('#editorCaptionScale')?.value||stateUI.editorCaptionScale||100);
- const font=Math.max(8,Math.min(frame.clientWidth,frame.clientHeight)*.052*scale/100);
- el.style.fontSize=font+'px';
- el.style.webkitTextStroke=Math.max(.6,font*.055)+'px #000';
+ el.dataset.captionEdit=String(index);el.title='Нажми, чтобы изменить субтитр';
+ if(!el.hidden)CaptionStudio.paint(el,cue,{...stateUI.editorCaptionDesign,size:Number($('#editorCaptionScale')?.value||stateUI.editorCaptionScale||100)},time,el.parentElement,maskEditorCaption(cue.text));
 }
 $('#editorCaptionScale').addEventListener('input',()=>{
  $('#editorCaptionScaleValue').textContent=$('#editorCaptionScale').value+'%';updateEditorCaptionOverlay();
 });
 $('#editorCaptionScale').addEventListener('change',()=>{
- timelinePushHistory();stateUI.editorCaptionScale=Number($('#editorCaptionScale').value)||100;
+ timelinePushHistory();stateUI.editorCaptionScale=Number($('#editorCaptionScale').value)||100;stateUI.editorCaptionDesign=CaptionStudio.normalize({...stateUI.editorCaptionDesign,size:stateUI.editorCaptionScale});$('#editorCaptionDesignLabel').textContent=CaptionStudio.summary(stateUI.editorCaptionDesign);
  updateEditorCaptionOverlay();
 });
+$('#editorCaptionDesign').addEventListener('click',()=>CaptionStudio.open({...stateUI.editorCaptionDesign,size:stateUI.editorCaptionScale||100},d=>{
+ timelinePushHistory();stateUI.editorCaptionDesign=d;stateUI.editorCaptionScale=d.size;renderEditorCaptions();
+}));
 function renderEditorCaptions(){
+ $('#editorCaptionDesignLabel').textContent=CaptionStudio.summary({...stateUI.editorCaptionDesign,size:stateUI.editorCaptionScale||100});
  const el=$('#editorCaptionList');if(!el)return;const cues=stateUI.editorCaptions||[];
  $('#editorCaptionCensor').checked=stateUI.editorCaptionCensor!==false;
  $('#editorCaptionScale').value=stateUI.editorCaptionScale||100;$('#editorCaptionScaleValue').textContent=$('#editorCaptionScale').value+'%';

@@ -1,7 +1,7 @@
 {
-  "artifact": "Twitch_AI_Clipper_v0.40.4_Windows_x64.zip",
-  "sha256": "59587f2488362421b48eec4c27fc0ad04ef0c15e467999f0a76f68784f743d6c",
-  "size_bytes": 323468559,
+  "artifact": "Twitch_AI_Clipper_v0.41.0_Windows_x64.zip",
+  "sha256": "c535526ee62e03f9eeba8c8b559ba9b619ddbf8dff9d95b4fdf7dc37f62a72ff",
+  "size_bytes": 323239277,
   "vendor_prefixes": [
     "runtime/",
     "AppPayload/models/whisper/tiny/",

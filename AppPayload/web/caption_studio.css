@@ -1,0 +1,18 @@
+#captionStudioDialog{max-width:min(790px,94vw);width:790px;border:1px solid #4a5361;border-radius:10px;padding:18px;background:var(--panel,#22262e);color:var(--text,#eee);max-height:90vh;overflow:auto}
+#captionStudioDialog::backdrop{background:#0009}
+#captionStudioDialog .cs-layout{display:grid;grid-template-columns:minmax(170px,240px) minmax(0,1fr);gap:20px;align-items:start}
+#captionStudioDialog .cs-preview{aspect-ratio:9/16;max-width:240px;position:relative;overflow:hidden;border-radius:6px;background:linear-gradient(160deg,#374753 0%,#182b38 42%,#675b45 43%,#2b3439 100%)}
+#captionStudioDialog .cs-preview::before{content:'ПРЕДПРОСМОТР';position:absolute;top:8%;width:100%;text-align:center;color:#b8c5d0;font-size:11px;letter-spacing:2px}
+#cs_caption{position:absolute;left:8%;right:8%;white-space:pre-wrap;text-align:center;line-height:1.18}
+#captionStudioDialog .cs-fields{display:grid;grid-template-columns:1fr 1fr;gap:9px 12px}
+#captionStudioDialog .cs-field{display:flex;flex-direction:column;gap:4px;min-width:0;font-size:12px}
+#captionStudioDialog .cs-wide{grid-column:1/-1}
+#captionStudioDialog input[type=color]{width:100%;height:30px;padding:2px}
+#captionStudioDialog .cs-footer{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:14px}
+#captionStudioDialog .cs-footer #cs_status{flex:1;min-width:130px}
+.caption-studio-launch{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}
+.caption-studio-launch[hidden]{display:none}
+@media(max-width:560px){#captionStudioDialog .cs-layout{grid-template-columns:1fr}#captionStudioDialog .cs-preview{width:140px;margin:auto}}
+
+#subtitleSafePreviewText{position:absolute;left:8%;right:8%;padding:0;line-height:1.15;white-space:pre-wrap;outline:none!important;border:none!important}
+#subtitleSafePreviewText span{padding:0;background:none!important;border:none!important;outline:none!important;font:inherit;text-shadow:inherit}

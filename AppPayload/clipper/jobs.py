@@ -1456,9 +1456,13 @@ class JobManager:
                     dest.with_suffix('.srt').write_text(serialize_srt(published_cues,duration),encoding='utf-8-sig')
                     master.with_suffix('.srt').write_text(serialize_srt(cues,duration),encoding='utf-8-sig')
                     meta=probe_video(master)
-                    ass=write_caption_ass(published_cues,root/'caption.ass',meta['width'],meta['height'])
+                    from .caption_design import normalize_design,write_sidecar,font_directory
+                    design=normalize_design(opts.get('caption_design'))
+                    write_sidecar(dest.with_suffix('.srt'),published_cues,design,opts.get('caption_censor'))
+                    write_sidecar(master.with_suffix('.srt'),cues,design,opts.get('caption_censor'))
+                    ass=write_caption_ass(published_cues,root/'caption.ass',meta['width'],meta['height'],design=design,font_root=self.repo.root)
                     cmd=build_subtitle_burn_command(master,dest,ass,meta['width'],meta['height'],
-                        'clean','bottom',opts.get('quality','fast'))
+                        'clean','bottom',opts.get('quality','fast'),font_directory=font_directory(design,self.repo.root))
                     if '-c:a' in cmd:
                         ai=cmd.index('-c:a');cmd[ai+1]='copy'
                         if '-b:a' in cmd:del cmd[cmd.index('-b:a'):cmd.index('-b:a')+2]
@@ -1471,7 +1475,7 @@ class JobManager:
             final['subtitles']={'status':'burned' if cues else ('no_speech' if opts.get('short_subtitles') else 'disabled'),'cues':len(cues)}
             if cues or mute_ranges:
                 final['editable_master']=dest.name
-                if cues:final['subtitles']['editable_master']=dest.name
+                if cues:final['subtitles'].update({'editable_master':dest.name,'caption_design':design,'timed_cues':sum(bool(c.get('words')) for c in cues)})
             final['censorship']=censorship
             final['parts']=[{'start':p['start'],'end':round(p['start']+p['length'],6)} for p in caption_parts] if pacing and pacing['status']=='applied' else [{'start':p['start'],'end':p['end']} for p in parts]
             if pacing:
@@ -2536,6 +2540,7 @@ class JobManager:
         if not subtitle or not subtitle.is_file():raise ValueError('Сначала сохрани субтитры в Subtitle Studio.')
         from .short_captions import editable_master
         from .creator_tools import parse_srt,write_caption_ass,_caption_scale
+        from .caption_design import read_sidecar,write_sidecar,normalize_design,font_directory
         master=editable_master(video)
         render_input=master if master.is_file() else video
         censor_sidecar=master.with_suffix('.censor.json')
@@ -2550,9 +2555,16 @@ class JobManager:
         temp=output_dir/'.render.partial.mp4';dest=output_dir/(video.stem+'_subtitled.mp4')
         ass=output_dir/'.render.ass'
         try:
-            cues=parse_srt(subtitle.read_text(encoding='utf-8-sig'))
-            write_caption_ass(cues,ass,meta['width'],meta['height'],style,position,size)
-            command=build_subtitle_burn_command(render_input,temp,ass,meta['width'],meta['height'],style,position,quality)
+            cues,saved_design,censor_text=read_sidecar(subtitle)
+            design=normalize_design(opts.get('caption_design') or saved_design,style=style,position=position,size=size)
+            write_caption_ass(cues,ass,meta['width'],meta['height'],design=design,font_root=self.repo.root)
+            command=build_subtitle_burn_command(render_input,temp,ass,meta['width'],meta['height'],style,position,quality,font_directory=font_directory(design,self.repo.root))
+            if '-c:a' in command and meta['audio']:
+                # Copy only AAC, since the output container is MP4.
+                streams=subprocess.run(['ffprobe','-v','error','-select_streams','a:0','-show_entries','stream=codec_name','-of','default=nw=1:nk=1',str(render_input)],capture_output=True,text=True,timeout=10)
+                if streams.returncode==0 and streams.stdout.strip()=='aac':
+                    command[command.index('-c:a')+1]='copy'
+                    if '-b:a' in command:del command[command.index('-b:a'):command.index('-b:a')+2]
             self._run(command,job['id'],event,lambda line:self._time_progress(line,meta['duration']),
                       'Встраивание исправленных субтитров')
             if mute_ranges:self._apply_censor_ranges(temp,mute_ranges,job,event)
@@ -2577,16 +2589,25 @@ class JobManager:
             subtitle_copy=dest.with_suffix('.srt')
             if subtitle.resolve()!=subtitle_copy.resolve():
                 shutil.copy2(subtitle,subtitle_copy)
+            write_sidecar(subtitle_copy,cues,design,censor_text)
             if master.is_file():
                 new_master=editable_master(dest)
                 new_master.parent.mkdir(parents=True,exist_ok=True)
                 if not new_master.exists():
                     try:os.link(render_input,new_master)
                     except OSError:shutil.copy2(render_input,new_master)
-                shutil.copy2(subtitle,new_master.with_suffix('.srt'))
+                raw=cues
+                if master.with_suffix('.srt').is_file():
+                    previous,_,_=read_sidecar(master.with_suffix('.srt'))
+                    from .profanity import mask_cues
+                    # Preserve original speech when only a design was changed.
+                    if censor_text and [(c['start'],c['end'],c['text']) for c in mask_cues(previous)]==[(c['start'],c['end'],c['text']) for c in cues]:raw=previous
+                from .creator_tools import serialize_srt
+                new_master.with_suffix('.srt').write_text(serialize_srt(raw),encoding='utf-8-sig')
+                write_sidecar(new_master.with_suffix('.srt'),raw,design,censor_text)
                 if mute_ranges:shutil.copy2(censor_sidecar,new_master.with_suffix('.censor.json'))
             self._write_audit(dest,{'type':'subtitle_render','source_export_id':export['id'],
-                'subtitle_file':str(subtitle),'style':style,'position':position,'size':size,'technical':audit})
+                'subtitle_file':str(subtitle),'style':style,'position':position,'size':size,'caption_design':design,'technical':audit})
             self.repo.save_export(job['source_id'],job['id'],'subtitle_render',
                                   export['title']+' · субтитры',dest)
             self.repo.update_job(job['id'],output_path=str(dest),progress=99,
@@ -2983,6 +3004,8 @@ class JobManager:
             try:
                 from .creator_tools import serialize_srt, write_caption_ass
                 caption_opts=project.get('subtitles',{})
+                from .caption_design import normalize_design,font_directory,write_sidecar
+                design=normalize_design(caption_opts.get('design'))
                 cues=caption_opts.get('cues',[])
                 if caption_opts.get('censor_text'):
                     from .profanity import mask_cues
@@ -2990,7 +3013,7 @@ class JobManager:
                 if cues:
                     subtitle_temp.write_text(serialize_srt(cues,project['duration']),encoding='utf-8')
                     width,height={'9:16':(720,1280),'16:9':(1280,720),'1:1':(720,720)}[project['aspect']]
-                    write_caption_ass(cues,ass_temp,width,height,caption_opts.get('style','clean'),caption_opts.get('position','bottom'),caption_opts.get('size',100))
+                    write_caption_ass(cues,ass_temp,width,height,caption_opts.get('style','clean'),caption_opts.get('position','bottom'),caption_opts.get('size',100),design=design,font_root=self.repo.root)
                 from .profanity import write_mute_commands
                 audio_range=project_audio_range(project,metadata)
                 if audio_range:
@@ -2999,7 +3022,7 @@ class JobManager:
                     ranges=[r for r in ranges if r['end']-r['start']>=.025]
                     if ranges:write_mute_commands(censor_temp,ranges,project['duration'],offset=first)
                 command=build_project_command(project,paths,temp,metadata,subtitles_file=ass_temp if cues else None,
-                                              censor_file=censor_temp if censor_temp.is_file() else None)
+                                              censor_file=censor_temp if censor_temp.is_file() else None,font_directory=font_directory(design,self.repo.root) if cues else None)
                 def project_progress(line):
                     if line == 'progress=end':return 99
                     if line.startswith('out_time_ms='):
@@ -3020,7 +3043,9 @@ class JobManager:
                     if output.is_file() and output.stat().st_size==0:output.unlink(missing_ok=True)
                     raise
                 self.repo.update_job(job['id'],output_path=str(output),progress=99,message='Сохранение готового MP4')
-                if subtitle_temp.is_file():subtitle_temp.replace(output.with_suffix('.srt'))
+                if subtitle_temp.is_file():
+                    subtitle_temp.replace(output.with_suffix('.srt'))
+                    write_sidecar(output.with_suffix('.srt'),cues,design,caption_opts.get('censor_text'))
                 self.repo.save_export(job['source_id'],job['id'],'timeline',output.stem,output)
                 self.repo.save_plan(job['source_id'],opts,{'project':project,'mode':'multitrack_project',
                     'warnings':[],'metrics':{'track_count':len(project['tracks']),
