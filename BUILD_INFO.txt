@@ -1,4 +1,4 @@
-Twitch AI Clipper 0.40.5 / Windows x64
-Baseline: 0.40.4 Windows bundle.
-Changes: exact inward-rounded webcam rectangle, real-frame consensus trim of persistent nearly black strips, independent output sizing, crop-only preview, preserve pinned crop, optional result detail. Prior transitions, AI, workflow and long digest preserved.
+Twitch AI Clipper 0.40.6 / Windows x64
+Baseline: 0.40.4 Windows vendor bundle; 0.40.5 source.
+Changes: opt-in speech-paced Shorts; exact word timing and source interval remap, audio/video cuts and editable captions/censor ranges, reported savings. Long editing unchanged.
 Native Windows/Twitch run not tested.
