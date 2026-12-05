@@ -13,9 +13,12 @@ jobs:
   compile:
     if: github.ref == 'refs/heads/migration'
     runs-on: windows-2022
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.9'
       - name: Critical editorial scoring gate
         shell: pwsh
         run: |
@@ -64,3 +67,18 @@ jobs:
           path: native/build/screenshots/*.png
           if-no-files-found: error
           retention-days: 7
+      - name: Assemble portable Windows runtime
+        if: github.ref == 'refs/heads/migration'
+        shell: pwsh
+        run: python native/package_windows.py
+      - name: Critical packaged application test
+        shell: pwsh
+        run: python native/test_package.py
+      - name: Publish complete Native Windows ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: Clipper_Native_0.50.0-alpha.7.1_Windows_x64
+          path: native/build/package/
+          compression-level: 1
+          if-no-files-found: error
+          retention-days: 30

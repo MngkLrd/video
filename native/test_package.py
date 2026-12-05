@@ -1,0 +1,31 @@
+"""Verify the assembled Windows product, not just development executables."""
+import json, os, subprocess, sys, tempfile, time, urllib.request
+from pathlib import Path
+ROOT=Path(__file__).resolve().parents[1]
+pkg=ROOT/'native/build/package'
+runtime=pkg/'runtime'
+with tempfile.TemporaryDirectory(prefix='native-qa-') as temp:
+    temp=Path(temp)
+    env={**os.environ,'CLIPPER_ROOT':str(pkg),'CLIPPER_DATA_DIR':str(temp/'data'),'CLIPPER_SHARED_LIBRARY':str(temp/'library'),
+         'CLIPPER_PYTHON':str(runtime/'python.exe'),'CLIPPER_QT_LOG':str(temp/'qt.log'),
+         'QT_QPA_PLATFORM':'offscreen','QT_QUICK_BACKEND':'software',
+         'PATH':str(runtime/'ffmpeg')+os.pathsep+str(runtime)+os.pathsep+os.environ.get('PATH','')}
+    # Native Rust launcher -> actual packaged backend -> Qt async connection.
+    p=subprocess.run([str(pkg/'ClipperNative.exe'),'--package-smoke'],env=env,cwd=pkg,timeout=55,capture_output=True,text=True)
+    print(p.stdout,p.stderr)
+    if (temp/'qt.log').is_file():print((temp/'qt.log').read_text(encoding='utf-8',errors='replace')[-4000:])
+    if p.returncode:
+        log=temp/'data/native-backend.log'
+        if log.is_file():print(log.read_text(encoding='utf-8',errors='replace')[-5000:])
+        raise RuntimeError(f'Native package startup failed: {p.returncode}')
+    ff=runtime/'ffmpeg/ffmpeg.exe';probe=runtime/'ffmpeg/ffprobe.exe'
+    src=temp/'source.mp4';out=temp/'export.mp4'
+    subprocess.run([str(ff),'-v','error','-y','-f','lavfi','-i','testsrc2=size=320x240:rate=25','-f','lavfi','-i','sine=frequency=440:sample_rate=16000','-t','4','-c:v','libx264','-c:a','aac',str(src)],check=True,timeout=40)
+    subprocess.run([str(ff),'-v','error','-y','-i',str(src),'-vf','scale=240:320','-af','afftdn=nf=-25,acompressor,alimiter','-c:v','libx264','-c:a','aac',str(out)],check=True,timeout=40)
+    meta=json.loads(subprocess.check_output([str(probe),'-v','error','-show_streams','-show_format','-of','json',str(out)]))
+    assert {s['codec_type'] for s in meta['streams']}=={'audio','video'}
+    assert 3.8<float(meta['format']['duration'])<4.2
+    # Real Tiny model load and transcription on a short synthetic audio track.
+    script="from faster_whisper import WhisperModel; import sys; m=WhisperModel(sys.argv[1],device='cpu',compute_type='int8'); s,i=m.transcribe(sys.argv[2],language='en',vad_filter=True); list(s); print('Whisper Tiny inference OK')"
+    subprocess.run([str(runtime/'python.exe'),'-X','utf8','-c',script,str(pkg/'AppPayload/models/whisper/tiny'),str(src)],env=env,check=True,timeout=90)
+print('Critical package gate OK: launcher/backend/Qt, FFmpeg render, Tiny inference.')

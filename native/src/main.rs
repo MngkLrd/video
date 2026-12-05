@@ -51,7 +51,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let host = env::var_os("CLIPPER_QT_HOST").map(PathBuf::from)
         .unwrap_or_else(|| exe.parent().unwrap().join(if cfg!(windows) { "ClipperStudio.exe" } else { "ClipperStudio" }));
     if !host.is_file() { return Err(format!("Qt host not found: {}", host.display()).into()); }
-    let path = env::join_paths(std::iter::once(runtime.join("ffmpeg"))
+    let path = env::join_paths([runtime.clone(),runtime.join("ffmpeg"),runtime.join("site-packages/numpy.libs"),runtime.join("site-packages/av.libs")].into_iter()
         .chain(env::split_paths(&env::var_os("PATH").unwrap_or_default())))?;
     let mut command = Command::new(python);
     command.args(["-X", "utf8", "-u"]).arg(payload.join("desktop_backend.py")).arg(&data)
@@ -78,7 +78,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     });
     let address = rx.recv_timeout(Duration::from_secs(20))
         .map_err(|e| format!("Backend not ready: {e}; {}", data.join("native-backend.log").display()))?;
-    let mut ui = Command::new(host).arg("--backend").arg(address).env("CLIPPER_NATIVE_DATA_DIR",&data).spawn()?;
+    let mut ui_command=Command::new(host);
+    ui_command.arg("--backend").arg(address).env("CLIPPER_NATIVE_DATA_DIR",&data);
+    if env::args().any(|a| a=="--package-smoke") {ui_command.arg("--connected-smoke");}
+    let mut ui=ui_command.spawn()?;
     loop {
         if let Some(status) = ui.try_wait()? {
             if !status.success() { return Err(format!("Qt host exited: {status}").into()); }

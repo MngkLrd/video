@@ -11,7 +11,7 @@ ApplicationWindow {
     height: 900
     minimumWidth: 960
     minimumHeight: 640
-    title: "Clipper · Native 0.50.0 alpha 7"
+    title: "Clipper · Native 0.50.0 alpha 7.1"
     color: "#15171b"
     palette.window: "#15171b"
     palette.windowText: "#e5e8ed"

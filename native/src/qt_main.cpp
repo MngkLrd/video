@@ -1,4 +1,6 @@
 #include <QGuiApplication>
+#include <QFontDatabase>
+#include <QFontMetrics>
 #include <QQuickWindow>
 #include <QImage>
 #include <QQmlApplicationEngine>
@@ -572,6 +574,15 @@ int main(int argc, char **argv) {
     if (qEnvironmentVariableIsSet("CLIPPER_QT_LOG")) qInstallMessageHandler(smokeLog);
     QGuiApplication app(argc, argv);
     app.setApplicationName("ClipperNative");
+    const auto fontPath=QDir(QCoreApplication::applicationDirPath()).filePath("AppPayload/caption_fonts/NotoSans-Bold.ttf");
+    const int fontId=QFontDatabase::addApplicationFont(fontPath);
+    if(fontId>=0){
+        const auto families=QFontDatabase::applicationFontFamilies(fontId);
+        if(!families.isEmpty()){
+            QFont f=app.font();f.setFamily(families.first());app.setFont(f);
+            if(!QFontMetrics(f).inFontUcs4(0x0410))qWarning("Packaged font lacks Cyrillic glyph");
+        }
+    }
     qmlRegisterType<NativeAudioVoice>("Clipper.Native",1,0,"NativeAudioVoice");
     QQuickStyle::setStyle("Fusion");
     QCommandLineParser parser;
@@ -579,6 +590,7 @@ int main(int argc, char **argv) {
     parser.addOption({"backend","Loopback engine address","url"});
     parser.addOption({"smoke","Load the QML window and exit without starting jobs"});
     parser.addOption({"screenshots","Save actual Qt screenshots in smoke mode","directory"});
+    parser.addOption({"connected-smoke","Check actual backend connection then exit"});
     parser.process(app);
     QUrl base(parser.value("backend"));
     const bool smoke = parser.isSet("smoke");
@@ -611,6 +623,7 @@ int main(int argc, char **argv) {
             });
         });
     } else if (smoke) QTimer::singleShot(500, &app, &QCoreApplication::quit);
+    if(parser.isSet("connected-smoke")) QTimer::singleShot(6000,&app,[&app,&backend,fontId]{app.exit(backend.connected()&&fontId>=0?0:5);});
     return app.exec();
 }
 #include "qt_main.moc"

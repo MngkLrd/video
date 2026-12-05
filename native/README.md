@@ -1,4 +1,6 @@
-# Clipper Native — 0.50.0 alpha 7
+# Clipper Native — 0.50.0 alpha 7.1
+
+Windows package uses the Native-only CI workflow. An independent portable Python runtime is reconstructed from official distributions when the original pinned vendor ZIP is unavailable. FFmpeg 8.0.1 is pinned by archive SHA256 and upstream source revision; the verified Tiny model is included. This is a new runtime baseline, not a byte-identical copy of 0.41.0. Qwen/Ollama models remain optional and can be installed from AI settings. No main-branch source or release is changed.
 
 ## Editorial selection revision 3 (development)
 Automatic production now ranks independent Shorts and long edits from shared evidence: anger/conflict/expression cues and coherent monologues for Shorts, screen activity and/or connected speech for long edits. Auto uses cached/installed Whisper when available and lightweight visual sampling; Twitch uses streamed audio and bounded storyboard retrieval, with honest degradation when unavailable. No additional mode or mandatory Qwen call. Existing raw feature caches are reused; candidate revision is bumped. Digest no longer caps action at 30%. Flags are heuristic evidence, not verified emotions/speaker identities or specific game events; real VOD quality and timing remain untested.
