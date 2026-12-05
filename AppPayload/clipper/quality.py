@@ -48,7 +48,7 @@ def _stream_duration(stream: dict) -> float | None:
 def verify_mp4(path: Path, expected_seconds: float, aspect: str, has_audio: bool,
                duration_tolerance: float = 0.5, sample_decode: bool = False,
                expected_fps: tuple[int, int] | None = None,
-               expected_audio_range: tuple[float, float] | None = None, *, resolution: int=720) -> dict:
+               expected_audio_range: tuple[float, float] | None = None, *, resolution: int=720,strict_av: bool=False) -> dict:
     """Verify actual MP4 streams, not just file existence.
 
     Short exports are fully decoded. Longer exports are sampled at the head,
@@ -104,6 +104,11 @@ def verify_mp4(path: Path, expected_seconds: float, aspect: str, has_audio: bool
     audio_duration=_stream_duration(audio) if audio else None
     if audio and audio_duration is not None and audio_duration>expected_seconds+max(.25,allowed):
         raise RuntimeError('Контроль качества: звуковая дорожка длиннее монтажной последовательности.')
+    if strict_av and has_audio:
+        # Compare ends of actual A/V streams, not just the container duration.
+        tolerance=max(.30,min(2.,expected_seconds*.0015))
+        if audio_duration is None or video_duration is None or abs(audio_duration-video_duration)>tolerance:
+            raise RuntimeError('Контроль длинного видео: аудио и видео различаются по длительности.')
     skew_ms=None
     expected_audio_skew_ms=None
     if audio:
@@ -151,6 +156,8 @@ def verify_mp4(path: Path, expected_seconds: float, aspect: str, has_audio: bool
                     raise RuntimeError('Контроль качества: ошибка декодирования фрагмента: '+result.stderr[-240:])
                 decoded.append(round(sec,3))
 
+    if strict_av and has_audio and skew_ms is not None and abs(skew_ms)>120:
+        raise RuntimeError('Контроль длинного видео: начало звука смещено относительно кадра.')
     sync_warning_offset=expected_audio_skew_ms if expected_audio_skew_ms is not None else skew_ms
     return {
         'ok':True,'scope':'ffprobe_streams_and_'+decode_mode,

@@ -1,3 +1,3 @@
-Twitch AI Clipper 0.40.9
-Fixed split-screen webcam layout
+Twitch AI Clipper 0.41.0
+Long-form production and bounded lookahead
 Windows Desktop x64

@@ -1,4 +1,4 @@
-Twitch AI Clipper 0.40.9 / Windows x64
-Baseline: 0.40.4 Windows vendor bundle; 0.40.8 source.
-Changes: opt-in fixed top-third split screen with edge-to-edge camera and disabled overlay sizing/border controls.
+Twitch AI Clipper 0.41.0 / Windows x64
+Baseline: Git 0.40.9; pinned 0.40.4 Windows vendor bundle.
+Changes: coherent long-form digest, contextual review, bounded HQ lookahead, measured Windows decode selection for staged exports, strict A/V QA.
 Native Windows/Twitch not tested.

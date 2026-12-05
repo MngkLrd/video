@@ -13,6 +13,7 @@ import sys
 import threading
 import tempfile
 import time
+from contextlib import ExitStack
 from dataclasses import replace
 from pathlib import Path
 
@@ -195,6 +196,7 @@ class JobManager:
             self._twitch_media=None
             self._webcam_layouts={}
             self.job_encoding=[];self.job_encoder=None;self.encoder_fallback=""
+            self._decode_policy={}
             outputs=None
             self._production_timings={}
             self._production_began=time.monotonic()
@@ -307,6 +309,7 @@ class JobManager:
             {'schema':2,'files':files,'long_duration':sum(f['duration'] for f in files if f['kind']=='long'),
              'short_count':sum(f['kind']=='short' for f in files),'webcam_total_parts':cam_total,'webcam_missing_parts':cam_missing,
              'encoders':sorted(set(self.job_encoding)),'encoder_fallback':self.encoder_fallback,
+             'decoder_policies':list(getattr(self,'_decode_policy',{}).values()),
              'semantic_warning':bool(getattr(self,'_ollama_failed',False) or getattr(self,'_ollama_partial',0)),
              'analysis_cache':self._feature_summary(),
              'phase_seconds':{**self._production_timings,'verification':round(time.monotonic()-verification_began,2),
@@ -407,14 +410,14 @@ class JobManager:
         if any(r.get('semantic_status')=='unavailable' for r in result):self._ollama_failed=True
         return result
 
-    def _conversation_rank(self,rows,source_id,opts,event):
+    def _conversation_rank(self,rows,source_id,opts,event,contexts=None):
         if not rows or not opts.get('review_ollama'):return rows
         from .conversation_semantics import review_conversation
         model=opts.get('ollama_model','qwen2.5:3b')
         from .analysis_cache import ollama_identity
         result=review_conversation(rows,model,lambda:event.is_set() or self.stop.is_set(),
             status=self._ollama_status,recover=lambda:self._recover_ollama(model,event),
-            prepare=lambda:self._warm_ollama(model,event),brief=opts.get('editorial_brief',''),digest=opts.get('long_mode')=='digest',feature_cache=self._features(opts),identity=ollama_identity(model))
+            prepare=lambda:self._warm_ollama(model,event),brief=opts.get('editorial_brief',''),digest=opts.get('long_mode')=='digest',feature_cache=self._features(opts),identity=ollama_identity(model),contexts=contexts)
         self._ollama_partial=getattr(self,'_ollama_partial',0)+sum(c.get('mode')!='ollama_reviewed' for c in result)
         if any(c.get('semantic_status')=='unavailable' for c in result):self._ollama_failed=True
         return result
@@ -430,7 +433,9 @@ class JobManager:
             budget=min(48,max(12,int(target/60)*2))
             indexes=review_subset(units,a,b,target,budget)
             self.repo.update_job(job['id'],progress=71,message=f'Выжимка: Qwen проверяет {len(indexes)} глав из {len(units)}')
-            reviewed=self._conversation_rank([units[i] for i in indexes],source['id'],opts,event)
+            from .conversation_semantics import semantic_context
+            reviewed=self._conversation_rank([units[i] for i in indexes],source['id'],opts,event,
+                 contexts=[semantic_context(units,i) for i in indexes])
             for i,row in zip(indexes,reviewed):units[i]=row
         if event.is_set() or self.stop.is_set():raise Cancelled()
         self.repo.update_job(job['id'],progress=73,message='Выжимка: распределяю хронометраж по всей записи')
@@ -553,8 +558,38 @@ class JobManager:
         self.job_encoding.append(encoder)
         return result
 
+    def _long_render(self,cmd,job,event,meta,source,start,message,progress):
+        from .hardware import choose_long_decoder,decoder_args
+        cancelled=lambda:event.is_set() or self.stop.is_set()
+        key=(meta.get('codec_name'),meta.get('profile'),meta.get('pix_fmt'),meta.get('width'),meta.get('height'))
+        policy=getattr(self,'_decode_policy',None)
+        if policy is None:policy=self._decode_policy={}
+        if key not in policy:
+            self.repo.update_job(job['id'],message='Длинный монтаж: проверка декодирования исходника')
+            policy[key]=choose_long_decoder(cmd[0],source,start,cancelled,preference=self.encoder_preference)
+        decision=policy[key]
+        if decision['decoder']=='d3d11va':
+            # Keep decode failure separate from the hardware encoder's own
+            # fallback; otherwise a decode problem permanently disables AMF.
+            try:
+                from .hardware import select_encoder,rewrite_encoder,LABELS
+                if self.job_encoder is None:
+                    self.job_encoder=select_encoder(self.encoder_preference,cmd[0])
+                    if self.job_encoder=='libx264' and self.encoder_preference!='cpu':self.encoder_fallback='Нет доступного аппаратного кодировщика; CPU'
+                encoder=self.job_encoder
+                self._run_process(decoder_args(rewrite_encoder(cmd,encoder),'d3d11va'),job['id'],event,progress,
+                    message+' · D3D11VA + '+LABELS[encoder])
+                self.job_encoding.append(encoder)
+                return
+            except (Cancelled,InterruptedError):raise
+            except RuntimeError:
+                decision['decoder']='cpu';decision['reason']='render_fallback'
+                Path(cmd[-1]).unlink(missing_ok=True)
+                self.repo.update_job(job['id'],message='Аппаратное декодирование недоступно; повтор только этой сцены на CPU')
+        self._run(cmd,job['id'],event,progress,message)
+
     def _run_process(self, cmd: list[str], ident: str, event: threading.Event,
-             percent_parser, complete_message: str):
+             percent_parser, complete_message: str, *, background=False):
         flags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
         is_ffmpeg=Path(cmd[0]).stem.lower()=='ffmpeg'
         if os.name=='nt' and is_ffmpeg:flags |= subprocess.BELOW_NORMAL_PRIORITY_CLASS
@@ -572,7 +607,9 @@ class JobManager:
             hard_limit=max(100,min(1800,45+3*(float(seconds[1])-float(seconds[0]))))
         cancelled=lambda:event.is_set() or self.stop.is_set()
         tail=[]; output_file=None; last_percent=-1
-        self.repo.update_job(ident,message=complete_message+' · запускаю процесс')
+        def report(**changes):
+            if not background:self.repo.update_job(ident,**changes)
+        report(message=complete_message+' · запускаю процесс')
         with tempfile.TemporaryDirectory(prefix='clipper_process_',ignore_cleanup_errors=True) as tmp:
             output=Path(tmp)/'output.log'
             def spawn():
@@ -581,9 +618,10 @@ class JobManager:
                                             creationflags=flags,**process_options())
             try:
                 guard=launch(spawn,cancelled=cancelled,timeout=25,
-                             status=lambda m:self.repo.update_job(ident,message=complete_message+' · '+m))
+                             status=lambda m:report(message=complete_message+' · '+m))
             except InterruptedError:raise Cancelled()
-            process=guard.proc;self.active_process=process
+            process=guard.proc
+            if not background:self.active_process=process
             began=last_activity=time.monotonic();last_note=began-4
             metrics={};last_line='';initial_progress=int((self.repo.get('jobs',ident) or {}).get('progress',0))
             try:
@@ -607,7 +645,7 @@ class JobManager:
                                 if percent>last_percent:
                                     last_activity=now
                                     last_percent=percent
-                                    self.repo.update_job(ident,progress=max(initial_progress,percent),
+                                    report(progress=max(initial_progress,percent),
                                                          message=f'{complete_message}: {percent}%')
                                     last_note=now
                             # FFmpeg -progress fields; identical periodic heartbeats
@@ -630,7 +668,7 @@ class JobManager:
                             raise RuntimeError(f'{complete_message}: операция не завершилась вовремя ({hard_limit:.0f} сек).')
                         if now-last_note>=3:
                             suffix=f'{last_percent}%' if last_percent>=0 else f'{now-began:.0f} сек'
-                            self.repo.update_job(ident,message=f'{complete_message} · {suffix} · без новых данных {now-last_activity:.0f} сек')
+                            report(message=f'{complete_message} · {suffix} · без новых данных {now-last_activity:.0f} сек')
                             last_note=now
                         if line is None:time.sleep(.15)
                 if cancelled():raise Cancelled()
@@ -639,7 +677,7 @@ class JobManager:
                 return output_file
             finally:
                 guard.close()
-                if self.active_process is process:self.active_process=None
+                if not background and self.active_process is process:self.active_process=None
 
     def _download(self, job: dict, event: threading.Event):
         source = self.repo.get('sources', job['source_id'])
@@ -682,13 +720,14 @@ class JobManager:
         self.repo.update_job(job['id'],progress=99,message='Длительность и название получены')
 
     def _section_download(self, source: dict, folder: Path, start: float, end: float,
-                          job: dict, event: threading.Event, prefix: str, quality='best') -> Path:
+                          job: dict, event: threading.Event, prefix: str, quality='best', *, background=False) -> Path:
         if not shutil.which('ffmpeg'):
             raise RuntimeError('Для выборочной загрузки требуется FFmpeg.')
         try: import yt_dlp
         except ImportError: raise RuntimeError('Нужен yt-dlp. Запустите install_tools_windows.bat.')
         folder.mkdir(parents=True, exist_ok=True)
-        def stage(msg):self.repo.update_job(job['id'],message=msg)
+        def stage(msg):
+            if not background:self.repo.update_job(job['id'],message=msg)
         def cancelled():return event.is_set() or self.stop.is_set()
         # Each attempt gets its own temporary destination. A failed no-part
         # download can never be mistaken for a complete clip on retry.
@@ -711,10 +750,11 @@ class JobManager:
                 cmd=section_command(url,work,start,end,quality,prefix,info_file=manifest)
                 stage(f'Twitch: скачиваю фрагмент {start:.0f}–{end:.0f} сек · попытка {attempt+1}/2')
                 try:
-                    output=self._run(cmd,job['id'],event,lambda line:None,
-                                      f'Загрузка {start:.0f}–{end:.0f} сек')
+                    output=(self._run_process(cmd,job['id'],event,lambda line:None,
+                                      f'Загрузка {start:.0f}–{end:.0f} сек',background=True) if background else
+                            self._run(cmd,job['id'],event,lambda line:None,f'Загрузка {start:.0f}–{end:.0f} сек'))
                     piece=find_section_file(work,prefix,output)
-                    measured=probe_video(piece)
+                    measured=probe_video(piece,cancelled=cancelled)
                     if measured['duration']<max(1.,end-start-2.5):
                         raise RuntimeError('Загрузка дала неполный фрагмент.')
                     if cancelled():raise Cancelled()
@@ -1635,7 +1675,7 @@ class JobManager:
             if episode_mode and resumed_until>=range_end-.25:self.repo.update_job(job['id'],progress=67,message='Готовый анализ VOD найден: повторная загрузка не нужна')
             data.update({'preview':snapshot,'active_job_id':job['id']})
             atomic_write_json(checkpoint,data)
-        with tempfile.TemporaryDirectory(prefix='vod_scan_',dir=self.repo.root) as tmp:
+        with tempfile.TemporaryDirectory(prefix='vod_scan_',dir=self.repo.root) as tmp, ExitStack() as pipeline_cleanup:
             root=Path(tmp)
             if scan_mode=='fast_audio':
                 self.repo.update_job(job['id'],progress=min(67,max(2,round(2+65*max(0,resumed_until-range_start)/max(1.,range_duration)))),message='Аудио: проверяю сохранённые блоки')
@@ -1939,12 +1979,14 @@ class JobManager:
                 if semantic:units=self._conversation_rank(units,source['id'],opts,event)
                 plan=select_chapters(units,range_start,range_end,opts.get('retain_percent',70),opts.get('conversation_focus','talk'))
             if digest_mode:
+                digest_began=time.monotonic()
                 visual=[];visual_warning=''
                 if scan_genre!='talk':
                     visual_path=checkpoint.with_suffix('.digest_visual.json')
                     if force_refresh:visual_path.unlink(missing_ok=True);visual_path.with_suffix('.partial.json').unlink(missing_ok=True)
                     visual,visual_warning=self._digest_remote_visual(job,source,resolved,range_start,range_end,event,visual_path)
                 plan=self._digest_plan(job,source,opts,event,all_words,activity_levels,visual,range_start,range_end,digest_stats,visual_warning,publish_candidates)
+                stage_times['digest_selection']=round(time.monotonic()-digest_began,2)
             if semantic and not (conversation or digest_mode) and plan['scenes'] and opts.get('factory_mode')!='reverse':
                 self.repo.update_job(job['id'],progress=72,message='Независимая проверка завершённости реплик')
                 plan=self._semantic_screen(plan,opts.get('ollama_model','qwen2.5:3b'),event)
@@ -1996,19 +2038,37 @@ class JobManager:
                     try:hq_files[index][0].unlink(missing_ok=True)
                     except OSError:return
                     hq_files.pop(index,None)
+            long_seconds=sum(c['end']-c['start'] for c in plan['scenes'])
+            staged_long=bool(plan['scenes'] and opts.get('production') and max(long_seconds,float(plan['metrics'].get('target_seconds',0)))>=1200)
+            pipeline=None
+            def fetch_hq(index,token,background=False):
+                span=union[index]
+                if shutil.disk_usage(root).free<300*1024*1024:
+                    raise RuntimeError('На диске недостаточно места для временного фрагмента HQ.')
+                kwargs={'background':True} if background else {}
+                downloaded=self._section_download(source,root,span.start,span.end,job,token,f'hq{index:04}',**kwargs)
+                try:
+                    info=probe_video(downloaded,cancelled=lambda:token.is_set() or self.stop.is_set())
+                    if info['duration']<span.seconds-2.5:
+                        raise RuntimeError('HQ-отрезок неполный: проверьте Twitch seek и повторите задачу.')
+                    return downloaded,info
+                except BaseException:
+                    downloaded.unlink(missing_ok=True)
+                    raise
+            if staged_long:
+                from .render_pipeline import Lookahead
+                pipeline=Lookahead(event,lambda index,token:fetch_hq(index,token,True))
+                pipeline_cleanup.callback(pipeline.close)
             def cached_scene(scene):
                 nonlocal cache_hits,download_count
                 a,b=validate_section(scene['start'],scene['end'],max_seconds=600)
                 index,span=covering_range(union,a,b)
                 if index not in hq_files:
-                    if shutil.disk_usage(root).free<300*1024*1024:
-                        raise RuntimeError('На диске недостаточно места для временного фрагмента HQ.')
-                    downloaded=self._section_download(source,root,span.start,span.end,job,event,
-                        f'hq{index:04}')
-                    info=probe_video(downloaded)
-                    if info['duration']<span.seconds-2.5:
-                        raise RuntimeError('HQ-отрезок неполный: проверьте Twitch seek и повторите задачу.')
-                    hq_files[index]=(downloaded,info)
+                    fetched=None
+                    if pipeline and pipeline.pending and pipeline.pending[0]==index:
+                        self.repo.update_job(job['id'],message='Twitch: ожидаю следующий заранее загруженный фрагмент')
+                        fetched=pipeline.take(index)
+                    hq_files[index]=fetched if fetched is not None else fetch_hq(index,event)
                     download_count+=1
                 else:cache_hits+=1
                 downloaded,info=hq_files[index]
@@ -2021,7 +2081,7 @@ class JobManager:
             long_file=None
             join_report=None
             fast_assembly_error=None
-            if plan['scenes'] and not conversation and opts.get('assembly_mode','legacy')=='auto':
+            if plan['scenes'] and not conversation and not staged_long and opts.get('assembly_mode','legacy')=='auto':
                 long_committed=False
                 try:
                     edit_items=[]
@@ -2051,6 +2111,8 @@ class JobManager:
                     draft.replace(long_file)
                     long_committed=True
                     self._record_long_censor(long_file,opts,job,event)
+                    if staged_long and opts.get('censor_profanity'):
+                        verify_mp4(long_file,sum(a['duration'] for a in audits),long_aspect,audits[0]['audio'],resolution=resolution,strict_av=True)
                     export_id=self.repo.save_export(source['id'],job['id'],'long','Длинная подборка',long_file)
                     published.append({'id':export_id,'type':'long','path':str(long_file),'title':'Длинная подборка'})
                     stage_times['factory_onepass_success']=True
@@ -2067,21 +2129,33 @@ class JobManager:
                     long_file=None
                     self.repo.update_job(job['id'],message='Быстрая сборка недоступна; безопасный монтаж по сценам')
             if long_file is None:
+                long_done_seconds=0.
+                render_span=22*len(plan['scenes'])/max(1,total)
                 for i,scene in enumerate(plan['scenes']):
                     if cancelled():raise Cancelled()
                     downloaded,info,interval=cached_scene(scene)
+                    if pipeline and i+1<len(plan['scenes']):
+                        following=plan['scenes'][i+1]
+                        follow_index,_=covering_range(union,float(following['start']),float(following['end']))
+                        if follow_index not in hq_files:pipeline.schedule(follow_index)
                     duration=interval['end']-interval['start']
                     ready=root/f'part_{i:04}.mp4'
                     cmd=render_command(str(downloaded),str(ready),interval,
                         long_aspect,opts.get('framing','contain'),opts.get('quality','fast'),
                         has_audio=info['audio'],smart_audio=True,resolution=resolution,
                         picture=opts if opts.get('production') else None,source_size=(info['width'],info['height']))
-                    self._run(cmd,job['id'],event,lambda line:None,f'Длинная нарезка: сцена {i+1}')
-                    audits.append(verify_mp4(ready,duration,long_aspect,info['audio'],resolution=resolution))
+                    def piece_progress(line):
+                        p=self._time_progress(line,duration)
+                        return None if p is None else 75+render_span*(long_done_seconds+duration*min(100,max(0,p))/100)/max(1,long_seconds)
+                    if staged_long:
+                        self._long_render(cmd,job,event,info,downloaded,interval['start'],f'Длинная нарезка: сцена {i+1}',piece_progress)
+                    else:self._run(cmd,job['id'],event,lambda line:None,f'Длинная нарезка: сцена {i+1}')
+                    audits.append(verify_mp4(ready,duration,long_aspect,info['audio'],resolution=resolution,strict_av=staged_long))
+                    long_done_seconds+=scene['end']-scene['start']
                     parts.append(ready)
                     release_hq(scene)
                     done+=1
-                    self.repo.update_job(job['id'],progress=round(75+22*done/max(1,total)),
+                    self.repo.update_job(job['id'],progress=round(75+render_span*long_done_seconds/max(1,long_seconds)),
                                          message=f'Смонтировано {done}/{total}')
                 if parts:
                     manifest=root/'long_manifest.txt';manifest.write_text(concat_manifest(parts),encoding='utf-8')
@@ -2091,12 +2165,14 @@ class JobManager:
                         self._run(['ffmpeg','-hide_banner','-nostdin','-y','-loglevel','error','-f','concat','-safe','0','-i',str(manifest),
                                    '-c','copy','-movflags','+faststart',str(draft)],job['id'],event,lambda line:None,'Сборка подборки')
                         verify_mp4(draft,sum(a['duration'] for a in audits),long_aspect,
-                                   audits[0]['audio'],duration_tolerance=max(6,len(parts)*.4),sample_decode=True,resolution=resolution)
+                                   audits[0]['audio'],duration_tolerance=max(6,len(parts)*.4),sample_decode=True,resolution=resolution,strict_av=staged_long)
                         join_report=verify_join_decoding(draft,[a['duration'] for a in audits]) if len(parts)>1 else None
                         if cancelled():raise Cancelled()
                         draft.replace(long_file)
                     finally:draft.unlink(missing_ok=True)
                     self._record_long_censor(long_file,opts,job,event)
+                    if staged_long and opts.get('censor_profanity'):
+                        verify_mp4(long_file,sum(a['duration'] for a in audits),long_aspect,audits[0]['audio'],resolution=resolution,strict_av=True)
                     export_id=self.repo.save_export(source['id'],job['id'],'long','Длинная подборка',long_file)
                     published.append({'id':export_id,'type':'long','path':str(long_file),'title':'Длинная подборка'})
                     for part in parts:part.unlink(missing_ok=True)
@@ -2119,6 +2195,7 @@ class JobManager:
                 done+=1
                 self.repo.update_job(job['id'],progress=round(75+22*done/max(1,total)),
                                      message=f'Смонтировано {done}/{total}')
+            if pipeline:stage_times.update(pipeline.metrics())
             stage_times['hq_regions_downloaded']=download_count
             stage_times['hq_cache_hits']=cache_hits
             atomic_write_json(folder/'exports.json',published)
@@ -2750,6 +2827,7 @@ class JobManager:
         folder.mkdir(parents=True,exist_ok=True)
         cancelled=lambda:event.is_set() or self.stop.is_set()
         plans=[];all_scenes=[];total_source=0.;total_target=0.;warnings=[];all_metrics=[]
+        long_scan_began=time.monotonic()
         for i,sid in enumerate(ids):
             if cancelled():raise Cancelled()
             src=self.repo.get('sources',sid)
@@ -2781,6 +2859,7 @@ class JobManager:
             all_scenes.extend([{**c,'title':src['name']+' · '+c['title']} for c in plan['scenes']])
         if opts.get('refresh_analysis'):self.repo.update_job(job['id'],options=json.dumps({**opts,'refresh_analysis':False},ensure_ascii=False))
         if not plans:raise ValueError('Не найдено достаточно содержательной речи; исходники сохранены.')
+        self._production_timings['analysis_and_selection']=round(time.monotonic()-long_scan_began,2)
         total=sum(c['seconds'] for c in all_scenes)
         aggregate={'scenes':all_scenes,'mode':'conversation_folder' if len(ids)>1 else 'conversation_retention',
                    'warnings':list(dict.fromkeys(warnings)), 'metrics':{'duration_seconds':round(total,3),
@@ -2794,10 +2873,11 @@ class JobManager:
                 for kind,seconds in m.get(key,{}).items():result[kind]=round(result.get(kind,0)+seconds,2)
             aggregate['metrics'][key]=result
         aggregate['metrics']['conversation_focus']=opts.get('conversation_focus','talk')
-        if digest_mode and len(all_metrics)==1:aggregate['metrics'].update(all_metrics[0]);aggregate['mode']='stream_digest_v1'
+        if digest_mode and len(all_metrics)==1:aggregate['metrics'].update(all_metrics[0]);aggregate['mode']=plans[0][1]['mode']
         summary_source={**plans[0][0],'duration':total_source}
         self._production_selection(job,summary_source,aggregate,[],int(aggregate['metrics']['candidate_count']))
         dest=folder/'conversation.mp4'
+        long_render_began=time.monotonic()
         with tempfile.TemporaryDirectory(prefix='conversation_parts_',dir=folder) as td:
             root=Path(td);parts=[]
             for i,(src,plan) in enumerate(plans):
@@ -2812,8 +2892,11 @@ class JobManager:
                 verify_mp4(temp,total,opts.get('aspect','16:9'),True,duration_tolerance=max(2.,len(all_scenes)*.1),resolution=opts.get('resolution',720))
                 if cancelled():raise Cancelled()
                 temp.replace(dest)
+        self._production_timings['render']=round(time.monotonic()-long_render_began,2)
+        censor_began=time.monotonic()
         self._record_long_censor(dest,opts,job,event)
-        audit=verify_mp4(dest,total,opts.get('aspect','16:9'),True,duration_tolerance=max(2.,len(all_scenes)*.1),resolution=opts.get('resolution',720))
+        if opts.get('censor_profanity'):self._production_timings['censor']=round(time.monotonic()-censor_began,2)
+        audit=verify_mp4(dest,total,opts.get('aspect','16:9'),True,duration_tolerance=max(2.,len(all_scenes)*.1),resolution=opts.get('resolution',720),strict_av=max(total,total_target)>=1200)
         self._write_audit(dest,{'type':'conversation_compilation','plan':aggregate,'sources':[s['name'] for s,p in plans],'technical':audit})
         export_id=self.repo.save_export(job['source_id'],job['id'],'long','Выжимка стрима' if digest_mode else 'Разговорная нарезка',dest)
         self.repo.update_job(job['id'],output_path=str(dest),progress=99,message='Готов разговорный выпуск')
@@ -3450,6 +3533,7 @@ class JobManager:
         picture=opts if opts.get('production') else None
         source_size=(meta['width'],meta['height'])
         total=sum(c['end']-c['start'] for c in scenes)
+        optimize_long=max(total,float(plan.get('metrics',{}).get('target_seconds',0)))>=1200
         outdir=dest.parent
         temp=outdir/f'.{job["id"]}.partial.mp4'
         audits=[]
@@ -3465,7 +3549,7 @@ class JobManager:
                             opts.get('quality','fast'),has_audio=has_audio,resolution=resolution,picture=picture,source_size=source_size),job['id'],event,
                             lambda line:(None if self._time_progress(line,total) is None else phase_start+phase_range*.92*min(100,self._time_progress(line,total))/100),'Сборка одним проходом')
                         technical=verify_mp4(temp,total,fmt,has_audio,
-                            duration_tolerance=max(.55,len(scenes)*.06),sample_decode=True,resolution=resolution)
+                            duration_tolerance=max(.55,len(scenes)*.06),sample_decode=True,resolution=resolution,strict_av=optimize_long)
                         joins=verify_join_decoding(temp,[c['end']-c['start'] for c in scenes]) if len(scenes)>1 else None
                         if event.is_set() or self.stop.is_set():raise Cancelled()
                         temp.replace(dest)
@@ -3480,22 +3564,31 @@ class JobManager:
                     except Exception as exc:
                         fast_error=str(exc)[:350]
                         temp.unlink(missing_ok=True)
+                rendered_seconds=0.
                 for idx,clip in enumerate(scenes):
                     if event.is_set() or self.stop.is_set():raise Cancelled()
                     part=wd/f'scene_{idx:04}.mp4'
                     cmd=render_command(source['local_path'],str(part),clip,fmt,
                                        opts.get('framing','contain'),opts.get('quality','balanced'),
                                        has_audio=has_audio,smart_audio=opts.get('smart_audio',True),resolution=resolution,picture=picture,source_size=source_size)
-                    self._run(cmd,job['id'],event,lambda line:None,f'Монтаж {idx+1}/{len(scenes)}')
-                    audits.append(verify_mp4(part,clip['end']-clip['start'],fmt,has_audio,resolution=resolution))
-                    self.repo.update_job(job['id'],progress=min(99,phase_start+int(phase_range*.9*(idx+1)/len(scenes))),
+                    seconds=clip['end']-clip['start']
+                    def piece_progress(line):
+                        p=self._time_progress(line,seconds)
+                        return None if p is None else phase_start+phase_range*.9*(rendered_seconds+seconds*min(100,max(0,p))/100)/max(1,total)
+                    if optimize_long:
+                        self._long_render(cmd,job,event,meta,source['local_path'],clip['start'],f'Монтаж {idx+1}/{len(scenes)}',piece_progress)
+                    else:self._run(cmd,job['id'],event,lambda line:None,f'Монтаж {idx+1}/{len(scenes)}')
+                    audits.append(verify_mp4(part,seconds,fmt,has_audio,resolution=resolution,strict_av=optimize_long))
+                    rendered_seconds+=seconds
+                    self.repo.update_job(job['id'],progress=min(99,phase_start+int(phase_range*.9*rendered_seconds/max(1,total))),
                                          message=f'Смонтировано сцен: {idx+1}/{len(scenes)}')
                 manifest=wd/'scenes.txt'
                 manifest.write_text(''.join(f"file 'scene_{i:04}.mp4'\n" for i in range(len(scenes))),encoding='utf-8')
                 cmd=['ffmpeg','-hide_banner','-nostdin','-y','-loglevel','error','-f','concat',
                      '-safe','1','-i',str(manifest),'-c','copy','-movflags','+faststart',str(temp)]
                 self._run(cmd,job['id'],event,lambda line:None,'Финальная сборка')
-                final=verify_mp4(temp,total,fmt,has_audio,duration_tolerance=max(2.,len(scenes)*.10),sample_decode=True,resolution=resolution)
+                final=verify_mp4(temp,total,fmt,has_audio,duration_tolerance=max(2.,len(scenes)*.10),sample_decode=True,resolution=resolution,strict_av=optimize_long)
+                joins=verify_join_decoding(temp,[a['duration'] for a in audits]) if optimize_long and len(audits)>1 else None
                 if event.is_set() or self.stop.is_set():raise Cancelled()
                 temp.replace(dest)
                 audit={'type':'compilation','source_id':source['id'],
@@ -3503,7 +3596,7 @@ class JobManager:
                        'warnings':plan['warnings'],'scenes':[
                          {'start':c['start'],'end':c['end'],'score':c['score'],
                           'title':c.get('title',''),'mode':c.get('mode','')} for c in scenes],
-                       'individual_segments_checked':len(audits),'technical':final,
+                       'individual_segments_checked':len(audits),'technical':final,'join_integrity':joins,
                        'assembly':'legacy_fallback' if fast_error else 'legacy',
                        'fast_assembly_error':fast_error,
                        'semantic_review':'text_only' if plan['mode']=='ollama_text_screen' else 'not_verified'}

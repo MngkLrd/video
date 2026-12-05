@@ -109,7 +109,7 @@ func run() error {
 	defer logFile.Close()
 	log.SetOutput(logFile)
 	defer log.SetOutput(io.Discard)
-	log.Printf("%s 0.40.9", appTitle)
+	log.Printf("%s 0.41.0", appTitle)
 
 	if err := checkWebView(root); err != nil {
 		return err
@@ -164,7 +164,7 @@ func run() error {
 	return nil
 }
 
-func windowTitle() string { return appTitle + " 0.40.9" }
+func windowTitle() string { return appTitle + " 0.41.0" }
 
 func checkWebView(root string) error {
 	version, err := webviewloader.GetInstalledVersion()
