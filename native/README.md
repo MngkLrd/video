@@ -1,4 +1,6 @@
-# Clipper Native — 0.50.0 alpha 3
+# Clipper Native — 0.50.0 alpha 4
+
+Alpha 4: native draft video composition (Qt Quick scene graph, at most four concurrent visible video layers), timeline transport, clip transforms, mirror/opacity/framing, static masks, manual transitions and webcam crop/position. Production webcam preview uses the existing bounded Smart Reframing job and mouse selection on the real captured frame. Exact effect rendering remains the existing FFmpeg path. Draft preview approximates transitions, masks and blur, has no audio mix, and does not guarantee frame accuracy or GPU acceleration on a particular driver. More than four layers are rendered on export, not in the draft preview. No speed claim.
 
 Alpha 3: separate QML timeline, up to 16 video and 8 audio tracks, clip drag/trim/split, snap, zoom, undo/redo, media import, export-result source import, native project JSON save/open, real timeline export through the 0.41.3 renderer. The player previews a selected source only, not the layered timeline. Existing audio DSP/mixer, transitions, subtitles, masks, and GPU composition are not exposed in the new editor yet. A native project stores source IDs and requires its original library/database.
 
@@ -29,4 +31,4 @@ For a different location set CLIPPER_ROOT to the directory containing AppPayload
 Build Rust and Qt; launch ClipperStudio.exe --smoke (no backend or jobs); for integration launch ClipperNative.exe with a valid runtime and confirm real backend state, import a short local fixture and queue/cancel a job. No bulk VOD or AI benchmark yet.
 
 ## Not migrated
-Manual webcam selection/preview, caption styling, production preference persistence, live capture, advanced saved-media editing, multi-track timeline, transitions, caption studio, voice recording, audio DSP/mixer, project import/export in Qt. They remain implemented in the legacy 0.41.3 sources. Do not mark the native app feature-complete. No Windows EXE release requested, no full package produced. Priority: production/optimization first; professional editor second. No changes to main or other branches.
+Caption styling, production preference persistence, live capture, advanced saved-media editing, mask keyframes/effects tracks, caption studio, voice recording, audio DSP/mixer, full-accuracy timeline preview and render-path unification. They remain implemented in the legacy 0.41.3 sources. Do not mark the native app feature-complete. No Windows EXE release requested, no full package produced. Priority: production/optimization first; professional editor second. No changes to main or other branches.

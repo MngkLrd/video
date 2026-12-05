@@ -95,8 +95,11 @@ Rectangle {
         c.source_out=Math.min(s.duration,sourceFrame(c,c.source_out))
         if(!fits(t,c)) { c.timeline_start=frame(t.clips.reduce((v,x)=>Math.max(v,endOf(x)),0)+1/30) }
         if(!fits(t,c)) {message="Материал не помещается на дорожке.";return}
-        checkpoint();t.clips.push(c);tracks=copy;activeTrack=t.id;selected=c.id;cursor=c.timeline_start
         let edit=pendingSidecars[s.id]
+        if(edit && ((edit.cues||[]).length || (edit.censor_ranges||[]).length) && (c.timeline_start!==0 || tracks.some(x=>x.clips.length))) {
+            message="Материал с субтитрами или цензурой откройте в пустом проекте, чтобы не потерять таймкоды.";return
+        }
+        checkpoint();t.clips.push(c);tracks=copy;activeTrack=t.id;selected=c.id;cursor=c.timeline_start
         if(edit && kind==="video" && c.timeline_start===0 && tracks.reduce((n,x)=>n+x.clips.length,0)===1) {
             subtitles={cues:edit.cues||[],design:edit.caption_design||{},censor_text:!!edit.caption_censor}
             censorRanges=edit.censor_ranges||[]; sidecarAnchor=timingSignature()
@@ -132,6 +135,13 @@ Rectangle {
         let left=Object.assign({},c,{source_out:cut}), right=Object.assign({},c,{id:uid("clip"),source_in:cut,timeline_start:frame(c.timeline_start+cut-c.source_in)})
         checkpoint();let copy=clone(tracks),t=copy.find(x=>x.id===selection.track.id)
         t.clips=t.clips.filter(x=>x.id!==c.id).concat([left,right]);tracks=copy;selected=right.id;message=""
+    }
+    function patchClip(id, changes) {
+        let copy=clone(tracks),t=copy.find(x=>x.clips.some(c=>c.id===id))
+        if(!t||t.locked)return
+        let n=t.clips.findIndex(c=>c.id===id), next=Object.assign({},t.clips[n],changes)
+        if(JSON.stringify(next)===JSON.stringify(t.clips[n]))return
+        checkpoint();t.clips[n]=next;tracks=copy;message=""
     }
     function toggleTrack(id,key) {
         checkpoint();let copy=clone(tracks),t=copy.find(x=>x.id===id);t[key]=!t[key];tracks=copy
@@ -306,7 +316,7 @@ Rectangle {
         }
         RowLayout {
             Layout.fillWidth:true
-            Label{Layout.fillWidth:true;text:root.sidecarsStale?"Таймкоды субтитров/цензуры устарели. Отмените правки или удалите эти данные из проекта.":root.message||"Предпросмотр исходника; композиция и аудио микс доступны при экспорте.";font.pixelSize:11;color:root.sidecarsStale?"#e8b17b":"#a1a9b5";elide:Text.ElideRight}
+            Label{Layout.fillWidth:true;text:root.sidecarsStale?"Таймкоды субтитров/цензуры устарели. Отмените правки или удалите эти данные из проекта.":root.message||"Проект: черновой видеопредпросмотр; точные эффекты и аудиомикс при экспорте.";font.pixelSize:11;color:root.sidecarsStale?"#e8b17b":"#a1a9b5";elide:Text.ElideRight}
             Button{visible:root.sidecarsStale;text:"Убрать субтитры/цензуру";onClicked:clearSidecars.open()}
         }
     }

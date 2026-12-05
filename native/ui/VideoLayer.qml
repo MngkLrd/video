@@ -1,0 +1,158 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Effects
+import QtMultimedia
+
+Item {
+    id:root
+    property var entry:null
+    property var metadata:null
+    property real clock:0
+    property bool running:false
+    readonly property var clipData:entry?entry.clip:({})
+    readonly property real elapsed:Math.max(0,clock-(clipData.timeline_start||0))
+    readonly property real length:Math.max(0,(clipData.source_out||0)-(clipData.source_in||0))
+    readonly property real transitionDuration:Math.max(.001,Math.min(clipData.transition_seconds||.35,length*.45))
+    readonly property real phase:Math.min(1,elapsed/transitionDuration)
+    readonly property string transition:clipData.transition||"cut"
+    readonly property var webcam:clipData.webcam||({})
+    readonly property var crop:webcam.crop||{x:0,y:0,w:.25,h:.25}
+    readonly property real sourceRatio:metadata&&metadata.width&&metadata.height?metadata.width/metadata.height:16/9
+    readonly property real targetMs:Math.max(0,1000*Math.min(Math.max(0,(clipData.source_out||0)-.034),(clipData.source_in||0)+elapsed))
+    property real lastSeek:-10000
+    property bool primed:false
+    property bool awaitingFrame:false
+    readonly property bool moving:running&&entry&&!entry.held
+    clip:true
+    function sync(force){
+        if(!entry||!player.seekable)return
+        let drift=Math.abs(player.position-targetMs)
+        if(force||(!moving&&Math.abs(lastSeek-targetMs)>22)||moving&&drift>260){
+            lastSeek=targetMs;player.position=targetMs
+            if(!moving&&player.playbackState===MediaPlayer.StoppedState){awaitingFrame=true;player.play()}
+        }
+        if(moving&&player.playbackState!==MediaPlayer.PlayingState){awaitingFrame=false;player.play()}
+        else if(!moving&&!awaitingFrame&&player.playbackState===MediaPlayer.PlayingState)player.pause()
+    }
+    onClockChanged:sync(false)
+    onMovingChanged:sync(true)
+    MediaPlayer {
+        id:player
+        source:root.entry?backend.mediaUrl(root.clipData.source_id,false):""
+        videoOutput:rawVideo
+        audioOutput:AudioOutput{muted:true}
+        onSourceChanged:{root.primed=false;root.awaitingFrame=false;root.lastSeek=-10000}
+        onSeekableChanged:if(seekable)root.sync(true)
+        onMediaStatusChanged:if(mediaStatus===MediaPlayer.LoadedMedia||mediaStatus===MediaPlayer.BufferedMedia)root.sync(false)
+    }
+    Connections {
+        target:rawVideo.videoSink
+        function onVideoFrameChanged(){
+            root.primed=true
+            if(root.awaitingFrame&&!root.moving){root.awaitingFrame=false;player.pause()}
+        }
+    }
+    Item {
+        id:transitionWindow
+        anchors.fill:parent;clip:true
+        opacity:root.clipData.opacity===undefined?1:root.clipData.opacity
+        Item {
+            id:reveal
+            height:parent.height
+            width:root.transition==="wipeleft"||root.transition==="wiperight"?parent.width*root.phase:parent.width
+            x:root.transition==="wipeleft"?parent.width-width:0
+            clip:true
+            Item {
+                id:scene
+                width:transitionWindow.width;height:transitionWindow.height
+                x:root.transition==="wipeleft"?-reveal.x:root.transition==="slideleft"?width*(1-root.phase):root.transition==="slideright"?-width*(1-root.phase):0
+                opacity:root.transition==="fade"||root.transition==="dissolve"?root.phase:1
+                Item {
+                    id:picture
+                    anchors.fill:parent;clip:true
+                    // A texture copy of the decoded frame is shared by the background and webcam.
+                    ShaderEffectSource {
+                        id:bgTexture; visible:false; sourceItem:rawVideo; live:true
+                        sourceRect: {
+                            let w=rawVideo.width,h=rawVideo.height,r=picture.width/Math.max(1,picture.height)
+                            let cw=Math.min(w,h*r),ch=Math.min(h,w/r)
+                            return Qt.rect((w-cw)/2,(h-ch)/2,cw,ch)
+                        }
+                        textureSize:Qt.size(Math.max(1,Math.ceil(picture.width/3)),Math.max(1,Math.ceil(picture.height/3)))
+                    }
+                    MultiEffect {
+                        anchors.fill:parent;source:bgTexture
+                        visible:root.clipData.framing==="blur_background"&&root.primed
+                        blurEnabled:true;blur:0.65;blurMax:32;brightness:-.16;saturation:-.18
+                    }
+                    Item {
+                        id:foreground
+                        property bool fill:root.clipData.framing==="crop"
+                        property real baseWidth:fill?Math.max(picture.width,picture.height*root.sourceRatio):Math.min(picture.width,picture.height*root.sourceRatio)
+                        width:baseWidth*(root.clipData.scale||1)
+                        height:width/root.sourceRatio
+                        x:(picture.width-width)/2+(root.clipData.position_x||0)*picture.width
+                        y:(picture.height-height)/2+(root.clipData.position_y||0)*picture.height
+                        transform:Scale{xScale:root.clipData.mirror?-1:1;origin.x:foreground.width/2}
+                        VideoOutput {id:rawVideo;anchors.fill:parent;fillMode:VideoOutput.Stretch}
+                        ShaderEffectSource {
+                            id:patch;visible:false;sourceItem:rawVideo;live:true
+                            sourceRect:Qt.rect(root.crop.x*rawVideo.width,root.crop.y*rawVideo.height,root.crop.w*rawVideo.width,root.crop.h*rawVideo.height)
+                            textureSize:Qt.size(16,16)
+                        }
+                        MultiEffect {
+                            visible:!!root.webcam.enabled&&!!root.webcam.mask_original&&root.primed
+                            x:root.crop.x*foreground.width;y:root.crop.y*foreground.height
+                            width:root.crop.w*foreground.width;height:root.crop.h*foreground.height
+                            source:patch;blurEnabled:true;blur:.9;blurMax:24
+                        }
+                    }
+                    ShaderEffectSource {
+                        id:camera
+                        sourceItem:rawVideo; live:true
+                        visible:!!root.webcam.enabled&&root.primed
+                        property real camRatio:root.sourceRatio*root.crop.w/Math.max(.01,root.crop.h)
+                        width:Math.min(picture.width*(root.webcam.size||.28),picture.height*.34*camRatio)
+                        height:width/camRatio
+                        x:root.webcam.position==="top-center"?(picture.width-width)/2: String(root.webcam.position||"top-right").endsWith("left")?picture.width*.025:picture.width-width-picture.width*.025
+                        y:String(root.webcam.position||"top-right").startsWith("top")?picture.width*.025:picture.height-height-picture.width*.025
+                        sourceRect:Qt.rect(root.crop.x*rawVideo.width,root.crop.y*rawVideo.height,root.crop.w*rawVideo.width,root.crop.h*rawVideo.height)
+                        transform:Scale{xScale:root.clipData.mirror?-1:1;origin.x:camera.width/2}
+                    }
+                }
+                Repeater {
+                    model:(root.clipData.masks||[]).filter(m=>m.enabled!==false)
+                    delegate:Item {
+                        id:maskArea
+                        required property var modelData
+                        x:modelData.x*scene.width;y:modelData.y*scene.height
+                        width:modelData.w*scene.width;height:modelData.h*scene.height
+                        clip:true
+                        ShaderEffectSource {
+                            id:sample; visible:false;sourceItem:picture;live:true
+                            sourceRect:Qt.rect(maskArea.x,maskArea.y,maskArea.width,maskArea.height)
+                            textureSize:Qt.size(Math.max(1,Math.round(maskArea.width/2)),Math.max(1,Math.round(maskArea.height/2)))
+                        }
+                        MultiEffect {
+                            anchors.fill:parent;source:sample;visible:maskArea.modelData.effect==="blur"
+                            blurEnabled:true;blur:Math.min(1,(maskArea.modelData.strength||18)/32);blurMax:32
+                        }
+                        ShaderEffectSource {
+                            anchors.fill:parent;sourceItem:picture;live:true;smooth:false
+                            visible:maskArea.modelData.effect==="pixelate"
+                            sourceRect:Qt.rect(maskArea.x,maskArea.y,maskArea.width,maskArea.height)
+                            textureSize:Qt.size(Math.max(1,Math.round(maskArea.width/(maskArea.modelData.strength||18))),Math.max(1,Math.round(maskArea.height/(maskArea.modelData.strength||18))))
+                        }
+                        Rectangle {
+                            anchors.fill:parent;visible:["solid","tint"].includes(maskArea.modelData.effect)
+                            color:maskArea.modelData.color||"#111111";opacity:maskArea.modelData.opacity===undefined?1:maskArea.modelData.opacity
+                            radius:maskArea.modelData.shape==="ellipse"?Math.min(width,height)/2:0
+                        }
+                    }
+                }
+                Rectangle { anchors.fill:parent;visible:["dip_black","dip_white"].includes(root.transition)&&root.phase<1;color:root.transition==="dip_white"?"white":"black";opacity:1-root.phase }
+            }
+        }
+    }
+    Label { anchors.centerIn:parent; visible:player.error!==MediaPlayer.NoError; text:player.errorString; color:"#e8b17b";wrapMode:Text.WordWrap;width:parent.width-12 }
+}

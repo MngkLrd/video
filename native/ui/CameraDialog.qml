@@ -1,0 +1,81 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+Dialog {
+    id:root
+    title:"Выбор области вебкамеры"
+    modal:true
+    width:Math.min(820,parent?parent.width-40:820)
+    anchors.centerIn:parent
+    standardButtons:Dialog.Ok|Dialog.Cancel
+    property string key:""
+    property string token:""
+    property string jobId:""
+    property bool loading:false
+    property bool reading:false
+    property string status:""
+    property var crop:null
+    property string imageData:""
+    signal applied(string key,var crop)
+    function valid(c){return c&&[c.x,c.y,c.w,c.h].every(Number.isFinite)&&c.x>=0&&c.y>=0&&c.w>=.02&&c.h>=.02&&c.x+c.w<=1.000001&&c.y+c.h<=1.000001}
+    function start(k,source,at,hint,old){
+        key=k;token=Date.now().toString()+":"+k;jobId="";loading=true;reading=false;crop=old;imageData="";status="Запрашиваем кадр…";open()
+        backend.requestCamera(Object.assign({},source,{start_seconds:at,webcam_hint:hint}),token)
+    }
+    function clamp(v){return Math.max(0,Math.min(1,v))}
+    function checkJob(){
+        if(!visible||!jobId||reading)return
+        let j=backend.jobs.find(x=>x.id===jobId)
+        if(!j)return
+        status=(j.message||"Поиск вебки")+" · "+(j.progress||0)+"%"
+        if(j.status==="completed"){reading=true;backend.cameraResult(jobId,token)}
+        else if(!["queued","running"].includes(j.status)){loading=false;jobId="";status=j.error||j.message||"Не удалось получить кадр."}
+    }
+    onOpened:standardButton(Dialog.Ok).enabled=false
+    onClosed:{if(jobId&&loading)backend.cancelCamera(jobId);token="";jobId="";loading=false;reading=false}
+    onAccepted:if(valid(crop)&&image.status===Image.Ready)applied(key,crop)
+    onCropChanged:if(visible)standardButton(Dialog.Ok).enabled=!!valid(crop)&&image.status===Image.Ready&&!loading
+    onLoadingChanged:if(visible)standardButton(Dialog.Ok).enabled=!!valid(crop)&&image.status===Image.Ready&&!loading
+    Connections {
+        target:backend
+        function onCameraQueued(t,id){if(t!==root.token||!root.visible){backend.cancelCamera(id);return}root.jobId=id;root.checkJob()}
+        function onCameraReady(t,result){if(t!==root.token||!root.visible)return;root.loading=false;root.jobId="";root.reading=false
+            root.imageData=result.preview_image?"data:image/jpeg;base64,"+result.preview_image:""
+            if(!root.valid(root.crop))root.crop=result.suggested_webcam_crop||null
+            root.status=root.imageData?"Проверьте область или выделите вебку мышью.":"Кадр не получен."
+        }
+        function onCameraFailed(t,error){if(t!==root.token||!root.visible)return;root.loading=false;root.jobId="";root.reading=false;root.status=error}
+        function onStateChanged(){root.checkJob()}
+    }
+    ColumnLayout {
+        width:parent.width;spacing:8
+        Label{text:root.status;Layout.fillWidth:true;wrapMode:Text.WordWrap}
+        BusyIndicator{running:root.loading;visible:running;Layout.alignment:Qt.AlignHCenter}
+        Rectangle {
+            Layout.fillWidth:true;Layout.preferredHeight:360;color:"#121417";clip:true
+            Image {
+                id:image;anchors.fill:parent;anchors.margins:4
+                source:root.imageData;fillMode:Image.PreserveAspectFit;cache:false
+                onStatusChanged:if(root.visible)root.standardButton(Dialog.Ok).enabled=!!root.valid(root.crop)&&status===Image.Ready&&!root.loading
+                Rectangle {
+                    visible:root.valid(root.crop)&&image.status===Image.Ready
+                    x:(image.width-image.paintedWidth)/2+(root.crop?root.crop.x:0)*image.paintedWidth
+                    y:(image.height-image.paintedHeight)/2+(root.crop?root.crop.y:0)*image.paintedHeight
+                    width:(root.crop?root.crop.w:0)*image.paintedWidth;height:(root.crop?root.crop.h:0)*image.paintedHeight
+                    color:"#3362d6c6";border.width:2;border.color:"#62d6c6"
+                }
+                MouseArea {
+                    anchors.fill:parent;enabled:image.status===Image.Ready&&!root.loading;cursorShape:Qt.CrossCursor
+                    property real sx:0;property real sy:0
+                    function nx(v){return root.clamp((v-(image.width-image.paintedWidth)/2)/Math.max(1,image.paintedWidth))}
+                    function ny(v){return root.clamp((v-(image.height-image.paintedHeight)/2)/Math.max(1,image.paintedHeight))}
+                    onPressed:m=>{sx=nx(m.x);sy=ny(m.y)}
+                    onPositionChanged:m=>{if(pressed){let x=nx(m.x),y=ny(m.y);root.crop={x:Math.min(sx,x),y:Math.min(sy,y),w:Math.abs(x-sx),h:Math.abs(y-sy)}}}
+                    onReleased:m=>{let x=nx(m.x),y=ny(m.y);if(Math.abs(x-sx)>=.02&&Math.abs(y-sy)>=.02)root.crop={x:Math.min(sx,x),y:Math.min(sy,y),w:Math.abs(x-sx),h:Math.abs(y-sy)}}
+                }
+            }
+        }
+        Label{text:root.valid(root.crop)?("Область: "+(root.crop.w*100).toFixed(1)+"% × "+(root.crop.h*100).toFixed(1)+"%"):"Выделите прямоугольник";color:"#a1a9b5"}
+    }
+}

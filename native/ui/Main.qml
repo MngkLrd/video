@@ -11,7 +11,7 @@ ApplicationWindow {
     height: 900
     minimumWidth: 960
     minimumHeight: 640
-    title: "Clipper · Native 0.50.0 alpha 3"
+    title: "Clipper · Native 0.50.0 alpha 4"
     color: "#15171b"
     palette.window: "#15171b"
     palette.windowText: "#e5e8ed"
@@ -31,6 +31,9 @@ ApplicationWindow {
     property bool previewExport: false
     property string previewTitle: ""
     property real pendingSeek: -1
+    property bool compositionMode: false
+    property var productionCrop: null
+    property string productionCropKey: ""
     readonly property color accent: "#62d6c6"
     readonly property color muted: "#a1a9b5"
     readonly property color panel: "#202329"
@@ -69,10 +72,12 @@ ApplicationWindow {
         }
     }
     function navigate(p) {
-        if (p !== 2) player.pause()
+        if (p !== 2) { player.pause(); composition.stop() }
         page = p
     }
     function showPreview(id, name, output) {
+        composition.stop()
+        compositionMode = false
         player.stop()
         pendingSeek = -1
         previewId = id
@@ -83,6 +88,9 @@ ApplicationWindow {
     function timecode(value) {
         let s = Math.max(0, Math.floor(value / 1000))
         return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0")
+    }
+    function cameraKey() {
+        return sourceMode.currentIndex === 0 ? "vod:" + vod.text.trim() : sourceMode.currentIndex === 1 ? "source:" + String(sourceSelect.currentValue || "") : ""
     }
     function rangeValue(value) {
         let t = value.trim()
@@ -97,6 +105,10 @@ ApplicationWindow {
         title: "Добавить видео"
         nameFilters: ["Видео (*.mp4 *.mkv *.mov *.webm *.avi *.m4v *.ts)", "Все файлы (*)"]
         onAccepted: backend.importLocal(selectedFile)
+    }
+    CameraDialog {
+        id: productionCamera
+        onApplied: function(key, crop) { win.productionCropKey = key; win.productionCrop = crop; webcam.checked = true }
     }
     FolderDialog { id: folderDialog; title: "Папка записей"; onAccepted: win.folderPath = backend.localFolder(selectedFolder) }
     Connections {
@@ -235,7 +247,21 @@ ApplicationWindow {
                             CheckBox { id: captions; text: "Автоматические субтитры"; visible: output.currentIndex !== 1 }
                             CheckBox { id: pacing; text: "Убрать затянутые паузы"; visible: output.currentIndex !== 1 }
                             CheckBox { id: censor; text: "Приглушить ненормативную лексику" }
-                            CheckBox { id: webcam; text: "Автоматически найти вебкамеру"; visible: output.currentIndex !== 1 }
+                            CheckBox { id: webcam; text: "Добавить вебкамеру"; visible: output.currentIndex !== 1 }
+                            RowLayout {
+                                visible: output.currentIndex !== 1 && sourceMode.currentIndex !== 2 && webcam.checked
+                                ActionButton {
+                                    text: win.productionCrop && win.productionCropKey === win.cameraKey() ? "Изменить область вебки" : "Выбрать вебку на кадре"
+                                    enabled: backend.connected && !backend.busy
+                                    onClicked: {
+                                        let key=win.cameraKey(), at=win.rangeValue(startTime.text)
+                                        if (key === "vod:" || key === "source:" || !key || isNaN(at)) { validation.text="Выберите источник и корректный таймкод."; return }
+                                        let hint=["auto","top-left","top-right","bottom-left","bottom-right","middle-left","middle-right","top-center","bottom-center"][webcamPosition.currentIndex]
+                                        productionCamera.start(key, sourceMode.currentIndex===0?{url:vod.text.trim()}:{source_id:sourceSelect.currentValue}, at||0, hint, win.productionCropKey===key?win.productionCrop:null)
+                                    }
+                                }
+                                ActionButton { text:"Авто"; visible:win.productionCrop && win.productionCropKey===win.cameraKey(); onClicked:{win.productionCrop=null;win.productionCropKey=""} }
+                            }
                             CheckBox { id: split; text: "Split Screen: вебка сверху"; visible: output.currentIndex !== 1 }
                             ActionButton { text: win.advanced ? "Скрыть дополнительные настройки" : "Дополнительные настройки"; Layout.fillWidth: true; onClicked: win.advanced = !win.advanced }
                             GridLayout {
@@ -297,6 +323,7 @@ ApplicationWindow {
                                              censor_profanity: censor.checked,
                                              webcam_mode: output.currentIndex !== 1 && webcam.checked ? ["auto","top-left","top-right","bottom-left","bottom-right","middle-left","middle-right","top-center","bottom-center"][webcamPosition.currentIndex] : "off",
                                              editorial_brief: analysis.currentIndex === 3 ? brief.text : ""}
+                                    if (p.webcam_mode !== "off" && win.productionCrop && win.productionCropKey === win.cameraKey()) p.webcam_crop = win.productionCrop
                                     if (whisper.currentIndex > 0) p.whisper_model = whisper.currentText
                                     if (qwen.currentIndex > 0) p.ollama_model = qwen.currentText
                                     if (a !== null) p.range_start_seconds = a
@@ -408,28 +435,53 @@ ApplicationWindow {
                 anchors.fill: parent; anchors.margins: 18; spacing: 10
                 RowLayout {
                     Heading { text: win.previewTitle || "Монтажная" }
-                    Label { text: "Исходный предпросмотр"; color: win.muted }
+                    ActionButton { text:"Исходник"; primary:!win.compositionMode; onClicked:{composition.stop();win.compositionMode=false} }
+                    ActionButton { text:"Проект"; primary:win.compositionMode; onClicked:{player.pause();win.compositionMode=true} }
                     Item { Layout.fillWidth: true }
                     ActionButton { text: "Выбрать материал"; onClicked: win.navigate(1) }
                 }
-                Rectangle {
-                    Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 125
-                    color: "#101216"; radius: 8
-                    VideoOutput { id: video; anchors.fill: parent; anchors.margins: 8; fillMode: VideoOutput.PreserveAspectFit }
-                    Hint { anchors.centerIn: parent; visible: !win.previewId; text: "Откройте видео из медиатеки" }
+                RowLayout {
+                    Layout.fillWidth:true; Layout.fillHeight:true; Layout.minimumHeight:125
+                    spacing:10
+                    Rectangle {
+                        Layout.fillWidth: true; Layout.fillHeight: true
+                        color: "#101216"; radius: 8; clip:true
+                        VideoOutput { id: video; anchors.fill: parent; anchors.margins: 8; fillMode: VideoOutput.PreserveAspectFit; visible:!win.compositionMode }
+                        Hint { anchors.centerIn: parent; visible: !win.previewId && !win.compositionMode; text: "Откройте видео из медиатеки" }
+                        CompositionPreview {
+                            id:composition; anchors.fill:parent; anchors.margins:8
+                            timeline:timeline; active:win.page===2 && win.compositionMode
+                            visible:active
+                        }
+                    }
+                    ClipInspector {
+                        Layout.preferredWidth:295; Layout.fillHeight:true
+                        timeline:timeline
+                        visible:!!timeline.selection
+                    }
                 }
                 RowLayout {
+                    visible:!win.compositionMode
                     ActionButton { text: player.playbackState === MediaPlayer.PlayingState ? "Пауза" : "Воспроизвести"; enabled: !!win.previewId; onClicked: player.playbackState === MediaPlayer.PlayingState ? player.pause() : player.play() }
                     Label { text: win.timecode(player.position) }
                     Slider { Layout.fillWidth: true; from: 0; to: Math.max(1, player.duration); value: player.position; enabled: player.seekable; onMoved: player.position = value }
                     Label { text: win.timecode(player.duration) }
                     Slider { Layout.preferredWidth: 100; from: 0; to: 1; value: 0.8; onMoved: audio.volume = value }
                 }
-                Hint { Layout.fillWidth: true; color: "#e8b17b"; visible: player.error !== MediaPlayer.NoError; text: player.errorString }
+                RowLayout {
+                    visible:win.compositionMode; Layout.fillWidth:true
+                    ActionButton { text:composition.playing?"Пауза":"Воспроизвести проект"; enabled:timeline.duration>0; onClicked:composition.toggle() }
+                    Label { text:win.timecode(timeline.cursor*1000) }
+                    Slider { Layout.fillWidth:true; from:0; to:Math.max(1,timeline.duration); value:timeline.cursor; onMoved:{composition.stop();timeline.cursor=timeline.frame(value)} }
+                    Label { text:win.timecode(timeline.duration*1000) }
+                    Hint { text:"Черновой предпросмотр · без аудиомикса" }
+                }
+                Hint { Layout.fillWidth: true; color: "#e8b17b"; visible: !win.compositionMode && player.error !== MediaPlayer.NoError; text: player.errorString }
                 Timeline {
                     id: timeline
                     Layout.fillWidth: true; Layout.preferredHeight: 340; Layout.minimumHeight: 240
                     onPreviewRequested: function(sourceId, name, seconds) {
+                        if(win.compositionMode) { composition.stop(); return }
                         if (win.previewId !== sourceId || win.previewExport) {
                             win.showPreview(sourceId, name, false)
                             win.pendingSeek = seconds * 1000

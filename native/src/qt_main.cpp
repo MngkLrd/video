@@ -72,6 +72,25 @@ public:
             if (value != components_) { components_ = value; emit componentsChanged(); }
         });
     }
+    Q_INVOKABLE void requestCamera(const QVariantMap &options, const QString &token) {
+        if (!connected_) { emit cameraFailed(token, "Движок не подключён."); return; }
+        request("/api/production/webcam-preview", QJsonObject::fromVariantMap(options), true,
+            [this, token](const QJsonObject &o, const QString &error) {
+                if (!error.isEmpty()) emit cameraFailed(token,error);
+                else { emit cameraQueued(token,o.value("id").toString()); refresh(); }
+            });
+    }
+    Q_INVOKABLE void cameraResult(const QString &id, const QString &token) {
+        if (!QRegularExpression("^[a-f0-9]{12}$").match(id).hasMatch()) return;
+        request("/api/jobs/"+id+"/smart-reframe", {}, false, [this,token](const QJsonObject &o,const QString &error) {
+            if (!error.isEmpty()) emit cameraFailed(token,error);
+            else emit cameraReady(token,o.value("result").toObject().toVariantMap());
+        });
+    }
+    Q_INVOKABLE void cancelCamera(const QString &id) {
+        if (!QRegularExpression("^[a-f0-9]{12}$").match(id).hasMatch()) return;
+        request("/api/jobs/cancel", {{"job_id",id}}, true, [this](const QJsonObject &,const QString &){refresh();});
+    }
     Q_INVOKABLE void installComponent(const QString &component, const QString &model) {
         mutate("/api/components/install", {{"component",component},{"model",model}});
     }
@@ -119,6 +138,9 @@ public:
     Q_INVOKABLE QString localFolder(const QUrl &url) const { return url.isLocalFile() ? url.toLocalFile() : QString(); }
 signals:
     void stateChanged();
+    void cameraQueued(QString token,QString id);
+    void cameraReady(QString token,QVariantMap result);
+    void cameraFailed(QString token,QString error);
     void componentsChanged();
     void shortsSaved(QVariantList ids);
     void busyChanged();
