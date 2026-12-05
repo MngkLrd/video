@@ -40,7 +40,7 @@ Rectangle {
             Button{text:"Остановить";enabled:root.capturing&&!root.busy;onClicked:backend.liveAction("stop",{})}
         }
         ComboBox {
-            id:sessions;Layout.fillWidth:true;model:backend.liveSessions;textRole:"channel";valueRole:"id"
+            id:sessions;Layout.fillWidth:true;enabled:!root.busy;model:backend.liveSessions;textRole:"channel";valueRole:"id"
             displayText:root.session.id?(root.session.channel||"Сессия")+" · "+(root.session.status||"")+" · "+(root.session.started_at||""):"Выберите сессию"
             onActivated:backend.selectLive(currentValue)
             onModelChanged:{let n=indexOfValue(backend.liveSelected);if(n>=0)currentIndex=n}

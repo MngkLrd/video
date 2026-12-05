@@ -163,7 +163,7 @@ public:
     QVariantMap liveBrowser()const{return liveBrowser_;}
     QString liveSelected()const{return liveSelected_;}
     QString liveNotice()const{return liveNotice_;}
-    bool liveBusy()const{return liveBusy_;}
+    bool liveBusy()const{return liveBusy_||livePolling_;}
     Q_INVOKABLE void refreshSettings(){
         if(base_.isEmpty()||settingsBusy_)return;
         settingsBusy_=true;request("/api/state",{},false,[this](const QJsonObject&o,const QString&e){
@@ -203,7 +203,7 @@ public:
     }
     Q_INVOKABLE void refreshLive(){
         if(base_.isEmpty()||livePolling_||liveBusy_)return;
-        livePolling_=true;
+        livePolling_=true;emit liveChanged();
         request("/api/live-scout/sessions",{},false,[this](const QJsonObject&o,const QString&e){
             if(!e.isEmpty()){livePolling_=false;liveNotice_=e;emit liveChanged();return;}
             liveSessions_=o.value("sessions").toArray().toVariantList();
@@ -222,7 +222,7 @@ public:
         });
     }
     Q_INVOKABLE void selectLive(const QString &id){
-        if(!validId(id)||liveBusy_)return;
+        if(!validId(id)||liveBusy_||livePolling_)return;
         liveSelected_=id;liveDetail_.clear();emit liveChanged();refreshLive();
     }
     Q_INVOKABLE void startLive(const QString &channel,const QString &profile){
@@ -250,7 +250,7 @@ public:
     }
     Q_INVOKABLE void liveAction(const QString &action,const QVariantMap &params){
         static const QStringList allowed{"browser/control-panel","stop","marker","vod","align","fingerprint-align","recover"};
-        if(!connected_||liveBusy_||!allowed.contains(action))return;
+        if(!connected_||liveBusy_||livePolling_||!allowed.contains(action))return;
         if(action!="browser/control-panel"&&!validId(liveSelected_))return;
         auto p=QJsonObject::fromVariantMap(params);if(action!="browser/control-panel")p.insert("session_id",liveSelected_);
         liveBusy_=true;liveNotice_="Выполняется запрос…";emit liveChanged();

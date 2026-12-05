@@ -24,6 +24,13 @@ ApplicationWindow {
     palette.highlightedText: "#102421"
     property int page: 0
     property bool initialPrefs: false
+    property bool prefsReceived: false
+    property bool defaultsApplied: false
+    function applyDefaultsIfNeeded(){
+        if(!prefsReceived||defaultsApplied||Object.keys(backend.productionPreferences).length||!backend.settings.output_dir)return
+        defaultsApplied=true;let s=backend.settings
+        applyPreferences({short_min_seconds:s.short_min_s,short_max_seconds:s.short_max_s,target_minutes:s.long_target_min,genre:s.default_genre,quality:s.quality,short_framing:s.default_framing,long_framing:s.default_framing})
+    }
     property var productionDesign: ({})
     property string preferredQwen: ""
     property bool loadingPrefs: false
@@ -199,7 +206,8 @@ ApplicationWindow {
         function onStateChanged(){
             if(backend.connected&&!win.initialPrefs){win.initialPrefs=true;backend.loadProductionPreferences();backend.refreshSettings()}
         }
-        function onProductionPreferencesChanged(){win.applyPreferences(backend.productionPreferences)}
+        function onProductionPreferencesChanged(){win.prefsReceived=true;win.applyPreferences(backend.productionPreferences);win.applyDefaultsIfNeeded()}
+        function onSettingsChanged(){win.applyDefaultsIfNeeded()}
         function onComponentsChanged(){if(win.preferredQwen){let n=qwen.find(win.preferredQwen);if(n>=0){qwen.currentIndex=n;win.preferredQwen=""}}}
         function onShortsSaved(ids) { win.selectedShorts = win.selectedShorts.filter(x => ids.indexOf(x) < 0) }
         function onImported(sourceId) {
@@ -377,7 +385,7 @@ ApplicationWindow {
                                 Label { text: "Whisper" }
                                 ComboBox { id: whisper; Layout.fillWidth: true; model: ["Авто", "tiny", "base", "small", "medium"] }
                                 Label { text: "Qwen" }
-                                ComboBox { id: qwen; Layout.fillWidth: true; model: ["Авто"].concat(backend.components.qwen_models || []) }
+                                ComboBox { id: qwen; Layout.fillWidth: true; model: ["Авто"].concat(backend.components.qwen_models || []); onActivated:win.preferredQwen="" }
                                 Label { text: "Минимальный балл" }
                                 SpinBox { id: score; from: 0; to: 100; value: 15; editable: true }
                                 Label { text: "Кадрирование Shorts"; visible: output.currentIndex !== 1 }

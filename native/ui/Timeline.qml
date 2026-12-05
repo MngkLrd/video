@@ -20,6 +20,7 @@ Rectangle {
     property real cursor: 0
     property real pixelsPerSecond: 20
     property string aspect: "9:16"
+    property string projectQuality:"balanced"
     property bool snap: true
     property bool dirty: false
     property string message: ""
@@ -34,7 +35,9 @@ Rectangle {
     function initDraft(){
         if(draftLoaded||!backend.connected)return
         draftLoaded=true;savedDraft=backend.readNativeDraft()
-        if(savedDraft&&tracks.every(t=>!t.clips.length)){recoveryPending=true;recoverDialog.open()}
+        if(savedDraft&&tracks.every(t=>!t.clips.length)){
+            try{let s=JSON.parse(JSON.parse(savedDraft).snapshot);if((s.tracks||[]).some(t=>(t.clips||[]).length)||(s.subtitles?.cues||[]).length||(s.censor_ranges||[]).length){recoveryPending=true;recoverDialog.open()}}catch(e){message="Черновик повреждён."}
+        }
     }
     function persistDraft(){
         if(!draftLoaded||recoveryPending)return
@@ -64,6 +67,7 @@ Rectangle {
     onCensorRangesChanged:if(draftLoaded&&!recoveryPending)draftTimer.restart()
     onAspectChanged:if(draftLoaded&&!recoveryPending)draftTimer.restart()
     onSnapChanged:if(draftLoaded&&!recoveryPending)draftTimer.restart()
+    onProjectQualityChanged:if(draftLoaded&&!recoveryPending)draftTimer.restart()
     Component.onDestruction:if(draftLoaded&&!recoveryPending)persistDraft()
     property string captionAnchor: sidecarAnchor
     property string censorAnchor: sidecarAnchor
@@ -168,9 +172,9 @@ Rectangle {
     function uid(prefix) { return prefix + "-" + Date.now().toString(36) + "-" + (++serial) }
     readonly property string timingCache: JSON.stringify(tracks.map(t=>[t.id,t.clips.map(c=>[c.id,c.source_id,c.timeline_start,c.source_in,c.source_out])]))
     function timingSignature() { return timingCache }
-    function snapshot() { return JSON.stringify({tracks:tracks,aspect:aspect,snap:snap,subtitles:subtitles,censor_ranges:censorRanges,sidecar_anchor:sidecarAnchor,caption_anchor:captionAnchor,censor_anchor:censorAnchor}) }
+    function snapshot() { return JSON.stringify({tracks:tracks,aspect:aspect,snap:snap,subtitles:subtitles,censor_ranges:censorRanges,sidecar_anchor:sidecarAnchor,caption_anchor:captionAnchor,censor_anchor:censorAnchor,quality:projectQuality}) }
     function restore(s) {
-        let p=JSON.parse(s); tracks=p.tracks; aspect=p.aspect; snap=p.snap
+        let p=JSON.parse(s); tracks=p.tracks; aspect=p.aspect; snap=p.snap;projectQuality=["fast","balanced","high"].includes(p.quality)?p.quality:"balanced"
         subtitles=p.subtitles || {cues:[]}; censorRanges=p.censor_ranges || []; sidecarAnchor=p.sidecar_anchor||"";captionAnchor=p.caption_anchor||sidecarAnchor;censorAnchor=p.censor_anchor||sidecarAnchor
         if (!tracks.some(t=>t.id===activeTrack)) activeTrack=tracks[0].id
         if (!selection) selected=""
@@ -288,7 +292,7 @@ Rectangle {
         if(c) {selected=c.id;previewRequested(c.source_id,c.title,c.source_in+cursor-c.timeline_start)}
     }
     function project() {
-        return {version:2,fps:"30",aspect:aspect,framing:"contain",snap:snap,quality:"balanced",tracks:clone(tracks),subtitles:subtitles,censor_ranges:censorRanges,auto_transitions:{enabled:false}}
+        return {version:2,fps:"30",aspect:aspect,framing:"contain",snap:snap,quality:projectQuality,tracks:clone(tracks),subtitles:subtitles,censor_ranges:censorRanges,auto_transitions:{enabled:false}}
     }
     function openProject(url) {
         try {
@@ -304,7 +308,7 @@ Rectangle {
                     clipIds.add(c.id)
                 }
             }
-            checkpoint(); tracks=ts;aspect=["9:16","16:9","1:1"].includes(p.project.aspect)?p.project.aspect:"9:16";snap=p.project.snap!==false
+            checkpoint(); tracks=ts;projectQuality=["fast","balanced","high"].includes(p.project.quality)?p.project.quality:"balanced";aspect=["9:16","16:9","1:1"].includes(p.project.aspect)?p.project.aspect:"9:16";snap=p.project.snap!==false
             subtitles=p.project.subtitles||{cues:[]};if(!Array.isArray(subtitles.cues))subtitles={cues:[]};censorRanges=Array.isArray(p.project.censor_ranges)?p.project.censor_ranges:[];sidecarAnchor=p.sidecar_anchor||"";captionAnchor=p.caption_anchor||sidecarAnchor;censorAnchor=p.censor_anchor||sidecarAnchor;selected="";activeTrack=tracks[0].id;cursor=0;dirty=false
             message=tracks.some(t=>t.clips.some(c=>!source(c.source_id)))?"Некоторые исходники отсутствуют в текущей медиатеке.":"Проект открыт."
         } catch(e){message=String(e)}
@@ -326,6 +330,7 @@ Rectangle {
     }
         ColumnLayout {
             TextField{id:exportName;placeholderText:"Название файла (необязательно)";Layout.preferredWidth:320}
+            ComboBox{Layout.fillWidth:true;model:["Быстро","Баланс","Высокое"];currentIndex:Math.max(0,["fast","balanced","high"].indexOf(root.projectQuality));onActivated:{root.checkpoint();root.projectQuality=["fast","balanced","high"][currentIndex]}}
             CheckBox{id:clearExport;checked:true;text:"Очистить монтаж после успешного экспорта"}
         }
     }
