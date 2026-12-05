@@ -450,14 +450,14 @@ ApplicationWindow {
                         Hint { anchors.centerIn: parent; visible: !win.previewId && !win.compositionMode; text: "Откройте видео из медиатеки" }
                         CompositionPreview {
                             id:composition; anchors.fill:parent; anchors.margins:8
-                            timeline:timeline; active:win.page===2 && win.compositionMode
+                            timeline:editorTimeline; active:win.page===2 && win.compositionMode
                             visible:active
                         }
                     }
                     ClipInspector {
                         Layout.preferredWidth:295; Layout.fillHeight:true
-                        timeline:timeline
-                        visible:!!timeline.selection
+                        timeline:editorTimeline
+                        visible:!!editorTimeline.selection
                     }
                 }
                 RowLayout {
@@ -470,15 +470,15 @@ ApplicationWindow {
                 }
                 RowLayout {
                     visible:win.compositionMode; Layout.fillWidth:true
-                    ActionButton { text:composition.playing?"Пауза":"Воспроизвести проект"; enabled:timeline.duration>0; onClicked:composition.toggle() }
-                    Label { text:win.timecode(timeline.cursor*1000) }
-                    Slider { Layout.fillWidth:true; from:0; to:Math.max(1,timeline.duration); value:timeline.cursor; onMoved:{composition.stop();timeline.cursor=timeline.frame(value)} }
-                    Label { text:win.timecode(timeline.duration*1000) }
+                    ActionButton { text:composition.playing?"Пауза":"Воспроизвести проект"; enabled:editorTimeline.duration>0; onClicked:composition.toggle() }
+                    Label { text:win.timecode(editorTimeline.cursor*1000) }
+                    Slider { Layout.fillWidth:true; from:0; to:Math.max(1,editorTimeline.duration); value:editorTimeline.cursor; onMoved:{composition.stop();editorTimeline.cursor=editorTimeline.frame(value)} }
+                    Label { text:win.timecode(editorTimeline.duration*1000) }
                     Hint { text:"Черновой предпросмотр · без аудиомикса" }
                 }
                 Hint { Layout.fillWidth: true; color: "#e8b17b"; visible: !win.compositionMode && player.error !== MediaPlayer.NoError; text: player.errorString }
                 Timeline {
-                    id: timeline
+                    id: editorTimeline
                     Layout.fillWidth: true; Layout.preferredHeight: 340; Layout.minimumHeight: 240
                     onPreviewRequested: function(sourceId, name, seconds) {
                         if(win.compositionMode) { composition.stop(); return }

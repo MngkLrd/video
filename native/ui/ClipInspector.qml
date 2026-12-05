@@ -7,7 +7,7 @@ Rectangle {
     required property var timeline
     readonly property var selection:timeline.selection
     readonly property var clipData:selection?selection.clip:({})
-    readonly property bool video:selection&&selection.track.type==="video"
+    readonly property bool video:!!selection&&selection.track.type==="video"
     readonly property bool editable:video&&!selection.track.locked
     color:"#202329";radius:8;border.color:"#343941"
     function patch(p){if(editable)timeline.patchClip(clipData.id,p)}

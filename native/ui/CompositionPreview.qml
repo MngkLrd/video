@@ -34,7 +34,7 @@ Item {
         activeCount=entries.length
         let keep=entries.slice(-4),keys=keep.map(x=>x.clip.id),data={}
         for(let e of keep)data[e.clip.id]=e
-        layerData=data
+        if(JSON.stringify(data)!==JSON.stringify(layerData))layerData=data
         if(JSON.stringify(keys)!==JSON.stringify(layerKeys))layerKeys=keys
     }
     onActiveChanged: {if(!active){stop();layerKeys=[];layerData={};activeCount=0}else collect()}

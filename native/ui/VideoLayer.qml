@@ -56,6 +56,7 @@ Item {
         id:transitionWindow
         anchors.fill:parent;clip:true
         opacity:root.clipData.opacity===undefined?1:root.clipData.opacity
+        layer.enabled:opacity<1
         Item {
             id:reveal
             height:parent.height
