@@ -216,6 +216,8 @@ function wbOpenContext(e,items){
  document.body.appendChild(menu);menu.style.left=Math.max(4,Math.min(e.clientX,innerWidth-menu.offsetWidth-4))+'px';menu.style.top=Math.max(4,Math.min(e.clientY,innerHeight-menu.offsetHeight-4))+'px';wbContext=menu;menu.querySelector('button:not(:disabled)')?.focus({preventScroll:true});
 }
 function wbTimelineMenu(e){
+ const censor=e.target.closest('[data-effect-kind="censor"]');if(censor){const i=Number(censor.dataset.effectIndex);e.preventDefault();selectCensorEffect(i);wbOpenContext(e,[{label:'Удалить приглушение',icon:'trash',run:()=>deleteCensorEffect(i)}]);return;}
+
  const clipEl=e.target.closest('[data-clip-index]'),label=e.target.closest('[data-track-label]'),row=e.target.closest('[data-track-row]');
  if(!clipEl&&!label&&!row)return;e.preventDefault();
  if(clipEl){

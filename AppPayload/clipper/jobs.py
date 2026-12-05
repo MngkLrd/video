@@ -198,6 +198,12 @@ class JobManager:
             outputs=None
             self._production_timings={}
             self._production_began=time.monotonic()
+            from .analysis_cache import FeatureCache
+            from .persistent_whisper import WhisperSession,CURRENT
+            self._feature_cache=FeatureCache(self.repo.root)
+            try:self._feature_cache.refresh=bool(json.loads(job.get('options') or '{}').get('refresh_analysis'))
+            except (ValueError,TypeError,AttributeError):pass
+            whisper_session=WhisperSession();whisper_token=CURRENT.set(whisper_session)
             try:
                 self.encoder_preference=json.loads(job.get("options") or "{}").get("encoder","auto")
                 if event.is_set() or self.stop.is_set():raise Cancelled()
@@ -247,6 +253,12 @@ class JobManager:
                         self.repo.update_source(job['source_id'],status=source_status,
                                                 error=str(exc)[:800] if source_status=='failed' else '')
             finally:
+                try:whisper_session.close()
+                except Exception:pass
+                CURRENT.reset(whisper_token)
+                try:self._feature_cache.prune()
+                except Exception:pass
+                self._feature_cache=None
                 from .components import stop_owned_ollama
                 try:stop_owned_ollama(self.job_ollama)
                 except Exception:pass
@@ -296,8 +308,30 @@ class JobManager:
              'short_count':sum(f['kind']=='short' for f in files),'webcam_total_parts':cam_total,'webcam_missing_parts':cam_missing,
              'encoders':sorted(set(self.job_encoding)),'encoder_fallback':self.encoder_fallback,
              'semantic_warning':bool(getattr(self,'_ollama_failed',False) or getattr(self,'_ollama_partial',0)),
+             'analysis_cache':self._feature_summary(),
              'phase_seconds':{**self._production_timings,'verification':round(time.monotonic()-verification_began,2),
                               'total':round(time.monotonic()-self._production_began,2)}})
+
+    def _features(self,opts=None):
+        from .analysis_cache import FeatureCache
+        cache=getattr(self,'_feature_cache',None)
+        if cache is None:
+            cache=FeatureCache(self.repo.root,refresh=bool((opts or {}).get('refresh_analysis')))
+            self._feature_cache=cache
+        return cache
+
+    def _feature_summary(self):
+        from .persistent_whisper import CURRENT
+        cache=getattr(self,'_feature_cache',None);session=CURRENT.get()
+        return {'hits':cache.hits if cache else 0,'writes':cache.writes if cache else 0,
+                'stages':dict(cache.hit_stages) if cache else {},
+                'whisper_worker_starts':session.starts if session else 0,
+                'whisper_requests':session.requests if session else 0}
+
+    def _release_whisper_before_llm(self):
+        from .persistent_whisper import CURRENT
+        session=CURRENT.get()
+        if session is not None:session.close()
 
     def _ollama_status(self,message):
         ident=self.active_id
@@ -339,6 +373,7 @@ class JobManager:
 
     def _warm_ollama(self,model,event):
         if getattr(self,'_ollama_failed',False):return False
+        self._release_whisper_before_llm()
         warmed=getattr(self,'_ollama_warmed',set())
         if model in warmed:return True
         from .local_worker import ollama_json
@@ -365,10 +400,9 @@ class JobManager:
 
     def _semantic_rank(self,rows,model,event,brief='',long_form=False):
         if not rows:return rows
-        if not self._warm_ollama(model,event):
-            return [{**r,'semantic_status':'unavailable'} for r in rows]
+        from .analysis_cache import ollama_identity
         result=rerank_ollama(rows,model,lambda:event.is_set() or self.stop.is_set(),
-            editorial_brief=brief,status=self._ollama_status,recover=lambda:self._recover_ollama(model,event),long_form=long_form)
+            editorial_brief=brief,status=self._ollama_status,recover=lambda:self._recover_ollama(model,event),long_form=long_form,cache=self._features(),identity=ollama_identity(model),prepare=lambda:self._warm_ollama(model,event))
         self._ollama_partial=getattr(self,'_ollama_partial',0)+sum(r.get('mode')!='ollama_reviewed' for r in result)
         if any(r.get('semantic_status')=='unavailable' for r in result):self._ollama_failed=True
         return result
@@ -377,10 +411,10 @@ class JobManager:
         if not rows or not opts.get('review_ollama'):return rows
         from .conversation_semantics import review_conversation
         model=opts.get('ollama_model','qwen2.5:3b')
-        path=self.repo.root/'conversation_semantics'/f'{source_id}.json'
+        from .analysis_cache import ollama_identity
         result=review_conversation(rows,model,lambda:event.is_set() or self.stop.is_set(),
             status=self._ollama_status,recover=lambda:self._recover_ollama(model,event),
-            prepare=lambda:self._warm_ollama(model,event),brief=opts.get('editorial_brief',''),cache_path=path,digest=opts.get('long_mode')=='digest')
+            prepare=lambda:self._warm_ollama(model,event),brief=opts.get('editorial_brief',''),digest=opts.get('long_mode')=='digest',feature_cache=self._features(opts),identity=ollama_identity(model))
         self._ollama_partial=getattr(self,'_ollama_partial',0)+sum(c.get('mode')!='ollama_reviewed' for c in result)
         if any(c.get('semantic_status')=='unavailable' for c in result):self._ollama_failed=True
         return result
@@ -409,10 +443,16 @@ class JobManager:
         """Optional low-bandwidth storyboards; a missing preview never blocks speech."""
         from .storyboard import resolve_storyboard
         from .local_worker import run_local_stage
+        from .analysis_cache import source_identity
+        features=self._features()
+        key=features.key('vod_storyboard',source_identity(source),{'range':[a,b],'algorithm':'storyboard-v1'})
+        cached=features.get(key)
+        if isinstance(cached,dict) and isinstance(cached.get('frames'),list) and cached['frames']:return cached['frames'],''
         cancelled=lambda:event.is_set() or self.stop.is_set()
         try:
-            cached=json.loads(cache_path.read_text(encoding='utf-8'))
+            cached=json.loads(cache_path.read_text(encoding='utf-8')) if not features.refresh else {}
             if cached.get('range')==[a,b] and isinstance(cached.get('frames'),list) and cached['frames']:
+                features.put(key,{'frames':cached['frames'],'stats':{}})
                 return cached['frames'],''
         except (OSError,ValueError,TypeError):pass
         status=lambda msg:self.repo.update_job(job['id'],message=str(msg)[:350])
@@ -424,10 +464,11 @@ class JobManager:
             except (ValueError,RuntimeError,TypeError):
                 board=resolve_storyboard(source['original'],timeout=18,status=status,cancelled=cancelled)
             if abs(float(board['duration'])-float(source['duration']))>2:raise ValueError('Изменился таймлайн превью.')
-            frames,_=run_local_stage('storyboard',{'board':board,'start':a,'end':b,
+            frames,frame_stats=run_local_stage('storyboard',{'board':board,'start':a,'end':b,
                     'checkpoint':str(cache_path.with_suffix('.partial.json')),'hard_limit':90},
                     cancelled=cancelled,progress=lambda n,total,frames,bytes_:status(f'Выжимка: кадры {n}/{total} · {frames} замеров'),
                     status=status,on_process=self._register_fast_process)
+            if not cancelled():features.put(key,{'frames':frames,'stats':frame_stats})
             atomic_write_json(cache_path,{'range':[a,b],'frames':frames},compact=True)
             cache_path.with_suffix('.partial.json').unlink(missing_ok=True)
             return frames,''
@@ -436,10 +477,9 @@ class JobManager:
             return [],'Превью Twitch недоступны; игровые события без речи не включались без подтверждения кадром.'
 
     def _semantic_screen(self,plan,model,event):
-        if not self._warm_ollama(model,event):
-            return {**plan,'warnings':[*plan.get('warnings',[]),'Ollama недоступна: экспорт по исходной оценке, без утверждения о смысловой проверке.']}
+        from .analysis_cache import ollama_identity
         result=review_plan_text(plan,model,lambda:event.is_set() or self.stop.is_set(),status=self._ollama_status,
-                                recover=lambda:self._recover_ollama(model,event))
+                                recover=lambda:self._recover_ollama(model,event),cache=self._features(),identity=ollama_identity(model),prepare=lambda:self._warm_ollama(model,event))
         self._ollama_partial=getattr(self,'_ollama_partial',0)+int(result['metrics'].get('text_review_unavailable',0))
         if any(r.get('semantic_status')=='unavailable' for r in result['scenes']):self._ollama_failed=True
         return result
@@ -1086,46 +1126,63 @@ class JobManager:
         lengths=[interval['end']-interval['start'] for _,_,interval in prepared]
         duration=sum(lengths)
         original=[(i,0.,n) for i,n in enumerate(lengths)]
+        pace=bool(opts.get('short_pacing'))
         if not all(info.get('audio') for _,info,_ in prepared):
-            return original,None,None,_base(duration,'skipped','no_audio')
+            return original,None,None,_base(duration,'skipped','no_audio') if pace else None
+        from .analysis_cache import source_identity,whisper_identity
+        features=self._features(opts)
+        source_ref=self.repo.get('sources',job.get('source_id','')) if job.get('source_id') else None
+        ident=source_identity(source_ref);model_ident=whisper_identity(opts.get('whisper_model','base'))
+        source_parts=scene.get('parts') or [scene]
+        identity={'source':ident,'model':model_ident} if ident and model_ident else None
+        key=features.key('selected_word_timing',identity,{'ranges':[[round(float(p['start']),6),round(n,6)] for p,n in zip(source_parts,lengths)],
+            'language':opts.get('language','auto'),'fast':True,'word_timestamps':True,'algorithm':'selected_pcm16-v1'})
+        cached=features.get(key)
         audio=root/'selected_speech.wav';raw_rows=None;reusable=None
         try:
-            began=time.monotonic()
-            try:
-                with wave.open(str(audio),'wb') as joined:
-                    joined.setnchannels(1);joined.setsampwidth(2);joined.setframerate(16000)
-                    for i,(source,_,interval) in enumerate(prepared):
-                        if event.is_set() or self.stop.is_set():raise Cancelled()
-                        pcm=root/f'speech_{i:03}.wav'
-                        try:
-                            self._run(['ffmpeg','-hide_banner','-nostdin','-y','-loglevel','error',
-                                '-ss',f"{interval['start']:.6f}",'-i',str(source),'-t',f'{lengths[i]:.6f}',
-                                '-map','0:a:0','-vn','-sn','-dn','-ac','1','-ar','16000','-c:a','pcm_s16le',str(pcm)],
-                                job['id'],event,lambda line:None,f'Shorts · извлекаю только звук {i+1}/{len(prepared)}')
-                            with wave.open(str(pcm),'rb') as clip:
-                                if (clip.getnchannels(),clip.getsampwidth(),clip.getframerate())!=(1,2,16000):
-                                    raise RuntimeError('Неожиданный формат PCM.')
-                                count=round(lengths[i]*16000)
-                                actual=clip.getnframes()
-                                if abs(actual-count)>1600:
-                                    raise RuntimeError('Звуковой отрезок не совпадает с выбранным диапазоном.')
-                                # Preserve the exact timeline, allowing at most 100 ms codec edge variance.
-                                data=clip.readframes(min(actual,count))
-                                joined.writeframesraw(data+b'\x00'*(max(0,count-len(data)//2)*2))
-                        finally:pcm.unlink(missing_ok=True)
-            finally:metrics['audio_extract_s']+=time.monotonic()-began
-            began=time.monotonic()
-            try:
-                raw_rows,_=transcribe(audio,opts.get('whisper_model','base'),opts.get('language','auto'),
-                    lambda:event.is_set() or self.stop.is_set(),
-                    progress=lambda sec:self.repo.update_job(job['id'],message=f'Уплотнение Shorts · речь {int(sec)}/{round(duration)} сек'),
-                    status=lambda msg:self.repo.update_job(job['id'],message='Уплотнение Shorts · '+msg),
-                    fast=True,word_timestamps=True)
-            finally:metrics['asr_s']+=time.monotonic()-began
+            if isinstance(cached,list):
+                raw_rows=cached;metrics['asr_cache_hit']=True
+                self.repo.update_job(job['id'],message='Shorts · точные таймкоды слов из общего кеша')
+            else:
+                metrics['asr_cache_hit']=False
+                began=time.monotonic()
+                try:
+                    with wave.open(str(audio),'wb') as joined:
+                        joined.setnchannels(1);joined.setsampwidth(2);joined.setframerate(16000)
+                        for i,(source,_,interval) in enumerate(prepared):
+                            if event.is_set() or self.stop.is_set():raise Cancelled()
+                            pcm=root/f'speech_{i:03}.wav'
+                            try:
+                                self._run(['ffmpeg','-hide_banner','-nostdin','-y','-loglevel','error',
+                                    '-ss',f"{interval['start']:.6f}",'-i',str(source),'-t',f'{lengths[i]:.6f}',
+                                    '-map','0:a:0','-vn','-sn','-dn','-ac','1','-ar','16000','-c:a','pcm_s16le',str(pcm)],
+                                    job['id'],event,lambda line:None,f'Shorts · извлекаю только звук {i+1}/{len(prepared)}')
+                                with wave.open(str(pcm),'rb') as clip:
+                                    if (clip.getnchannels(),clip.getsampwidth(),clip.getframerate())!=(1,2,16000):
+                                        raise RuntimeError('Неожиданный формат PCM.')
+                                    count=round(lengths[i]*16000)
+                                    actual=clip.getnframes()
+                                    if abs(actual-count)>1600:
+                                        raise RuntimeError('Звуковой отрезок не совпадает с выбранным диапазоном.')
+                                    # Preserve the exact timeline, allowing at most 100 ms codec edge variance.
+                                    data=clip.readframes(min(actual,count))
+                                    joined.writeframesraw(data+b'\x00'*(max(0,count-len(data)//2)*2))
+                            finally:pcm.unlink(missing_ok=True)
+                finally:metrics['audio_extract_s']+=time.monotonic()-began
+                began=time.monotonic()
+                try:
+                    raw_rows,_=transcribe(audio,opts.get('whisper_model','base'),opts.get('language','auto'),
+                        lambda:event.is_set() or self.stop.is_set(),
+                        progress=lambda sec:self.repo.update_job(job['id'],message=f'Shorts · точная речь {int(sec)}/{round(duration)} сек'),
+                        status=lambda msg:self.repo.update_job(job['id'],message='Shorts · '+msg),
+                        fast=True,word_timestamps=True)
+                finally:metrics['asr_s']+=time.monotonic()-began
             if event.is_set() or self.stop.is_set():raise Cancelled()
             editorial=(scene.get('signals') or {}).get('editorial') or {}
             pacing=plan_pacing(raw_rows,duration,gameplay=editorial.get('kind')=='game' or opts.get('genre')=='gaming')
             reusable=raw_rows if isinstance(raw_rows,list) and pacing['reason']!='incomplete_word_timing' else None
+            if reusable is not None and not isinstance(cached,list):features.put(key,reusable)
+            if not pace:return original,reusable,reusable,None
             if pacing['status']!='applied':
                 return original,reusable,reusable,pacing
             new_rows=remap_words(raw_rows,pacing['keep'])
@@ -1138,10 +1195,10 @@ class JobManager:
             return plan,new_rows,reusable,pacing
         except (Cancelled,InterruptedError):raise
         except Exception as exc:
-            self.repo.update_job(job['id'],message='Уплотнение Shorts недоступно · сохраняю исходный монтаж')
+            self.repo.update_job(job['id'],message='Точный анализ Shorts недоступен · сохраняю исходный монтаж')
             pacing=_base(duration,'fallback','processing_failed')
             pacing['diagnostic']=str(exc)[:240]
-            return original,reusable,reusable,pacing
+            return original,reusable,reusable,pacing if pace else None
         finally:audio.unlink(missing_ok=True)
 
     def _render_production_short_staged(self,job,event,scene,dest,opts,provider):
@@ -1167,7 +1224,12 @@ class JobManager:
             root=Path(tmp)
             pacing=None; paced_rows=None; original_rows=None
             plan=[(i,0.,None) for i in range(len(parts))]
-            if opts.get('short_pacing'):
+            needs_precise=bool(opts.get('short_pacing') or opts.get('censor_profanity'))
+            if opts.get('short_subtitles') and not opts.get('captions_existing_only'):
+                from .core import dependency_status
+                from .whisper_delivery import cached_model_path
+                needs_precise=needs_precise or bool(dependency_status().get('faster_whisper') and cached_model_path(opts.get('whisper_model','base')) is not None)
+            if needs_precise:
                 inputs=[obtain(i) for i in range(len(parts))]
                 plan,paced_rows,original_rows,pacing=self._prepare_short_pacing(root,opts,job,event,scene,inputs,metrics)
             def render_pass(specs):
@@ -1509,6 +1571,15 @@ class JobManager:
             from .whisper_delivery import cached_model_path
             if cached_model_path(opts.get('whisper_model','base')) is None:
                 raise RuntimeError('Выбранная модель Whisper не скачана. Установите её или выберите готовую.')
+        from .analysis_cache import source_identity,whisper_identity
+        features=self._features(opts);identity=source_identity(source)
+        speech_id=whisper_identity(opts.get('whisper_model','base')) if has_asr else None
+        speech_identity={'source':identity,'model':speech_id} if identity and speech_id else None
+        pcm_identity=speech_identity if has_asr else identity
+        pcm_key=features.key('vod_pcm_asr' if has_asr else 'vod_pcm_levels',pcm_identity,{
+            'range':[range_start,range_end],'chunk':stream_chunk_seconds,'startup':int(opts.get('fast_startup_chunk_seconds',15)),
+            'language':opts.get('language','auto') if has_asr else None,'digest':digest_mode,'algorithm':'pcm-v1'})
+        storyboard_key=features.key('vod_storyboard',identity,{'range':[range_start,range_end],'algorithm':'storyboard-v1'})
         signature={'url':source['original'],'duration':source['duration'],'backend':backend,
                    'scan_mode':scan_mode,'fast_chunk_seconds':stream_chunk_seconds,
                    'fast_startup_chunk_seconds':int(opts.get('fast_startup_chunk_seconds',15)),
@@ -1518,6 +1589,7 @@ class JobManager:
                    'max_seconds':opts.get('max_seconds',120),'genre':scan_genre,
                    'candidate_revision':CANDIDATE_REVISION,
                    'action_map_version':3 if scan_mode=='fast_audio' and not has_asr else 2 if scan_mode=='fast_audio' else 0}
+        if has_asr:signature['whisper_identity']=speech_id
         if episode_mode:signature.update({'episode_revision':EPISODE_REVISION,'frame_interval':opts.get('frame_interval',3),'chunk_context':20})
         if digest_mode:signature['digest_audio_revision']=1
         signature_hash=hashlib.sha256(json.dumps(signature,sort_keys=True,ensure_ascii=False).encode()).hexdigest()[:16]
@@ -1541,6 +1613,13 @@ class JobManager:
                      (scan_mode in {'fast_audio','storyboard'} and range_start-.5<=processed<=range_end+.5)):
                     data=loaded
             except (ValueError,OSError,TypeError):pass
+        if episode_mode and scan_mode=='fast_audio' and float(data.get('processed_seconds',range_start))<range_end-.25:
+            raw=features.get(pcm_key)
+            if isinstance(raw,dict) and isinstance(raw.get('words'),list) and isinstance(raw.get('levels'),list) and raw['levels']:
+                data={**data,'completed':1,'processed_seconds':range_end,'scenes':[],'words':raw['words'],
+                      'activity_levels':raw['levels'],'digest_stats':raw.get('digest_stats',{}),'action_map':None}
+                atomic_write_json(checkpoint,data,compact=True)
+                status('Twitch: речь и звук из общего кеша, без повторной загрузки')
         all_scenes=list(data['scenes']);all_words=list(data['words']);completed=int(data['completed'])
         activity_levels=list(data.get('activity_levels') or [])
         action_map=data.get('action_map')
@@ -1636,6 +1715,8 @@ class JobManager:
                     fast_stats={'chunks':0,'elapsed_seconds':0,'pcm_max_buffer_bytes':0,
                                 'decoded_audio_seconds':0,'stream_variant':'cached',
                                 'estimated_stream_kbps':None}
+                if episode_mode and not cancelled() and (resume>=range_end-.25 or (checkpoint.is_file() and float(json.loads(checkpoint.read_text(encoding='utf-8')).get('processed_seconds',0))>=range_end-.25)):
+                    features.put(pcm_key,{'words':all_words,'levels':activity_levels,'digest_stats':digest_stats})
                 stage_times['fast_stream_scan']=round(time.monotonic()-scan_began,2)
                 stage_times['time_to_first_preliminary_moment']=first_moment_wall_seconds
                 action_map=build_action_map(activity_levels,range_start) if activity_levels else data.get('action_map')
@@ -1649,17 +1730,23 @@ class JobManager:
                 if resumed_until<range_end-.25:
                     from .storyboard import resolve_storyboard
                     try:
-                        if board is None:board=resolve_storyboard(source['original'],**probe_args)
-                        if abs(float(board['duration'])-source['duration'])>1:
-                            raise RuntimeError('Длительность превью изменилась; требуется обновление анализа.')
-                        self.repo.update_job(job['id'],progress=2,message='Twitch: быстрый поиск по листам превью, без скачивания записи')
-                        def preview_progress(done,total,frames,received):
-                            self.repo.update_job(job['id'],progress=min(66,2+round(64*done/total)),
-                                message=f'Кадры Twitch: {done}/{total} листов · {frames} кадров · {received/1e6:.1f} МБ')
-                        from .local_worker import run_local_stage
-                        frames,storyboard_stats=run_local_stage('storyboard',
-                            {'board':board,'start':range_start,'end':range_end,'checkpoint':str(storyboard_partial)},
-                            cancelled=cancelled,progress=preview_progress,status=status,on_process=self._register_fast_process)
+                        saved=features.get(storyboard_key)
+                        if isinstance(saved,dict) and isinstance(saved.get('frames'),list):
+                            frames=saved['frames'];storyboard_stats=saved.get('stats') or {}
+                            status('Twitch: видеосигналы из общего кеша')
+                        else:
+                            if board is None:board=resolve_storyboard(source['original'],**probe_args)
+                            if abs(float(board['duration'])-source['duration'])>1:
+                                raise RuntimeError('Длительность превью изменилась; требуется обновление анализа.')
+                            self.repo.update_job(job['id'],progress=2,message='Twitch: быстрый поиск по листам превью, без скачивания записи')
+                            def preview_progress(done,total,frames,received):
+                                self.repo.update_job(job['id'],progress=min(66,2+round(64*done/total)),
+                                    message=f'Кадры Twitch: {done}/{total} листов · {frames} кадров · {received/1e6:.1f} МБ')
+                            from .local_worker import run_local_stage
+                            frames,storyboard_stats=run_local_stage('storyboard',
+                                {'board':board,'start':range_start,'end':range_end,'checkpoint':str(storyboard_partial)},
+                                cancelled=cancelled,progress=preview_progress,status=status,on_process=self._register_fast_process)
+                            if not cancelled():features.put(storyboard_key,{'frames':frames,'stats':storyboard_stats})
                         self.repo.update_job(job['id'],progress=67,message='Листы превью готовы · отбор эпизодов')
                         status('Листы превью готовы · отбираю эпизоды по видеосигналам')
                         scenes=episode_candidates(range_duration,[],[],scan_genre,3,120,limit=500,visual_samples=frames)
@@ -1687,16 +1774,43 @@ class JobManager:
                         raise RuntimeError('На диске меньше 300 МБ свободного места. Освободите пространство перед продолжением.')
                     decode_a=max(range_start,a-20) if episode_mode else a
                     decode_b=min(range_end,b+20) if episode_mode else b
-                    video=self._section_download(source,root,decode_a,decode_b,job,event,f'probe{i:04}',quality='preview')
+                    raw_range={'range':[decode_a,decode_b],'quality':'preview','revision':'preview-v1'}
+                    info_key=features.key('vod_preview_meta',identity,raw_range)
+                    audio_key=features.key('vod_preview_audio_levels',identity,{**raw_range,'algorithm':'rms8k-v1'})
+                    text_key=features.key('vod_preview_asr',speech_identity,{**raw_range,'language':opts.get('language','auto'),'algorithm':'asr-v1'})
+                    every=float(opts.get('frame_interval',3)) if episode_mode else 15
+                    vision_key=features.key('vod_preview_visual',identity,{**raw_range,'interval':every,'algorithm':'gray96-v1'})
+                    need_vision=backend in {'visual','multimodal'}
+                    info=features.get(info_key)
+                    valid_info=isinstance(info,dict) and 'duration' in info and 'audio' in info
+                    levels=features.get(audio_key) if valid_info and info['audio'] else []
+                    words=features.get(text_key) if has_asr and valid_info and info['audio'] else []
+                    vision=features.get(vision_key) if need_vision else []
+                    ready=valid_info and isinstance(levels,list) and isinstance(words,list) and isinstance(vision,list)
                     try:
-                        info=probe_video(video)
-                        if episode_mode and info['duration'] < decode_b-decode_a-2.5:
-                            raise RuntimeError('Неполный блок VOD. Повторите задачу: завершённые блоки не потеряются.')
-                        levels=audio_loudness(video,cancelled) if info['audio'] else []
-                        words=[]
-                        if has_asr and info['audio']:
-                            words,_=transcribe(video,opts.get('whisper_model','base'),opts.get('language','auto'),cancelled,status=lambda m:self.repo.update_job(job['id'],message=m))
-                        vision=scan_frames(video,cancelled,float(opts.get('frame_interval',3)) if episode_mode else 15) if backend in {'visual','multimodal'} else []
+                        if not ready:
+                            video=self._section_download(source,root,decode_a,decode_b,job,event,f'probe{i:04}',quality='preview')
+                            actual=probe_video(video)
+                            if episode_mode and actual['duration'] < decode_b-decode_a-2.5:
+                                raise RuntimeError('Неполный блок VOD. Повторите задачу: завершённые блоки не потеряются.')
+                            # If the downloaded preview changed, never combine different data.
+                            if not valid_info or abs(float(actual['duration'])-float(info['duration']))>.05 or bool(actual['audio'])!=bool(info['audio']):
+                                levels=words=vision=None
+                            info={'duration':actual['duration'],'audio':bool(actual['audio'])}
+                            if info['audio'] and not isinstance(levels,list):
+                                levels=audio_loudness(video,cancelled)
+                                if not cancelled():features.put(audio_key,levels)
+                            if not info['audio']:levels=[]
+                            if has_asr and info['audio'] and not isinstance(words,list):
+                                words,_=transcribe(video,opts.get('whisper_model','base'),opts.get('language','auto'),cancelled,status=lambda m:self.repo.update_job(job['id'],message=m))
+                                if not cancelled():features.put(text_key,words)
+                            if not has_asr or not info['audio']:words=[]
+                            if need_vision and not isinstance(vision,list):
+                                vision=scan_frames(video,cancelled,every)
+                                if not cancelled():features.put(vision_key,vision)
+                            if not need_vision:vision=[]
+                            if not cancelled():features.put(info_key,info)
+                        else:status(f'Анализ {i+1}/{len(ranges)} · сигналы из общего кеша')
                         local_d=min(decode_b-decode_a,info['duration'])
                         builder=episode_candidates if episode_mode else create_candidates
                         scene_rows=builder(local_d,levels,words,scan_genre,
@@ -3036,6 +3150,23 @@ class JobManager:
         scan_path=None;cache=None;pcm_path=None
         digest_stats={};visual_samples=[];levels=[];visual_warning=''
         stream_asr=bool(episode_mode and opts.get('production') and needs_speech and meta['audio'])
+        from .analysis_cache import source_identity,whisper_identity
+        features=self._features(opts);identity=source_identity(source);speech_id=whisper_identity(model) if needs_speech else None
+        speech_identity={'source':identity,'model':speech_id} if identity and speech_id else None
+        raw_range={'range':[start,end]}
+        audio_key=features.key('local_audio_levels',identity,{**raw_range,'algorithm':'rms8k-v1'})
+        stream_key=features.key('local_pcm_asr',speech_identity,{**raw_range,'language':language,'chunk':180 if digest_mode else 120,
+                    'startup':15,'fast_asr':digest_mode or opts.get('requested_analysis')=='auto','digest':digest_mode,'algorithm':'pcm-v1'})
+        text_key=features.key('local_asr_segments',speech_identity,{**raw_range,'language':language,'limited_pcm':limited,'fast':False,'algorithm':'asr-v1'})
+        def visual_feature(every,keyframes,compute):
+            key=features.key('local_visual_frames',identity,{**raw_range,'interval':every,'keyframes':bool(keyframes),'algorithm':'gray96-v1'})
+            cached=features.get(key)
+            if isinstance(cached,list):
+                self.repo.update_job(job['id'],message=f'Видеосигналы из кеша · {len(cached)} кадров')
+                return cached
+            value=compute()
+            if not cancelled():features.put(key,value)
+            return value
         if episode_mode:
             stat=video.stat()
             signature={'revision':EPISODE_REVISION,'file':str(video.resolve()),'size':stat.st_size,
@@ -3043,6 +3174,8 @@ class JobManager:
                        'genre':opts.get('genre',source['genre']),'whisper':model,'language':language,
                        'interval':interval,'range':[start,end],'sparse':sparse,'minimum':minimum,'maximum':maximum,'limit':limit,
                        'existing_text_hash':hashlib.sha256(json.dumps(existing_words,ensure_ascii=False).encode()).hexdigest() if existing_words else ''}
+            if needs_speech:signature['whisper_identity']=speech_id
+            if identity:signature['file_identity']=identity
             if digest_mode:signature['digest_audio_revision']=1
             if opts.get('sparse_with_audio'):signature['sparse_with_audio']=True
             if stream_asr:signature['pcm_stream_revision']=1;signature['fast_asr']=opts.get('requested_analysis')=='auto'
@@ -3073,13 +3206,17 @@ class JobManager:
                 from .fast_scan import StreamSource
                 # Only timestamps/text/RMS are retained, not decoded PCM.
                 cursor=start;absolute_words=[];levels=[]
+                raw=features.get(stream_key)
+                if isinstance(raw,dict) and isinstance(raw.get('words'),list) and isinstance(raw.get('levels'),list):
+                    cursor=end;absolute_words=raw['words'];levels=raw['levels'];digest_stats=dict(raw.get('digest_stats') or {})
+                    update(progress=57,message='Речь и уровни звука из общего кеша')
                 try:
-                    saved=json.loads(pcm_path.read_text(encoding='utf-8'))
+                    saved=json.loads(pcm_path.read_text(encoding='utf-8')) if cursor<end-.25 else {}
                     if saved.get('signature')==signature and start<=float(saved['cursor'])<=end+.001:
                         cursor=float(saved['cursor'])
                         absolute_words=list(saved['words']);levels=list(saved['levels']);digest_stats=dict(saved.get('digest_stats') or {})
                 except (OSError,ValueError,TypeError,KeyError):
-                    cursor=start;absolute_words=[];levels=[]
+                    if cursor<end-.25:cursor=start;absolute_words=[];levels=[]
                 def audio_commit(index,until,scenes,rows,stats):
                     nonlocal cursor
                     if cancelled():raise Cancelled()
@@ -3105,28 +3242,34 @@ class JobManager:
                         fast_asr=digest_mode or opts.get('requested_analysis')=='auto',digest_audio=digest_mode,
                         on_status=lambda msg:self.repo.update_job(job['id'],message=msg))
                 if cursor<end-.25:raise RuntimeError('Локальный аудиоанализ прервался; сохранённые блоки доступны при повторном запуске.')
+                if raw is None and not cancelled():features.put(stream_key,{'words':absolute_words,'levels':levels,'digest_stats':digest_stats})
                 words=clip_rows(absolute_words,start,end,offset=start)
                 detected=language
             else:
-                levels=audio_loudness(video,cancelled,progress=lambda sec:update(progress=min(19,5+14*sec/max(1,length)),
-                    message=f'Аудио: {int(sec)} / {length:.0f} сек'),**bounds) if meta['audio'] and (not sparse or opts.get('sparse_with_audio')) else []
+                if meta['audio'] and (not sparse or opts.get('sparse_with_audio')):
+                    value=features.get(audio_key)
+                    if isinstance(value,list):levels=value;update(progress=19,message='Уровни звука из общего кеша')
+                    else:
+                        levels=audio_loudness(video,cancelled,progress=lambda sec:update(progress=min(19,5+14*sec/max(1,length)),
+                            message=f'Аудио: {int(sec)} / {length:.0f} сек'),**bounds)
+                        if not cancelled():features.put(audio_key,levels)
             if cancelled():raise Cancelled()
             visual_samples=[]
             if digest_mode and opts.get('genre')!='talk':
                 update(progress=58,message='Выжимка: лёгкий анализ ключевых кадров')
                 try:
-                    visual_samples=scan_frames(video,cancelled,15,keyframes=True,**bounds,
-                        on_sample=lambda n:self.repo.update_job(job['id'],message=f'Выжимка: {n} ключевых кадров'))
+                    visual_samples=visual_feature(15,True,lambda:scan_frames(video,cancelled,15,keyframes=True,**bounds,
+                        on_sample=lambda n:self.repo.update_job(job['id'],message=f'Выжимка: {n} ключевых кадров')))
                 except InterruptedError:raise
                 except Exception:
                     visual_warning='Ключевые кадры недоступны; игровые события без речи не включались без видеосигнала.'
             elif needs_video:
                 floor,ceiling=(57,84) if stream_asr else (20,55)
                 update(progress=floor,message='Эксперимент: декодирую только ключевые кадры' if sparse else 'Сканирование реальных кадров')
-                visual_samples=scan_frames(video,cancelled,interval,
+                visual_samples=visual_feature(interval,sparse,lambda:scan_frames(video,cancelled,interval,
                     lambda sec:update(progress=min(ceiling,floor+int((ceiling-floor)*sec/max(1,length))),
                                                       message=f'Видеокадры: {int(sec)} сек'), **bounds, keyframes=sparse,
-                    on_sample=lambda count:self.repo.update_job(job['id'],message=f'Быстрый поиск: обработано {count} ключевых кадров'))
+                    on_sample=lambda count:self.repo.update_job(job['id'],message=f'Быстрый поиск: обработано {count} ключевых кадров')))
             update(progress=84 if stream_asr else 55,message=f'Видеозамеров: {len(visual_samples)}; звуковых окон: {len(levels)}')
             if needs_speech and meta['audio'] and not stream_asr:
                 update(progress=56,message='Распознавание речи через faster-whisper · авто CPU/CUDA')
@@ -3134,7 +3277,11 @@ class JobManager:
                     return transcribe(path,model,language,cancelled,
                         lambda sec:update(progress=min(84,56+int(28*sec/max(1,length))),
                                           message=f'Распознано до {int(sec)} сек от начала отрезка'))
-                if limited:
+                raw_text=features.get(text_key)
+                if isinstance(raw_text,dict) and isinstance(raw_text.get('words'),list):
+                    words,detected=raw_text['words'],raw_text.get('detected',language)
+                    update(progress=84,message='Речь из общего кеша')
+                elif limited:
                     with tempfile.TemporaryDirectory(prefix='range_audio_',dir=self.repo.root) as td:
                         wav=Path(td)/'range.wav'
                         self._run(['ffmpeg','-hide_banner','-nostdin','-loglevel','error','-y','-ss',str(start),
@@ -3143,6 +3290,7 @@ class JobManager:
                         words,detected=recognise(wav)
                 else:
                     words,detected=recognise(video)
+                if raw_text is None and not cancelled():features.put(text_key,{'words':words,'detected':detected})
             if cancelled():raise Cancelled()
             update(progress=85,message='Объединение речи, звука и видеосигналов')
             builder=episode_candidates if opts.get('episode_revision')==EPISODE_REVISION else create_candidates

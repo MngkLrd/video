@@ -144,7 +144,7 @@ function productionRenderResults(force){
   const unique=[...new Map(list.map(e=>[e.path,e])).values()];
   const existingResult=/\.(mp4|mkv|mov|webm|m4v)$/i.test(j.output_path||'');
   const stats=j.production_result||{};
-  const times=stats.phase_seconds||{};
+  const times=stats.phase_seconds||{};const reused=stats.analysis_cache;
   const phaseLabel=[['analysis','Анализ'],['fast_stream_scan','Анализ потока'],['legacy_chunk_scan','Анализ частей'],['ranking_and_llm','Отбор / AI'],['selection_and_export','Отбор и экспорт'],['hq_download_and_render','Загрузка и монтаж'],['verification','Проверка']].filter(([key])=>Number.isFinite(times[key])).map(([key,label])=>label+': '+dur(times[key])).join(' · ');
   // A new run's verified manifest is authoritative, even if library history
   // still contains older exported files from previous attempts.
@@ -175,6 +175,7 @@ function productionRenderResults(force){
   ${selection?`<div class="production-selection"><span>${selection.candidate_count} эпизодов найдено</span><span>${selection.long_seconds?dur(selection.long_seconds)+' в нарезку':''}${selection.long_seconds&&selection.short_count?' · ':''}${selection.short_count?selection.short_count+' Shorts':''}</span></div>`:''}
   ${stats.webcam_missing_parts>0?'<p class="production-note">Вебка: не подтверждены границы в '+Number(stats.webcam_missing_parts)+' из '+Number(stats.webcam_total_parts)+' частей. Уточни рамку в предпросмотре.</p>':''}
   ${Number.isFinite(times.total)?`<p class="production-note" title="${escapeHtml(phaseLabel)}">Время работы: ${dur(times.total)}${phaseLabel?' · '+escapeHtml(phaseLabel):''}</p>`:''}
+  ${reused?.hits?`<p class="production-note">Кеш анализа: ${Number(reused.hits)} повторно использованных результатов · Qwen: ${Number(reused.stages?.qwen_judgement||0)} · таймкоды слов: ${Number(reused.stages?.selected_word_timing||0)}</p>`:''}
   ${stats.encoders?.length?`<p class="production-note" title="${escapeHtml(stats.encoder_fallback||'')}">Кодирование: ${escapeHtml(stats.encoders.map(x=>({h264_nvenc:'NVIDIA NVENC',h264_amf:'AMD AMF',h264_qsv:'Intel Quick Sync',libx264:'CPU'})[x]||x).join(' + '))}</p>`:''}
   ${j.error?`<div class="production-job-error">${escapeHtml(j.error)}</div>`:''}
   ${files.length?`<details class="production-files" data-job="${j.id}" ${expanded.has(j.id)||files.length<=3||j.id===jobs[0].id?'open':''}><summary>${escapeHtml(meta||files.length+' MP4')}</summary>${items}</details>`:''}

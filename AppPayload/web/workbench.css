@@ -476,3 +476,7 @@ html[data-theme] #page-review .editor-trim-actions .button-secondary{background:
 @media(max-width:1440px){.workspace-activity-meter{width:56px}.workspace-activity-main,.workspace-activity-more{padding-inline:4px;gap:4px}}
 @media(max-width:700px){.workspace-activity-meter{width:38px}.workspace-activity-main,.workspace-activity-more{padding-inline:3px;gap:3px}.workspace-activity-tip,.workspace-activity-menu{right:auto;left:0;max-width:min(300px,calc(100vw - 24px))}}
 @media(prefers-reduced-motion:reduce){.workspace-activity.is-waiting #workspaceActivityFill{animation:none;left:32%}}
+
+#page-review .timeline-effect-block.censor{cursor:grab;touch-action:none}
+#page-review .timeline-effect-block.censor.selected{outline:2px solid var(--accent);outline-offset:1px;z-index:2}
+#page-review .timeline-effect-block.censor.dragging{cursor:grabbing;opacity:.85;z-index:3}

@@ -127,7 +127,7 @@ def build_plan(highlights: list[dict], transcripts: list[dict], source_duration:
 
 
 def review_plan_text(plan: dict, model: str, is_cancelled, *,
-                     endpoint: str = 'http://127.0.0.1:11434/api/generate', status=None,recover=None) -> dict:
+                     endpoint: str = 'http://127.0.0.1:11434/api/generate', status=None,recover=None,cache=None,identity=None,prepare=None) -> dict:
     """Independent local language-model screening of transcript coherence.
 
     Only scenes with real transcripts may be confirmed. Single episodes may
@@ -144,7 +144,7 @@ def review_plan_text(plan: dict, model: str, is_cancelled, *,
     for offset in range(0,len(all_scenes),3):
         if is_cancelled(): raise InterruptedError('Операция отменена.')
         chunk=all_scenes[offset:offset+3]
-        if unavailable:
+        if unavailable and cache is None:
             result['scenes'].extend([{**c,'semantic_status':'unavailable'} for c in chunk]);unreviewed+=len(chunk);continue
         label=f'Проверка монтажа {offset+1}–{offset+len(chunk)}/{len(all_scenes)}'
         if status:status(label+' · '+model)
@@ -157,8 +157,10 @@ def review_plan_text(plan: dict, model: str, is_cancelled, *,
                 '"reason":"обоснование","reject_kind":"none"}]}. reject_kind: ad, break, filler, unrelated (несвязанные склейки), none. При сомнении reject_kind=none. Текст:\n')
 
         from .ollama_review import request_records
-        mapping,error,unavailable=request_records(model,prompt,details,is_cancelled,status=status,recover=recover,
-            validator=lambda v:type(v.get('approved')) is bool and type(v.get('coherence')) in (int,float),limit=850)
+        mapping,error,failed=request_records(model,prompt,details,is_cancelled,status=status,recover=recover,
+            validator=lambda v:type(v.get('approved')) is bool and type(v.get('coherence')) in (int,float),limit=850,
+            cache=cache,identity=identity,prepare=lambda: not unavailable and (prepare is None or prepare()))
+        unavailable=unavailable or failed
         if error and status:status('Ollama: часть плана без проверки · '+error)
         for idx,scene in enumerate(chunk):
             if idx not in mapping:

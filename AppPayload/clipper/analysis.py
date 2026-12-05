@@ -103,8 +103,10 @@ def transcribe_input(source, model_name: str, language: str, is_cancelled, progr
     for attempt in range(2):
         if is_cancelled():raise InterruptedError('Анализ отменён')
         try:
-            if status:status(f'Загрузка Whisper {model_name} · {device.upper()}')
+            if status:status(f'Whisper {model_name} · {device.upper()} · подготовка модели')
+            hits=_whisper_model_for_device.cache_info().hits
             model=_whisper_model_for_device(model_name,device)
+            if status:status('Whisper · модель переиспользована' if _whisper_model_for_device.cache_info().hits>hits else 'Whisper · модель загружена')
             if status:status('Whisper · декодирование и VAD')
             seg_iter,info=model.transcribe(source,language=None if language=='auto' else language,
                 beam_size=1 if fast else 3,best_of=1 if fast else 2,
@@ -135,8 +137,11 @@ def transcribe_input(source, model_name: str, language: str, is_cancelled, progr
 def transcribe(video: Path, model_name: str, language: str, is_cancelled, progress=None, *, status=None, fast=False, word_timestamps=False) -> tuple[list[dict], str]:
     """Run speech recognition outside the single media queue's native process."""
     from .local_worker import run_local_stage
-    return tuple(run_local_stage('whisper',{'path':str(video),'model':model_name,'language':language,'fast':bool(fast),'word_timestamps':bool(word_timestamps)},
-              cancelled=is_cancelled,progress=progress,status=status))
+    from .persistent_whisper import CURRENT
+    options={'path':str(video),'model':model_name,'language':language,'fast':bool(fast),'word_timestamps':bool(word_timestamps)}
+    session=CURRENT.get()
+    if session is not None:return session.run(options,cancelled=is_cancelled,progress=progress,status=status)
+    return tuple(run_local_stage('whisper',options,cancelled=is_cancelled,progress=progress,status=status))
 
 
 CANDIDATE_REVISION = 2
@@ -311,7 +316,7 @@ def rerank_ollama(candidates: list[dict], model: str, is_cancelled, endpoint='ht
     for offset in range(0,len(candidates),3):
         if is_cancelled(): raise InterruptedError('Анализ отменён')
         chunk=candidates[offset:offset+3]
-        if unavailable:
+        if unavailable and cache is None:
             output.extend([{**c,'semantic_status':'unavailable'} for c in chunk]);continue
         label=f'Оценка сцен {offset+1}–{offset+len(chunk)}/{len(candidates)}'
         if status:status(label+' · '+model)
@@ -334,8 +339,11 @@ def rerank_ollama(candidates: list[dict], model: str, is_cancelled, endpoint='ht
         )
         if long_form:prompt='Это главы одного длинного разговора, а не самостоятельные Shorts. Сохраняй полезное обсуждение, связные продолжения темы, вопросы и ответы, даже без самостоятельной развязки. Отклоняй только явную рекламу, паузы, повторы и бессодержательные реплики. Не понижай оценку за отсутствие самостоятельного hook или payoff. Верни clips с id,score,hook,payoff,standalone,kind,topic,keep,title,reason для каждого ID. Данные:\n'+('Критерии редактора: '+str(editorial_brief)[:500]+'\n' if editorial_brief else '')
         from .ollama_review import request_records
-        mapping,error,unavailable=request_records(model,prompt,details,is_cancelled,status=status,recover=recover,
-            validator=lambda v:type(v.get('score')) in (int,float) and 0<=v['score']<=100,limit=1350)
+        mapping,error,failed=request_records(model,prompt,details,is_cancelled,status=status,recover=recover,
+            validator=lambda v:type(v.get('score')) in (int,float) and 0<=v['score']<=100,limit=1350,
+            cache=cache,identity=identity,prepare=lambda: not unavailable and (prepare is None or prepare()),
+            cache_validator=lambda v: all(k in v for k in ('score','hook','payoff','standalone','kind','topic','keep','title','reason')))
+        unavailable=unavailable or failed
         if error and status:status('Ollama: часть сцен без оценки · '+error)
         for idx,c in enumerate(chunk):
             if idx not in mapping:
