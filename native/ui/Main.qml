@@ -11,7 +11,7 @@ ApplicationWindow {
     height: 900
     minimumWidth: 960
     minimumHeight: 640
-    title: "Clipper · Native 0.50.0 alpha 6"
+    title: "Clipper · Native 0.50.0 alpha 7"
     color: "#15171b"
     palette.window: "#15171b"
     palette.windowText: "#e5e8ed"
@@ -23,6 +23,68 @@ ApplicationWindow {
     palette.highlight: "#62d6c6"
     palette.highlightedText: "#102421"
     property int page: 0
+    property bool initialPrefs: false
+    property var productionDesign: ({})
+    property string preferredQwen: ""
+    property bool loadingPrefs: false
+    function indexOfValue(values,value,old){let n=values.indexOf(value);return n<0?old:n}
+    function applyPreferences(p) {
+        if(!p)return
+        loadingPrefs=true
+        output.currentIndex=indexOfValue(["shorts","long","both"],p.output,output.currentIndex)
+        analysis.currentIndex=indexOfValue(["auto","fast","speech","semantic","balanced","sparse"],p.analysis,analysis.currentIndex)
+        longMode.currentIndex=indexOfValue(["highlights","digest","conversation"],p.long_mode,longMode.currentIndex)
+        focus.currentIndex=p.conversation_focus==="talk_game"?1:0
+        genre.currentIndex=indexOfValue(["mixed","gaming","talk","auto"],p.genre,genre.currentIndex)
+        quality.currentIndex=indexOfValue(["fast","balanced","high"],p.quality,quality.currentIndex)
+        encoder.currentIndex=indexOfValue(["auto","cpu","amd","nvidia","intel"],p.encoder,encoder.currentIndex)
+        whisper.currentIndex=indexOfValue(["","tiny","base","small","medium"],p.whisper_model,whisper.currentIndex)
+        preferredQwen=p.ollama_model||"";qwen.currentIndex=Math.max(0,qwen.find(preferredQwen))
+        if(p.target_minutes!==undefined)minutes.value=p.target_minutes
+        if(p.short_count!==undefined&&p.short_count>0)count.value=p.short_count
+        if(p.short_min_seconds!==undefined)minShort.value=p.short_min_seconds
+        if(p.short_max_seconds!==undefined)maxShort.value=p.short_max_seconds
+        if(p.retain_percent!==undefined)retain.value=p.retain_percent
+        if(p.min_score!==undefined)score.value=p.min_score
+        if(p.resolution!==undefined)resolution.currentIndex=p.resolution===720?0:1
+        if(p.short_framing!==undefined)shortFraming.currentIndex=p.short_framing==="contain"?1:0
+        if(p.long_framing!==undefined)longFraming.currentIndex=p.long_framing==="crop"?1:0
+        if(p.short_subtitles!==undefined)captions.checked=p.short_subtitles
+        if(p.short_pacing!==undefined)pacing.checked=p.short_pacing
+        if(p.censor_profanity!==undefined)censor.checked=p.censor_profanity
+        if(p.caption_censor!==undefined)textCensor.checked=p.caption_censor
+        if(p.webcam_mode!==undefined){webcam.checked=p.webcam_mode!=="off";webcamPosition.currentIndex=Math.max(0,["auto","top-left","top-right","bottom-left","bottom-right","middle-left","middle-right","top-center","bottom-center"].indexOf(p.webcam_mode))}
+        if(p.webcam_size!==undefined)webcamSize.value=p.webcam_size
+        if(p.webcam_split_screen!==undefined)split.checked=p.webcam_split_screen
+        if(p.webcam_trim_borders!==undefined)trimWebcam.checked=p.webcam_trim_borders
+        if(p.combine_shorts!==undefined)combine.checked=p.combine_shorts
+        if(p.mirror!==undefined)mirror.checked=p.mirror
+        if(p.editorial_brief!==undefined)brief.text=p.editorial_brief
+        if(p.gray_tint!==undefined){gray.checked=Number(p.gray_tint)>0;grayStrength.value=Math.round((p.gray_tint||p.gray_strength||2)*10)}
+        productionDesign=p.caption_design||productionDesign
+        refreshAnalysis.checked=false;productionCrop=null;productionCropKey=""
+        if(sourceMode.currentIndex===2){output.currentIndex=1;longMode.currentIndex=2}
+        loadingPrefs=false
+    }
+    function productionOptions(){
+        let p={output:["shorts","long","both"][output.currentIndex],
+            analysis:["auto","fast","speech","semantic","balanced","sparse"][analysis.currentIndex],
+            long_mode:output.currentIndex===1?["highlights","digest","conversation"][longMode.currentIndex]:"highlights",
+            retain_percent:retain.value,conversation_focus:focus.currentIndex?"talk_game":"talk",
+            genre:["mixed","gaming","talk","auto"][genre.currentIndex],quality:["fast","balanced","high"][quality.currentIndex],
+            min_score:score.value,short_framing:shortFraming.currentIndex?"contain":"crop",long_framing:longFraming.currentIndex?"crop":"contain",
+            combine_shorts:combine.checked,caption_censor:textCensor.checked,mirror:mirror.checked,
+            gray_tint:gray.checked?grayStrength.value/10:0,gray_strength:grayStrength.value/10,refresh_analysis:refreshAnalysis.checked,
+            webcam_split_screen:output.currentIndex!==1&&split.checked,webcam_size:webcamSize.value,webcam_trim_borders:trimWebcam.checked,webcam_layout_revision:2,
+            target_minutes:minutes.value,short_count:count.value,short_min_seconds:minShort.value,short_max_seconds:maxShort.value,
+            resolution:resolution.currentIndex?1080:720,encoder:["auto","cpu","amd","nvidia","intel"][encoder.currentIndex],
+            short_subtitles:output.currentIndex!==1&&captions.checked,short_pacing:output.currentIndex!==1&&pacing.checked,censor_profanity:censor.checked,
+            webcam_mode:output.currentIndex!==1&&webcam.checked?["auto","top-left","top-right","bottom-left","bottom-right","middle-left","middle-right","top-center","bottom-center"][webcamPosition.currentIndex]:"off",
+            editorial_brief:analysis.currentIndex===3?brief.text:"",caption_design:productionDesign}
+        if(whisper.currentIndex>0)p.whisper_model=whisper.currentText
+        if(qwen.currentIndex>0)p.ollama_model=qwen.currentText
+        return p
+    }
     property string selectedId: ""
     property var selectedShorts: []
     property string folderPath: ""
@@ -113,6 +175,20 @@ ApplicationWindow {
         onAccepted:backend.unpin(win.unpinSourceId)
         Label{text:"Файл и исходные данные сохранятся. Материал больше не будет закреплён.";wrapMode:Text.WordWrap;width:330}
     }
+    ProductionPlan {id:planDialog}
+    Dialog {
+        id:productionStyle;title:"Оформление Shorts";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel
+        property var draft:({})
+        onOpened:{draft=Object.assign({},win.productionDesign);backend.refreshCaptionCatalog()}
+        onAccepted:win.productionDesign=draft
+        ColumnLayout {
+            width:330
+            ComboBox{Layout.fillWidth:true;model:backend.captionPresets;textRole:"name";onActivated:if(backend.captionPresets[currentIndex])productionStyle.draft=backend.captionPresets[currentIndex].design}
+            ComboBox{Layout.fillWidth:true;model:backend.captionFonts;textRole:"name";currentIndex:Math.max(0,backend.captionFonts.findIndex(f=>f.id===(productionStyle.draft.font_id||"legacy")));onActivated:if(backend.captionFonts[currentIndex])productionStyle.draft=Object.assign({},productionStyle.draft,{font_id:backend.captionFonts[currentIndex].id})}
+            RowLayout{Label{text:"Размер, %"} SpinBox{from:50;to:150;value:Math.round(productionStyle.draft.size||100);onValueModified:productionStyle.draft=Object.assign({},productionStyle.draft,{size:value})}}
+            CheckBox{text:"Подсветка слова";checked:!!productionStyle.draft.highlight;onClicked:productionStyle.draft=Object.assign({},productionStyle.draft,{highlight:checked})}
+        }
+    }
     CameraDialog {
         id: productionCamera
         onCropConfirmed: function(key, crop) { win.productionCropKey = key; win.productionCrop = crop; webcam.checked = true }
@@ -120,6 +196,11 @@ ApplicationWindow {
     FolderDialog { id: folderDialog; title: "Папка записей"; onAccepted: win.folderPath = backend.localFolder(selectedFolder) }
     Connections {
         target: backend
+        function onStateChanged(){
+            if(backend.connected&&!win.initialPrefs){win.initialPrefs=true;backend.loadProductionPreferences();backend.refreshSettings()}
+        }
+        function onProductionPreferencesChanged(){win.applyPreferences(backend.productionPreferences)}
+        function onComponentsChanged(){if(win.preferredQwen){let n=qwen.find(win.preferredQwen);if(n>=0){qwen.currentIndex=n;win.preferredQwen=""}}}
         function onShortsSaved(ids) { win.selectedShorts = win.selectedShorts.filter(x => ids.indexOf(x) < 0) }
         function onImported(sourceId) {
             win.selectedId = sourceId
@@ -141,7 +222,7 @@ ApplicationWindow {
             Label { text: "Clipper"; font.pixelSize: 22; font.bold: true; color: "#f1f3f5" }
             Item { Layout.fillWidth: true }
             Repeater {
-                model: ["Создать", "Медиатека", "Монтаж", "Очередь", "AI"]
+                model: ["Создать", "Медиатека", "Монтаж", "Очередь", "AI", "Live", "Настройки"]
                 delegate: ActionButton {
                     required property int index
                     required property string modelData
@@ -181,6 +262,19 @@ ApplicationWindow {
                             spacing: 12
                             Heading { text: "Новая нарезка" }
                             Hint { Layout.fillWidth: true; text: "Выберите источник, формат и параметры. Движок подготовит видео автоматически." }
+                            RowLayout {
+                                Layout.fillWidth:true
+                                ComboBox {
+                                    Layout.fillWidth:true;model:["Быстрые пресеты","Игровые Shorts","Разговорные Shorts","Выжимка VOD"]
+                                    onActivated:{
+                                        if(currentIndex===1)win.applyPreferences({output:"shorts",analysis:"auto",genre:"gaming",short_count:5,short_min_seconds:15,short_max_seconds:60,short_subtitles:false,short_pacing:false})
+                                        if(currentIndex===2)win.applyPreferences({output:"shorts",analysis:"speech",genre:"talk",short_count:5,short_min_seconds:15,short_max_seconds:60,short_subtitles:true,short_pacing:true})
+                                        if(currentIndex===3)win.applyPreferences({output:"long",long_mode:"digest",analysis:"speech",genre:"mixed",target_minutes:20})
+                                        currentIndex=0
+                                    }
+                                }
+                                ActionButton{text:"Сохранить";enabled:backend.connected&&!backend.busy;onClicked:backend.saveProductionPreferences(win.productionOptions())}
+                            }
                             Label { text: "Источник"; font.bold: true }
                             ComboBox { id: sourceMode; Layout.fillWidth: true; model: ["Twitch VOD", "Медиатека", "Папка записей"]; onActivated: if (currentIndex === 2) { output.currentIndex = 1; longMode.currentIndex = 2 } }
                             TextField {
@@ -252,6 +346,7 @@ ApplicationWindow {
                                 ComboBox { id: resolution; model: ["720p", "1080p"]; currentIndex: 1; Layout.fillWidth: true }
                             }
                             CheckBox { id: captions; text: "Автоматические субтитры"; visible: output.currentIndex !== 1 }
+                            ActionButton {text:"Стиль субтитров";visible:captions.visible&&captions.checked;onClicked:productionStyle.open()}
                             CheckBox { id: pacing; text: "Убрать затянутые паузы"; visible: output.currentIndex !== 1 }
                             CheckBox { id: censor; text: "Приглушить ненормативную лексику" }
                             CheckBox { id: webcam; text: "Добавить вебкамеру"; visible: output.currentIndex !== 1 }
@@ -297,6 +392,9 @@ ApplicationWindow {
                                 CheckBox { id: combine; text: "Объединять близкие моменты"; checked: true; Layout.columnSpan: 2; visible: output.currentIndex !== 1 }
                                 CheckBox { id: textCensor; text: "Цензура текста субтитров"; checked: true; Layout.columnSpan: 2 }
                                 CheckBox { id: mirror; text: "Отразить видео"; Layout.columnSpan: 2 }
+                                CheckBox { id: gray; text:"Лёгкое обесцвечивание"; Layout.columnSpan:2 }
+                                Label {text:"Сила, ×0,1%";visible:gray.checked}
+                                SpinBox {id:grayStrength;from:1;to:100;value:20;editable:true;visible:gray.checked}
                                 CheckBox { id: refreshAnalysis; text: "Повторить анализ без кеша"; Layout.columnSpan: 2 }
                             }
                             Hint { id: validation; Layout.fillWidth: true; visible: text.length > 0; color: "#e8b17b"; text: "" }
@@ -314,22 +412,7 @@ ApplicationWindow {
                                     if (output.currentIndex !== 1 && minShort.value > maxShort.value) {
                                         validation.text = "Минимум больше максимума."; return
                                     }
-                                    let p = {output: ["shorts", "long", "both"][output.currentIndex],
-                                             analysis: ["auto", "fast", "speech", "semantic", "balanced", "sparse"][analysis.currentIndex],
-                                             long_mode: output.currentIndex === 1 ? ["highlights","digest","conversation"][longMode.currentIndex] : "highlights",
-                                             retain_percent: retain.value, conversation_focus: focus.currentIndex ? "talk_game" : "talk",
-                                             genre: ["mixed","gaming","talk","auto"][genre.currentIndex], quality: ["fast","balanced","high"][quality.currentIndex],
-                                             min_score: score.value, short_framing: shortFraming.currentIndex ? "contain" : "crop", long_framing: longFraming.currentIndex ? "crop" : "contain",
-                                             combine_shorts: combine.checked, caption_censor: textCensor.checked, mirror: mirror.checked, refresh_analysis: refreshAnalysis.checked,
-                                             webcam_split_screen: output.currentIndex !== 1 && split.checked, webcam_size: webcamSize.value, webcam_trim_borders: trimWebcam.checked,
-                                             target_minutes: minutes.value, short_count: count.value,
-                                             short_min_seconds: minShort.value, short_max_seconds: maxShort.value,
-                                             resolution: resolution.currentIndex ? 1080 : 720, encoder: ["auto","cpu","amd","nvidia","intel"][encoder.currentIndex],
-                                             short_subtitles: output.currentIndex !== 1 && captions.checked,
-                                             short_pacing: output.currentIndex !== 1 && pacing.checked,
-                                             censor_profanity: censor.checked,
-                                             webcam_mode: output.currentIndex !== 1 && webcam.checked ? ["auto","top-left","top-right","bottom-left","bottom-right","middle-left","middle-right","top-center","bottom-center"][webcamPosition.currentIndex] : "off",
-                                             editorial_brief: analysis.currentIndex === 3 ? brief.text : ""}
+                                    let p = win.productionOptions()
                                     if (p.webcam_mode !== "off" && win.productionCrop && win.productionCropKey === win.cameraKey()) p.webcam_crop = win.productionCrop
                                     if (whisper.currentIndex > 0) p.whisper_model = whisper.currentText
                                     if (qwen.currentIndex > 0) p.ollama_model = qwen.currentText
@@ -566,6 +649,8 @@ ApplicationWindow {
                 Item { Layout.fillHeight: true }
             }
         }
+        LiveScout { active:win.page===5 }
+        SettingsPage { active:win.page===6 }
     }
     component JobRow: Rectangle {
         required property var modelData
@@ -578,6 +663,8 @@ ApplicationWindow {
                 Hint { text: modelData.error || modelData.message || modelData.id; Layout.fillWidth: true; maximumLineCount: 2; elide: Text.ElideRight }
                 ProgressBar { Layout.fillWidth: true; from: 0; to: 100; value: Number(modelData.progress || 0); visible: ["queued","running"].indexOf(modelData.status) >= 0 }
             }
+            ActionButton {text:"План";visible:backend.connected && ["completed","running"].includes(modelData.status) && ["production","local_auto","remote_auto","batch","segment_batch","long","compilation"].some(k=>String(modelData.kind||"").includes(k));onClicked:planDialog.showPlan(modelData.id)}
+            ActionButton {text:"Папка";visible:modelData.status==="completed"&&!!modelData.output_path;onClicked:backend.openFolder("job",modelData.id)}
             ActionButton {
                 text: "Отменить"
                 visible: ["queued", "running"].indexOf(modelData.status) >= 0

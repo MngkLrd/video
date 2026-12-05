@@ -24,6 +24,12 @@ ScrollView {
         function onCaptionFontImported(id){if(root.visible)root.change({font_id:id})}
         function onStateChanged(){if(root.visible&&backend.connected&&!backend.captionFonts.length)backend.refreshCaptionCatalog()}
     }
+    FileDialog {id:srtImport;title:"Импорт SRT";nameFilters:["Субтитры (*.srt)"];onAccepted:{
+        let rows=backend.importSrt(selectedFile,root.timeline.duration)
+        if(rows.length){root.timeline.checkpoint();root.timeline.subtitles=Object.assign({},root.timeline.subtitles,{cues:rows});root.timeline.captionAnchor=root.timeline.timingSignature()}
+    }}
+    FileDialog {id:srtExport;title:"Экспорт SRT";fileMode:FileDialog.SaveFile;defaultSuffix:"srt";nameFilters:["Субтитры (*.srt)"];onAccepted:backend.exportSrt(selectedFile,root.timeline.subtitles.cues)}
+    Dialog {id:replaceSrt;title:"Заменить текущие субтитры?";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel;onAccepted:srtImport.open();Label{text:"Текущие реплики будут заменены; отмена доступна через Ctrl+Z."}}
     FileDialog {id:fontDialog;title:"Добавить шрифт";nameFilters:["Шрифты (*.ttf *.otf)"];onAccepted:backend.importCaptionFont(selectedFile)}
     Dialog {
         id:presetDialog;title:"Сохранить пресет";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel
@@ -56,6 +62,10 @@ ScrollView {
         }
         Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:root.timeline.speechStatus||"Whisper анализирует аудиомикс проекта.";color:"#a1a9b5"}
         Button{text:"Отменить анализ";visible:!!root.timeline.speechJob;onClicked:backend.cancel(root.timeline.speechJob)}
+        RowLayout{
+            Button{text:"Импорт SRT";enabled:root.timeline.duration>0;onClicked:(root.timeline.subtitles.cues||[]).length?replaceSrt.open():srtImport.open()}
+            Button{text:"Экспорт SRT";enabled:(root.timeline.subtitles.cues||[]).length>0&&root.timeline.captionAnchor===root.timeline.timingSignature();onClicked:srtExport.open()}
+        }
         Label{text:"Оформление";font.bold:true}
         ComboBox{Layout.fillWidth:true;model:root.presets;textRole:"name";onActivated:if(root.presets[currentIndex])root.timeline.setSubtitles({design:root.presets[currentIndex].design})}
         RowLayout{

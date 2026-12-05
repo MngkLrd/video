@@ -28,6 +28,43 @@ Rectangle {
     property var subtitles: ({cues:[]})
     property var censorRanges: []
     property string sidecarAnchor: ""
+    property bool draftLoaded:false
+    property string savedDraft:""
+    property bool recoveryPending:false
+    function initDraft(){
+        if(draftLoaded||!backend.connected)return
+        draftLoaded=true;savedDraft=backend.readNativeDraft()
+        if(savedDraft&&tracks.every(t=>!t.clips.length)){recoveryPending=true;recoverDialog.open()}
+    }
+    function persistDraft(){
+        if(!draftLoaded||recoveryPending)return
+        let value=JSON.stringify({snapshot:snapshot(),cursor:cursor,active:activeTrack})
+        if(value===savedDraft)return
+        if(backend.writeNativeDraft(value))savedDraft=value
+        else message="Не удалось сохранить черновик."
+    }
+    Dialog {
+        id:recoverDialog;title:"Восстановить предыдущий монтаж?";modal:true;standardButtons:Dialog.Yes|Dialog.No
+        Label{text:"Сохранён локальный черновик нативного редактора.";wrapMode:Text.WordWrap;width:330}
+        onAccepted:{
+            try{
+                let p=JSON.parse(root.savedDraft),s=JSON.parse(p.snapshot)
+                if(!Array.isArray(s.tracks)||!s.tracks.length||s.tracks.length>24||s.tracks.reduce((n,t)=>n+(Array.isArray(t.clips)?t.clips.length:10000),0)>600)throw Error("Черновик повреждён.")
+                root.restore(p.snapshot);root.cursor=Math.max(0,Math.min(root.duration,Number(p.cursor)||0))
+                if(root.tracks.some(t=>t.id===p.active))root.activeTrack=p.active
+                root.message="Черновик восстановлен."
+            }catch(e){root.message=String(e)}
+            root.recoveryPending=false
+        }
+        onRejected:{root.recoveryPending=false;root.persistDraft()}
+    }
+    Timer {id:draftTimer;interval:650;repeat:false;onTriggered:root.persistDraft()}
+    onTracksChanged:if(draftLoaded&&!recoveryPending)draftTimer.restart()
+    onSubtitlesChanged:if(draftLoaded&&!recoveryPending)draftTimer.restart()
+    onCensorRangesChanged:if(draftLoaded&&!recoveryPending)draftTimer.restart()
+    onAspectChanged:if(draftLoaded&&!recoveryPending)draftTimer.restart()
+    onSnapChanged:if(draftLoaded&&!recoveryPending)draftTimer.restart()
+    Component.onDestruction:if(draftLoaded&&!recoveryPending)persistDraft()
     property string captionAnchor: sidecarAnchor
     property string censorAnchor: sidecarAnchor
     property var recordAnchor: null
@@ -331,7 +368,7 @@ Rectangle {
             root.speechToken="";root.speechJob="";root.speechReading=false
         }
         function onExportQueued(token,id,error){if(token!==root.exportToken)return;if(error){root.message=error;root.exportToken=""}else{root.exportJob=id;root.pollExport()}}
-        function onStateChanged(){root.pollSpeech();root.pollExport()}
+        function onStateChanged(){root.initDraft();root.pollSpeech();root.pollExport()}
     }
     Shortcut { sequence:StandardKey.Undo; enabled:root.visible&&root.undoStack.length>0; onActivated:root.undo() }
     Shortcut { sequence:StandardKey.Redo; enabled:root.visible&&root.redoStack.length>0; onActivated:root.redo() }

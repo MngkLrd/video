@@ -1,4 +1,6 @@
-# Clipper Native — 0.50.0 alpha 6
+# Clipper Native — 0.50.0 alpha 7
+
+Alpha 7: Qt Live Scout controls with existing managed Chromium extension (no embedded web UI), session and telemetry view, markers, VOD alignment and recovery, export-folder settings, persisted production options, three quick presets, production plan viewer, SRT import/export, independent atomic native draft recovery. Live capture is not rewritten: browser tab capture still needs the existing extension and Playwright runtime. Real live streams, physical recording, and GPU timing remain untested.
 
 Alpha 5–6: native WAV microphone recording, track gain/mute/solo, source-time volume automation, fades, clip DSP, exact short DSP audition, eight-voice draft audio playback with real per-voice PCM peaks, ASR captions and 0.2s censor intervals, editable caption cues and styles, built-in and persistent user presets, local font import, audio extraction, duplication, safe clear-after-successful-export, restored pinned Shorts edit-data and non-destructive unpinning. Draft playback clamps amplification to unity and is not the final DSP mix; final render and ASR still use 0.41.3 FFmpeg. Physical microphone and actual GPU playback not yet verified.
 
@@ -33,4 +35,4 @@ For a different location set CLIPPER_ROOT to the directory containing AppPayload
 Build Rust and Qt; launch ClipperStudio.exe --smoke (no backend or jobs); for integration launch ClipperNative.exe with a valid runtime and confirm real backend state, import a short local fixture and queue/cancel a job. No bulk VOD or AI benchmark yet.
 
 ## Not migrated
-Production preference persistence, live capture, advanced saved-media editing, mask keyframes/effects tracks, full-accuracy timeline preview and render-path unification, live full DSP and unbounded audio mix. The native caption studio does not yet support SRT import/export or exact ASS visual parity. They remain implemented in the legacy 0.41.3 sources. Do not mark the native app feature-complete. No Windows EXE release requested, no full package produced. Priority: production/optimization first; professional editor second. No changes to main or other branches.
+Advanced saved-media editing, native system-window capture (managed browser capture is connected), mask keyframes/effects tracks, full-accuracy timeline preview and render-path unification, live full DSP and unbounded audio mix, exact ASS visual parity. They remain implemented in the legacy 0.41.3 sources. Do not mark the native app feature-complete. No Windows EXE release requested, no full package produced. Priority: production/optimization first; professional editor second. No changes to main or other branches.
