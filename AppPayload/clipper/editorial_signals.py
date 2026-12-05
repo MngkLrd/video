@@ -52,6 +52,8 @@ def attach(c):
     text=str(c.get('transcript') or '');base=unit(float(c.get('score',0))/100.)
     f=evidence(text,float(c['end'])-float(c['start']),sig.get('speech',0),sig.get('audio',0),sig.get('visual',0),sig.get('activity_persistence',0),sig.get('visual_persistence',0))
     short,long=scores(base,f,text)
+    if sig.get('visual_available') and f['visual_peak']<.18 and max(f['substantive_speech'],f['linked_speech'],f['monologue'])<.30:
+        long=round(long*.65,1)  # audio peak alone is weak evidence when frames were actually sampled
     sig['selection']={'revision':REVISION,'base_score':round(100*base,1),'short_score':short,'long_score':long,'flags':f}
     names={'rage':'признаки рейджа','conflict':'признаки конфликта','expression':'экспрессивная реакция','monologue':'развёрнутая речь','linked_speech':'связанная речь','action':'активность в кадре'}
     labels=[label for k,label in names.items() if f[k]>=.47]
@@ -61,6 +63,8 @@ def score_for(c,output):
     if m.get('revision')!=REVISION:return float(c.get('score',0))
     value=float(m['short_score' if output=='short' else 'long_score'])
     model=sig.get('editorial') or {}
+    if (sig.get('story_profile') or {}).get('ad_hint') or (sig.get('story_profile') or {}).get('technical_hint'):
+        return min(8.,value)
     if c.get('mode')=='ollama_reviewed' and model.get('model_score') is not None and str(c.get('transcript') or '').strip():
         rated=max(0.,min(100.,float(model['model_score'])))
         if output=='short':

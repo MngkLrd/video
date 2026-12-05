@@ -31,7 +31,12 @@ def semantic_shortlist(scenes: list[dict], duration: float, budget: int = 120,
     selected=[];selected_ids=set()
     def add(candidate):
         if id(candidate) in selected_ids:return False
-        if any(overlap(candidate,old)>.78 for old in selected):return False
+        for old in selected:
+            if overlap(candidate,old)<=.78:continue
+            ratio=min(candidate['end']-candidate['start'],old['end']-old['start'])/max(.01,max(candidate['end']-candidate['start'],old['end']-old['start']))
+            c=(candidate.get('signals') or {}).get('selection') or {};o=(old.get('signals') or {}).get('selection') or {}
+            # Keep competing short-peak / long-context candidates within the same existing budget.
+            if ratio>=.65 or not c or not o or (c.get('short_score',0)<=o.get('short_score',0) and c.get('long_score',0)<=o.get('long_score',0)):return False
         selected.append(candidate);selected_ids.add(id(candidate));return True
     # Every source period gets representation, including quiet segments.
     groups=[[] for _ in range(min(bins,budget))]

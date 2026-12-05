@@ -1932,7 +1932,7 @@ class JobManager:
                 shortlist=semantic_shortlist(all_scenes,source['duration'],budget=budget)
                 self.repo.update_job(job['id'],progress=71,
                     message=f'LLM: {len(shortlist)} сцен из {total_candidates} после глобальной фильтрации')
-                reviewed=self._semantic_rank(attach_neighbor_context(shortlist,all_words),model,event,opts.get('editorial_brief',''))
+                reviewed=self._semantic_rank(attach_neighbor_context(shortlist,all_words),model,event,opts.get('editorial_brief',''),long_form=bool(include_long and not short_count))
                 if any(c.get('mode')!='ollama_reviewed' for c in reviewed):
                     stage_times['llm_unreviewed']=sum(c.get('mode')!='ollama_reviewed' for c in reviewed)
                 # Unreviewed candidates are preserved for manual inspection but
@@ -3435,7 +3435,7 @@ class JobManager:
             update(progress=89,message='Оценка текста через локальную Ollama')
             if episode_mode:
                 candidates=semantic_shortlist(candidates,source['duration'],budget=int(opts.get('llm_candidate_budget',200)))
-            candidates=self._semantic_rank(attach_neighbor_context(candidates,words) if episode_mode else candidates,opts.get('ollama_model','qwen2.5:3b'),event,opts.get('editorial_brief',''))
+            candidates=self._semantic_rank(attach_neighbor_context(candidates,words) if episode_mode else candidates,opts.get('ollama_model','qwen2.5:3b'),event,opts.get('editorial_brief',''),long_form=bool(opts.get('production') and opts.get('include_long') and not opts.get('short_count')))
             result_mode='ollama_reviewed' if all(c.get('mode')=='ollama_reviewed' for c in candidates) else 'mixed_review'
         if backend=='vision_ollama' and candidates:
             update(progress=90,message='Проверка реальных кадров визуальной моделью')

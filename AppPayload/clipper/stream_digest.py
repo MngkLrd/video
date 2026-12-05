@@ -117,7 +117,7 @@ def select_digest(units,words,levels,visual,start,end,target,genre='mixed',*,mus
             anchor=start+t
             a=max(start,anchor-8);b=min(end,anchor+9)
             av=signal(audio_times,aud,anchor-4,anchor+4)
-            near_vis=vis[bisect_left(visual_times,t-12):bisect_left(visual_times,t+12.001)]
+            near_vis=vis[bisect_left(visual_times,t-20):bisect_left(visual_times,t+20.001)]
             persistent=sum(strength>=.40 for _,strength in near_vis)>=2
             if (av<.34 and not persistent) or b-a<3:continue
             if any(m[0]<b and m[1]>a for m in music) and not persistent:continue
@@ -228,7 +228,7 @@ def select_digest(units,words,levels,visual,start,end,target,genre='mixed',*,mus
     if visual_warning:warnings.append(visual_warning)
     if duration<target*.95:warnings.append('Подходящих глав меньше цели; пустые фрагменты не добавлены для хронометража.')
     if len(covered)<len(active):warnings.append('Не все главы удалось включить в заданную длительность.')
-    return {'scenes':scenes,'mode':'stream_digest_v3','order':'chronological','warnings':warnings,
+    return {'scenes':scenes,'mode':'stream_digest_v2','order':'chronological','warnings':warnings,
       'metrics':{'duration_seconds':round(duration,3),'target_seconds':round(target,3),'source_seconds':round(end-start,3),'candidate_count':len(candidates),
         'selected_count':len(scenes),'coverage_windows':count,'eligible_windows':len(active),'represented_windows':len(covered),
         'speech_selected_seconds':round(max(0.,duration-action_used),2),'action_selected_seconds':round(action_used,2),

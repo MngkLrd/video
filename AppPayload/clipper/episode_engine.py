@@ -136,6 +136,7 @@ def episode_candidates(duration, levels, words, genre="mixed", minimum=3, maximu
                  "anchor_offset":round(anchor-a,3),"event_in":round(max(a,min(anchor,event_a))-a,3),
                  "event_out":round(min(b,max(anchor,event_b))-a,3),
                  "speech_context":bool(text),"story_profile":profile,
+                 "visual_available":bool(visual),
                  "activity_persistence":round(persistence,3),
                  "visual_persistence":round(min(1.,sum(e[2]>=.14 for e in around)/3.),3)}
         candidate=attach({"start":round(a,3),"end":round(b,3),"score":round(100*min(1,score),1),

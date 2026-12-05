@@ -35,11 +35,13 @@ class EditorialGate(unittest.TestCase):
         levels=[-50.]*100
         for t in (20,60):
             for i in range(t-1,t+3):levels[i]=-15.
-        frames=[{'time':t,'motion':.18 if t in (19,21,59,61) else .005,'changed':.6} for t in range(0,100,2)]
-        # use explicit event sample times that coincide with the above peaks
         frames=[{'time':float(t),'motion':.18 if t in (19,21,59,61) else .005,'changed':.6} for t in range(100)]
         plan=select_digest([],[],levels,frames,0,100,40)
         self.assertGreater(plan['metrics']['action_selected_seconds'],12)
+    def test_audio_only_not_preferred_if_frames_available(self):
+        c={'start':0,'end':20,'score':70,'title':'noise','reason':'','transcript':'','signals':{'audio':.95,'visual':.02,'visual_available':True}}
+        row=attach(c)
+        self.assertLess(score_for(row,'long'),score_for(row,'short'))
     def test_ad_not_boosted_and_repeat_ranking(self):
         ad=candidate(1,21,'Рекламная интеграция! Промокод, офигеть!',audio=.9,visual=.8,speech=.8,score=95)
         self.assertLessEqual(score_for(ad,'short'),8)
