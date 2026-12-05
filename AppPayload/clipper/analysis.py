@@ -303,7 +303,7 @@ def create_candidates(duration: float, levels: list[float], words: list[dict],
     return selected
 
 
-def rerank_ollama(candidates: list[dict], model: str, is_cancelled, endpoint='http://127.0.0.1:11434/api/generate', *, editorial_brief='', status=None, recover=None, long_form=False) -> list[dict]:
+def rerank_ollama(candidates: list[dict], model: str, is_cancelled, endpoint='http://127.0.0.1:11434/api/generate', *, editorial_brief='', status=None, recover=None, long_form=False, cache=None, identity=None, prepare=None) -> list[dict]:
     """Optional local Ollama. Never submits media or transcripts to external hosts."""
     if not candidates:return candidates
     if not re.fullmatch(r'[a-zA-Z0-9_.:/-]{1,90}', model):
@@ -322,13 +322,14 @@ def rerank_ollama(candidates: list[dict], model: str, is_cancelled, endpoint='ht
         if status:status(label+' · '+model)
         details=[{'id':i, 'start':c['start'], 'transcript':str(c.get('transcript') or '')[:1000],
                   'audio_score':(c.get('signals') or {}).get('audio',0),
+                  'editorial_hints':((c.get('signals') or {}).get('selection') or {}).get('flags',{}),
                   'context_before':str(c.get('context_before') or '')[:200],
                   'context_after':str(c.get('context_after') or '')[:200]} for i,c in enumerate(chunk)]
         prompt=(
             'Ты редактор лучших моментов стримов. Оцени КАЖДЫЙ фрагмент от 0 до 100 по тому, '
             'насколько интересен сам момент: шутка, необычная ситуация, содержательный спор, реакция или игровой результат. 40–59 = достойный момент, 60–79 = хороший, 80–100 = выдающийся. Не требуй формального захода и развязки от каждой реакции или игрового эпизода. '
             'Различай шутку, историю, спор, реакцию, объяснение, игровой эпизод, рекламу, паузу и фоновую речь. '
-            'Предпочитай законченную мысль и реальный результат, а не просто громкую эмоцию. '
+            'Для Shorts высоко оценивай рейдж, конфликт, яркую экспрессию, неожиданные реакции и содержательные монологи. Сохраняй причину реакции и её результат, когда они присутствуют. Спокойный связный монолог ценен сам по себе. Мат или громкость отдельно не доказывают конфликт или эмоцию. editorial_hints — непроверенные признаки, а не факты. '
             'Не придумывай содержание. '
             'Учитывай контекст до и после эпизода, но оценивай сам фрагмент, а не окружающую историю. Не предполагай актуальность медиа-событий без проверки. Если речь не расшифрована, не заявляй, что это лучший момент: ставь не выше 30. '
             'Для каждого фрагмента укажи hook, payoff, standalone от 0 до 100, kind из story,joke,debate,reaction,explanation,game,ad,break,filler,other; '
@@ -372,6 +373,9 @@ def rerank_ollama(candidates: list[dict], model: str, is_cancelled, endpoint='ht
             out['title']=str(item.get('title') or c['title'])[:140]
             out['reason']=str(item.get('reason') or c['reason'])[:500]
             out['mode']='ollama_reviewed'
+            if (out['signals'].get('selection') or {}).get('revision') and kind not in {'ad','break','filler'} and keep is not False:
+                from .editorial_signals import score_for
+                out['score']=max(score_for(out,'short'),score_for(out,'long'))
             output.append(out)
     return sorted(output,key=lambda v:v['score'],reverse=True)
 

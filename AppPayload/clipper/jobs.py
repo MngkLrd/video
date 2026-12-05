@@ -492,11 +492,12 @@ class JobManager:
 
     def _select_production_shorts(self,pool,words,a,b,count,min_s,max_s,threshold,opts,event):
         from .story_quality import approved_story,same_story
+        from .editorial_signals import score_for
         if not count:return [],{}
         combine=bool(opts.get('combine_shorts',True))
         initial=ranged_shorts(pool,count,min_s,max_s,threshold,a,b,words,combine=combine)
-        metrics={'candidates':len(pool),'above_threshold':sum(float(c.get('score',0))>=threshold for c in pool),
-                 'eligible':sum(float(c.get('score',0))>=threshold and approved_story(c) for c in pool),
+        metrics={'candidates':len(pool),'above_threshold':sum(score_for(c,'short')>=threshold for c in pool),
+                 'eligible':sum(score_for(c,'short')>=threshold and approved_story(c) for c in pool),
                  'initial':len(initial),'threshold':threshold,'rejected_groups':0,'replaced':0}
         if not opts.get('review_ollama'):
             return initial,metrics
@@ -1506,7 +1507,7 @@ class JobManager:
         """
         source=self.repo.get('sources',job['source_id'])
         opts=json.loads(job['options'])
-        episode_mode=opts.get('episode_revision')==EPISODE_REVISION
+        episode_mode=opts.get('episode_revision') in (2, EPISODE_REVISION)
         digest_mode=opts.get('long_mode')=='digest'
         scan_genre=opts.get('genre',source['genre'])
         if scan_genre not in GENRES:raise ValueError('Недопустимый профиль контента.')
@@ -1635,7 +1636,7 @@ class JobManager:
                    'candidate_revision':CANDIDATE_REVISION,
                    'action_map_version':3 if scan_mode=='fast_audio' and not has_asr else 2 if scan_mode=='fast_audio' else 0}
         if has_asr:signature['whisper_identity']=speech_id
-        if episode_mode:signature.update({'episode_revision':EPISODE_REVISION,'frame_interval':opts.get('frame_interval',3),'chunk_context':20})
+        if episode_mode:signature.update({'episode_revision':EPISODE_REVISION,'frame_interval':opts.get('frame_interval',3),'chunk_context':20,'hybrid_visual':bool(opts.get('hybrid_visual'))})
         if digest_mode:signature['digest_audio_revision']=1
         signature_hash=hashlib.sha256(json.dumps(signature,sort_keys=True,ensure_ascii=False).encode()).hexdigest()[:16]
         cache_dir=self.repo.root/'scan_checkpoints';cache_dir.mkdir(parents=True,exist_ok=True)
@@ -1887,9 +1888,13 @@ class JobManager:
                 all_scenes=[{**c,'signals':{'conversation':c['conversation']}} for c in build_units(all_words,range_start,range_end)[0]]
                 takes=[]
             elif episode_mode:
-                if scan_mode=='fast_audio' and activity_levels:
+                if scan_mode=='fast_audio' and (activity_levels or all_words):
                     relative_words=[{**w,'start':max(0,w['start']-range_start),'end':w['end']-range_start} for w in all_words]
-                    generated=episode_candidates(range_duration,activity_levels,relative_words,scan_genre,3,120,limit=500)
+                    visual=[]
+                    if opts.get('hybrid_visual'):
+                        visual,visual_warning=self._digest_remote_visual(job,source,resolved,range_start,range_end,event,checkpoint.with_suffix('.digest_visual.json'))
+                        if visual_warning:stage_times['hybrid_visual_unavailable']=True;status(visual_warning)
+                    generated=episode_candidates(range_duration,activity_levels,relative_words,scan_genre,3,120,limit=500,visual_samples=visual)
                     all_scenes=[{**c,'start':round(c['start']+range_start,3),'end':round(c['end']+range_start,3)} for c in generated]
                 takes=speech_takes(all_words,min_duration=6,max_duration=120)
             else:
@@ -1986,7 +1991,7 @@ class JobManager:
             if digest_mode:
                 digest_began=time.monotonic()
                 visual=[];visual_warning=''
-                if scan_genre!='talk':
+                if scan_genre!='talk' or opts.get('hybrid_visual'):
                     visual_path=checkpoint.with_suffix('.digest_visual.json')
                     if force_refresh:visual_path.unlink(missing_ok=True);visual_path.with_suffix('.partial.json').unlink(missing_ok=True)
                     visual,visual_warning=self._digest_remote_visual(job,source,resolved,range_start,range_end,event,visual_path)
@@ -2020,6 +2025,7 @@ class JobManager:
             else:
                 shorts=short_candidates(publish_candidates,short_count,short_min,short_max,float(min_score));short_metrics={}
             if short_metrics:plan['metrics']['short_selection']=short_metrics
+            if stage_times.get('hybrid_visual_unavailable'):plan['warnings'].append('Видеопревью недоступны; отбор опирался на доступные звуковые и речевые признаки.')
             if opts.get('production'):self._production_selection(job,source,plan,shorts,plan['metrics'].get('candidate_count',len(publish_candidates)) if conversation or digest_mode else len(publish_candidates))
             if not plan['scenes'] and not shorts:
                 if opts.get('adaptive_storyboard'):return audio_fallback('По превью нет эпизодов заданной длины/качества.')
@@ -3243,7 +3249,7 @@ class JobManager:
         limited=bool(start or end<meta['duration']-.001)
         sparse=bool(opts.get('sparse_visual'))
         bounds={'start':start,'end':end} if limited else {}
-        needs_video = backend in {'visual','multimodal','vision_ollama'}
+        needs_video = backend in {'visual','multimodal','vision_ollama'} or bool(opts.get('hybrid_visual'))
         needs_speech = backend in {'speech','ollama','multimodal','vision_ollama'}
         if not meta['audio'] and not needs_video:
             raise RuntimeError('У исходника нет звуковой дорожки. Выберите «Видеоряд».')
@@ -3253,7 +3259,7 @@ class JobManager:
         vision_limit=opts.get('vision_limit',10)
         if type(vision_limit) is not int or not 1<=vision_limit<=30:
             raise ValueError('ИИ-проверок должно быть 1–30.')
-        episode_mode=opts.get('episode_revision')==EPISODE_REVISION
+        episode_mode=opts.get('episode_revision') in (2, EPISODE_REVISION)
         existing_words=[]
         if opts.get('transcript_mode')=='existing' or (opts.get('short_subtitles') and not needs_speech):
             from .production import local_text
@@ -3290,6 +3296,7 @@ class JobManager:
             if identity:signature['file_identity']=identity
             if digest_mode:signature['digest_audio_revision']=1
             if opts.get('sparse_with_audio'):signature['sparse_with_audio']=True
+            if opts.get('hybrid_visual'):signature['hybrid_visual']=True
             if stream_asr:signature['pcm_stream_revision']=1;signature['fast_asr']=opts.get('requested_analysis')=='auto'
             key=hashlib.sha256(json.dumps(signature,sort_keys=True).encode()).hexdigest()[:20]
             scan_path=self.repo.root/'local_episode_cache'/f'{source["id"]}_{key}.json'
@@ -3367,7 +3374,7 @@ class JobManager:
                         if not cancelled():features.put(audio_key,levels)
             if cancelled():raise Cancelled()
             visual_samples=[]
-            if digest_mode and opts.get('genre')!='talk':
+            if digest_mode and (opts.get('genre')!='talk' or opts.get('hybrid_visual')):
                 update(progress=58,message='Выжимка: лёгкий анализ ключевых кадров')
                 try:
                     visual_samples=visual_feature(15,True,lambda:scan_frames(video,cancelled,15,keyframes=True,**bounds,
@@ -3405,7 +3412,7 @@ class JobManager:
                 if raw_text is None and not cancelled():features.put(text_key,{'words':words,'detected':detected})
             if cancelled():raise Cancelled()
             update(progress=85,message='Объединение речи, звука и видеосигналов')
-            builder=episode_candidates if opts.get('episode_revision')==EPISODE_REVISION else create_candidates
+            builder=episode_candidates if opts.get('episode_revision') in (2, EPISODE_REVISION) else create_candidates
             if digest_mode:
                 from .stream_digest import build_units
                 candidates=[{**c,'signals':{'conversation':c['conversation']}} for c in build_units(words,0,length)[0]]
@@ -3484,7 +3491,7 @@ class JobManager:
         interval=scan_option_range(opts,source['duration']) if opts.get('production') else None
         clips=self.repo.curated_highlights(source['id'],only_approved=bool(opts.get('approved_only',False)),interval=interval)
         if not clips:raise ValueError('Нет найденных моментов в заданном диапазоне. Сначала запустите анализ.')
-        planner=build_episode_plan if opts.get('episode_revision')==EPISODE_REVISION else (build_factory_plan if opts.get('factory_mode')=='reverse' else build_plan)
+        planner=build_episode_plan if opts.get('episode_revision') in (2, EPISODE_REVISION) else (build_factory_plan if opts.get('factory_mode')=='reverse' else build_plan)
         a,b=interval or (0.,source['duration'])
         plan=ranged_plan(planner,clips,self.repo.transcripts(source['id']),a,b,
                          target_seconds=float(opts.get('target_minutes',30))*60,
@@ -3674,12 +3681,12 @@ class JobManager:
             min_s,max_s,threshold=float(opts.get('short_min_seconds',3)),float(opts.get('short_max_seconds',90)),float(opts.get('min_score',30))
             a,b=scan_option_range(opts,source['duration']) if is_production else (0,source['duration'])
             pool=self.repo.curated_highlights(source['id'],only_approved=bool(opts.get('approved_only',False)),interval=(a,b) if is_production else None)
-            if opts.get('episode_revision')==EPISODE_REVISION and is_production:
+            if opts.get('episode_revision') in (2, EPISODE_REVISION) and is_production:
                 scene_choices,short_metrics=self._select_production_shorts(pool,self.repo.transcripts(source['id']),a,b,count,min_s,max_s,threshold,opts,event)
                 if short_metrics:plan['metrics']['short_selection']=short_metrics
             else:
                 short_metrics={}
-                scene_choices=ranged_shorts(pool,count,min_s,max_s,threshold,a,b,self.repo.transcripts(source['id']),combine=bool(opts.get('combine_shorts',True))) if opts.get('episode_revision')==EPISODE_REVISION else short_candidates(pool,count,min_s,max_s,threshold)
+                scene_choices=ranged_shorts(pool,count,min_s,max_s,threshold,a,b,self.repo.transcripts(source['id']),combine=bool(opts.get('combine_shorts',True))) if opts.get('episode_revision') in (2, EPISODE_REVISION) else short_candidates(pool,count,min_s,max_s,threshold)
             if is_production:self._production_selection(job,source,plan,scene_choices,len(pool))
             for i,scene in enumerate(scene_choices):
                 progress_opts={'_progress_from':short_from+(short_to-short_from)*i/max(1,len(scene_choices)),

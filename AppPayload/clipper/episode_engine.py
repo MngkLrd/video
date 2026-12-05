@@ -13,7 +13,9 @@ from .analysis import _audio_events, _visual_events, _interesting_text, seconds_
 
 from .story_quality import story_profile, same_story, meaningful_tokens, model_topic, approved_story
 
-REVISION = 2
+from .editorial_signals import attach, ranked, score_for, related_speech, evidence as editorial_evidence
+
+REVISION = 3
 
 
 def _bounds(row, duration):
@@ -121,7 +123,6 @@ def episode_candidates(duration, levels, words, genre="mixed", minimum=3, maximu
             elif profile['payoff_hint'] and profile['complete_hint']:score=min(1.,score+.06)
         # Pure repeated/continuous loud music or motion is not an event:
         # baseline filtering creates no proposals for a uniform signal.
-        if score<.075:return
         evidence=[]
         if audio>=.18:evidence.append("реакция по звуку")
         if vis>=.12:evidence.append("изменение кадра")
@@ -134,11 +135,14 @@ def episode_candidates(duration, levels, words, genre="mixed", minimum=3, maximu
                  "text":round(lexical,3),"event_revision":REVISION,
                  "anchor_offset":round(anchor-a,3),"event_in":round(max(a,min(anchor,event_a))-a,3),
                  "event_out":round(min(b,max(anchor,event_b))-a,3),
-                 "speech_context":bool(text),"story_profile":profile}
-        proposed.append({"start":round(a,3),"end":round(b,3),"score":round(100*min(1,score),1),
+                 "speech_context":bool(text),"story_profile":profile,
+                 "activity_persistence":round(persistence,3),
+                 "visual_persistence":round(min(1.,sum(e[2]>=.14 for e in around)/3.),3)}
+        candidate=attach({"start":round(a,3),"end":round(b,3),"score":round(100*min(1,score),1),
                         "title":title+" · "+seconds_label(anchor),
                         "reason":", ".join(evidence) or "изменение активности",
                         "transcript":text,"mode":"episode_signals","signals":signals})
+        if candidate["score"]>=7.5:proposed.append(candidate)
     # Group adjacent active peaks into a single episode, while capping long runs.
     group=[]
     def flush():
@@ -159,10 +163,16 @@ def episode_candidates(duration, levels, words, genre="mixed", minimum=3, maximu
         if not group:return
         a=group[0]["start"];b=max(x["end"] for x in group)
         txt=" ".join(x["text"] for x in group)
-        if b-a<max(6.,minimum*.65) or len(txt.split())<7:return
-        strongest=max(group,key=lambda r:_interesting_text(r["text"])[0])
+        density=min(1.,sum(x["end"]-x["start"] for x in group)/max(1.,b-a))
+        hints=editorial_evidence(txt,b-a,density,0,0)
+        emotional=max(hints["rage"],hints["conflict"],hints["expression"])>=.47
+        if (b-a<max(6.,minimum*.65) or len(txt.split())<7) and not emotional:return
+        def emphasis(r):
+            h=editorial_evidence(r["text"],r["end"]-r["start"],1,0,0)
+            return max(h["rage"],h["conflict"],h["expression"],_interesting_text(r["text"])[0])
+        strongest=max(group,key=emphasis)
         anchor=(strongest["start"]+strongest["end"])/2
-        add(a-.35,b+.6,anchor,a,b,"speech")
+        add(a-(2. if emotional else .35),b+(3. if emotional else .6),anchor,a,b,"speech")
     desired={"gaming":27.,"talk":52.}.get(genre,37.)
     for r in speech:
         if group:
@@ -170,7 +180,8 @@ def episode_candidates(duration, levels, words, genre="mixed", minimum=3, maximu
             length=r["end"]-group[0]["start"]
             gap=r["start"]-previous["end"]
             terminal=previous["text"].endswith((".","!","?","…"))
-            if gap>2.8 or length>maximum-2 or (length>=desired and (terminal or gap>.5)):
+            continuation=related_speech({"text":" ".join(x["text"] for x in group[-3:])},r)
+            if gap>(5. if continuation else 2.8) or length>maximum-2 or (length>=desired and (terminal or gap>.5) and not continuation):
                 flush_speech();group=[]
         group.append(r)
     flush_speech()
@@ -180,7 +191,11 @@ def episode_candidates(duration, levels, words, genre="mixed", minimum=3, maximu
     picked=[];seen_buckets=set()
     span=max(60.,duration/max(1,min(limit//3,48)))
     def accept(c):
-        if any(_duplicates(c,p) for p in picked):return False
+        # Preserve a short peak nested in a substantially longer useful speech block.
+        for p in picked:
+            if not _duplicates(c,p):continue
+            ratio=min(c["end"]-c["start"],p["end"]-p["start"])/max(.01,max(c["end"]-c["start"],p["end"]-p["start"]))
+            if ratio>=.65 or (score_for(c,"short")<=score_for(p,"short") and score_for(c,"long")<=score_for(p,"long")):return False
         picked.append(c);return True
     for c in proposed:
         bucket=int((c["start"]+c["end"])/2/span)
@@ -239,7 +254,7 @@ def select_shorts(candidates,count,min_s,max_s,min_score,duration,transcripts=()
     if not 0<=count<=20:return []
     if count==0:return []
     result=[]
-    for c in sorted(candidates,key=lambda x:(-float(x.get("score",0)),float(x["start"]))):
+    for c in sorted((ranked(x,"short") for x in candidates),key=lambda x:(-float(x.get("score",0)),float(x["start"]))):
         if float(c.get("score",0))<min_score or not approved_story(c):continue
         item=fit_episode(c,duration,min_s,max_s,transcripts)
         if not item or any(_overlap(item,r)>.05 or same_story(item,r) for r in result):continue
@@ -257,7 +272,8 @@ def build_episode_plan(candidates,transcripts,duration,target_seconds=1200,min_s
     """
     target=float(target_seconds)
     valid=[]
-    for c in candidates:
+    for raw in candidates:
+        c=ranked(raw,"long")
         if float(c.get("score",0))>=min_score and approved_story(c):
             row=fit_episode(c,duration,3,min(120.,target),transcripts,allow_expand=False)
             if row:valid.append(row)
@@ -310,12 +326,14 @@ def group_story_shorts(candidates, count, min_s, max_s, min_score, duration, tra
     """
     if count<=0:return []
     if not combine:return select_shorts(candidates,count,min_s,max_s,min_score,duration,transcripts)
-    pool=[c for c in candidates if float(c.get('score',0))>=min_score and approved_story(c)]
+    pool=[ranked(c,"short") for c in candidates if score_for(c,"short")>=min_score and approved_story(c)]
     singles=select_shorts(pool,min(20,max(count*2,count)),min_s,max_s,min_score,duration,transcripts)
     micros=[]
     for c in pool:
         a,b=float(c['start']),float(c['end']);signals=c.get('signals') or {}
         # Evidence span plus a short reaction/lead-in; never blindly chop all scenes.
+        if (signals.get('selection') or {}).get('flags',{}).get('monologue',0)>=.55:
+            continue
         if 'event_in' in signals and 'event_out' in signals:
             left=max(a,a+float(signals['event_in'])-2)
             right=min(b,a+float(signals['event_out'])+3)
@@ -341,7 +359,7 @@ def group_story_shorts(candidates, count, min_s, max_s, min_score, duration, tra
             return gap<=180 and len(x&y)>=2 and len(x&y)/max(1,min(len(x),len(y)))>=.26
         if x or y:return False
         sig_a=a.get('signals') or {};sig_b=b.get('signals') or {}
-        return gap<=45 and any(float(sig_a.get(k,0))>=.22 and float(sig_b.get(k,0))>=.22 for k in ('audio','visual'))
+        return gap<=8 and all(float(sig_a.get(k,0))>=.22 and float(sig_b.get(k,0))>=.22 for k in ('audio','visual'))
     groups=[]
     for i,a in enumerate(micros):
         parts=[a];total=a['seconds']

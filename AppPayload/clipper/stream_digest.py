@@ -7,7 +7,9 @@ from .conversation_edit import chapters
 from .conversation_semantics import EXCLUDE,SUBSTANTIVE,significant,linked,LABELS
 from .analysis import _audio_events,_visual_events
 
-REVISION=2
+from .editorial_signals import related_speech
+
+REVISION=3
 MUSIC_MARKER=re.compile(r'^(?:\s*[\[(♪♫]+\s*(?:music|музыка|instrumental|аплодисменты|тишина|фонограмма|пение)\s*[\])♪♫]*\s*[.!…]*\s*)$',re.I)
 SING_MARKER=re.compile(r'^[\s♪♫]+.*[♪♫][\s.!…]*$',re.S)
 
@@ -58,7 +60,7 @@ def select_digest(units,words,levels,visual,start,end,target,genre='mixed',*,mus
     speech_starts=[w['start'] for w in speech];longest=max((w['end']-w['start'] for w in speech),default=0.)
     aud=_audio_events(levels or [])
     vis=_visual_events(sorted(visual or [],key=lambda x:x['time']))
-    audio_times=[x[0] for x in aud]
+    audio_times=[x[0] for x in aud];visual_times=[x[0] for x in vis]
     def signal(ts,events,a,b):return max((v for _,v in events[bisect_left(ts,a-start):bisect_left(ts,b-start)]),default=0.)
     def near_speech(a,b):
         return [x for x in speech[bisect_left(speech_starts,a-longest):bisect_left(speech_starts,b)] if x['end']>a]
@@ -74,6 +76,9 @@ def select_digest(units,words,levels,visual,start,end,target,genre='mixed',*,mus
         text=' '.join(x.get('transcript','') for x in buffer)
         kinds=list(dict.fromkeys(x.get('conversation',{}).get('kind','unknown') for x in buffer))
         score=.65*max(scores)+.35*sum(scores)/len(scores)
+        visual_peak=signal(visual_times,vis,a,b)
+        audio_peak=signal(audio_times,aud,a,b)
+        score=min(100.,score+12*visual_peak+5*min(visual_peak,audio_peak))
         candidates.append({'start':a,'end':b,'seconds':b-a,'score':round(score,1),
             'title':'Речь · '+', '.join(LABELS.get(k,'Обсуждение') for k in kinds[:2]),'reason':'Связный речевой контекст; исходный порядок.',
             'transcript':text[:12000],'mode':'digest_speech','digest_kind':'speech',
@@ -97,27 +102,37 @@ def select_digest(units,words,levels,visual,start,end,target,genre='mixed',*,mus
             if bridge:meaningful=True;context_bridges+=1
         if (kind in EXCLUDE and not bridge) or not meaningful:
             flush();buffer=[];continue
-        new_topic=cls.get('scope')=='ollama_transcript' and cls.get('continues_previous') is False and cls.get('topic') and not (buffer and linked(buffer[-1],c))
-        if buffer and (new_topic or a-buffer[-1]['end']>(5. if linked(buffer[-1],c) or bridge or buffer[-1].get('digest_bridge') else 1.8) or b-buffer[0]['start']>150 or (a-buffer[-1]['end']>1.3 and not (linked(buffer[-1],c) or bridge or buffer[-1].get('digest_bridge')))):
+        continuity=bool(buffer and (linked(buffer[-1],c) or related_speech(buffer[-1],c) or bridge or buffer[-1].get('digest_bridge')))
+        new_topic=cls.get('scope')=='ollama_transcript' and cls.get('continues_previous') is False and cls.get('topic') and not continuity
+        if buffer and (new_topic or a-buffer[-1]['end']>(6. if continuity else 1.8) or b-buffer[0]['start']>150 or (a-buffer[-1]['end']>1.3 and not continuity)):
             flush();buffer=[]
         buffer.append({**c,'digest_bridge':bridge})
     flush()
-    # Require independent motion AND relative audio event for non-speech action.
-    # A song alone, silent farm, and a static waiting screen do not fill the budget.
+    # Corroborate action by audio OR a sequence of strong changes in the frame.
+    # No static screen / uniform loudness filler. These are activity cues, not game-event IDs.
     action=[]
-    if genre!='talk' and vis:
+    if vis:
         for t,v in vis:
             if v<.40:continue
             anchor=start+t
             a=max(start,anchor-8);b=min(end,anchor+9)
             av=signal(audio_times,aud,anchor-4,anchor+4)
-            if av<.34 or b-a<3 or near_speech(anchor-2,anchor+3):continue
-            if any(m[0]<b and m[1]>a for m in music):continue
-            # Do not cut through any neighbouring recognized utterance.
+            near_vis=vis[bisect_left(visual_times,t-12):bisect_left(visual_times,t+12.001)]
+            persistent=sum(strength>=.40 for _,strength in near_vis)>=2
+            if (av<.34 and not persistent) or b-a<3:continue
+            if any(m[0]<b and m[1]>a for m in music) and not persistent:continue
+            # Do not cut through neighbouring utterances; if substantial speech
+            # already covers this event, its joint evidence has been scored above.
             near=near_speech(a,b)
-            if near:continue
-            action.append({'start':a,'end':b,'seconds':b-a,'score':round(42+18*av+17*v,1),
-              'title':'Игровая активность · два сигнала','reason':'Одновременный всплеск звука и изменение кадра; тип события не подтверждён.',
+            if near:
+                if any(c['start']<=anchor<=c['end'] for c in candidates):continue
+                # Expand instead of cutting words; limit extra context to 8s per edge.
+                left=min(a,min(x['start'] for x in near));right=max(b,max(x['end'] for x in near))
+                if a-left>8 or right-b>8:continue
+                a,b=left,right
+            if any(c.get('conversation',{}).get('kind') in {'advert','technical'} and _overlap(c,{'start':a,'end':b})>.05 for c in units):continue
+            action.append({'start':a,'end':b,'seconds':b-a,'score':round(min(100.,42+18*av+24*v+8*persistent),1),
+              'title':'Активность в кадре','reason':'Серия изменений кадра или совпадение изменения кадра со звуковым всплеском; тип события не подтверждён.',
               'transcript':'','mode':'digest_action','digest_kind':'action','terms':set(),'cut_points':[b]})
     for c in action:
         if candidates and candidates[-1].get('digest_kind')=='action':
@@ -135,7 +150,6 @@ def select_digest(units,words,levels,visual,start,end,target,genre='mixed',*,mus
     selected=[];used=0.;action_used=0.;seen_terms=[];covered=set()
     by_bucket=defaultdict(float)
     duplicate_count=0
-    action_cap=target*.30
     def duplicate(c):
         terms=c['terms']
         return len(terms)>=8 and any(len(terms&s)/max(1,len(terms|s))>=.88 for s in seen_terms)
@@ -157,7 +171,6 @@ def select_digest(units,words,levels,visual,start,end,target,genre='mixed',*,mus
             candidate['transcript']=' '.join(x.get('transcript','') for x in chapters)[:12000]
             candidate['terms']=significant(candidate['transcript'])
             candidate['reason']+=' Окончание на границе целой главы.'
-        if candidate['digest_kind']=='action' and action_used+candidate['seconds']>action_cap:return False
         if duplicate(candidate):duplicate_count+=1;return False
         selected.append(candidate);used+=candidate['seconds'];covered.add(c['bucket'])
         by_bucket[c['bucket']]+=candidate['seconds']
@@ -215,7 +228,7 @@ def select_digest(units,words,levels,visual,start,end,target,genre='mixed',*,mus
     if visual_warning:warnings.append(visual_warning)
     if duration<target*.95:warnings.append('Подходящих глав меньше цели; пустые фрагменты не добавлены для хронометража.')
     if len(covered)<len(active):warnings.append('Не все главы удалось включить в заданную длительность.')
-    return {'scenes':scenes,'mode':'stream_digest_v2','order':'chronological','warnings':warnings,
+    return {'scenes':scenes,'mode':'stream_digest_v3','order':'chronological','warnings':warnings,
       'metrics':{'duration_seconds':round(duration,3),'target_seconds':round(target,3),'source_seconds':round(end-start,3),'candidate_count':len(candidates),
         'selected_count':len(scenes),'coverage_windows':count,'eligible_windows':len(active),'represented_windows':len(covered),
         'speech_selected_seconds':round(max(0.,duration-action_used),2),'action_selected_seconds':round(action_used,2),

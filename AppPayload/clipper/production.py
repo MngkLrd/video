@@ -36,9 +36,9 @@ def production_options(obj, *, remote=False, audio=True, deps=None, text_availab
     requested_analysis=analysis
     if analysis=='auto':
         from .components import cached_whisper_models
-        analysis='fast' if remote and output=='shorts' else 'speech' if deps.get('faster_whisper') and cached_whisper_models() and (remote or audio) else ('fast' if remote else 'balanced')
-    adaptive_local=bool(not remote and requested_analysis=='auto' and output=='shorts' and genre!='talk')
-    if adaptive_local:analysis='sparse'
+        analysis='speech' if deps.get('faster_whisper') and cached_whisper_models() and (remote or audio) else ('fast' if remote else 'balanced')
+    # Auto must not throw away speech just to save a storyboard pass.
+    adaptive_local=bool(not remote and requested_analysis=='auto')
     if analysis not in {'fast', 'balanced', 'speech', 'semantic', 'sparse'}:
         raise ValueError('Неизвестный метод отбора.')
     quality = obj.get('quality', 'balanced')
@@ -111,11 +111,12 @@ def production_options(obj, *, remote=False, audio=True, deps=None, text_availab
     backend = ('multimodal' if speech and not existing_text else 'visual') if analysis != 'fast' else ('audio' if remote or audio else 'visual')
     # An audio-first scan is much lighter; for speech content use the full
     # transcript, and for gameplay/mixed sources inspect actual frames.
-    if speech and (genre == 'talk' or requested_analysis=='auto' or long_mode in {'conversation','digest'}) and not existing_text:
+    if speech and ((remote and requested_analysis=='auto') or genre=='talk' or long_mode in {'conversation','digest'}) and not existing_text:
         backend = 'speech'
     # Auto short-form gaming discovery can use lightweight visual evidence
     # instead of transferring hours of audio. Manual audio/speech modes remain.
-    adaptive=bool(remote and requested_analysis=='auto' and output=='shorts' and genre!='talk')
+    adaptive=False
+    hybrid_visual=bool(requested_analysis=='auto' and long_mode!='conversation')
     scan = 'storyboard' if adaptive or remote and analysis=='sparse' else 'fast_audio' if remote and backend in {'audio','speech'} else 'legacy_chunks'
     bounds={}
     for key in ('range_start_seconds','range_end_seconds'):
@@ -155,7 +156,7 @@ def production_options(obj, *, remote=False, audio=True, deps=None, text_availab
         else:raise ValueError('Размер вебки: 15–90% ширины.')
     resolution=obj.get('resolution',720)
     if type(resolution) is not int or resolution not in (720,1080):raise ValueError('Разрешение: 720p или 1080p.')
-    return {**bounds,**picture,'long_framing':long_framing,'sparse_visual':analysis=='sparse','sparse_with_audio':adaptive_local,'production':True,'episode_revision':REVISION,'requested_analysis':requested_analysis,
+    return {**bounds,**picture,'long_framing':long_framing,'sparse_visual':analysis=='sparse' or (adaptive_local and hybrid_visual),'sparse_with_audio':adaptive_local,'hybrid_visual':hybrid_visual,'production':True,'episode_revision':REVISION,'requested_analysis':requested_analysis,
             'editorial_brief':brief,'refresh_analysis':refresh_analysis,'resolution':resolution,
             'encoder':encoder,'webcam_layout_revision':4,'webcam_split_screen':split_screen,'webcam_trim_borders':webcam_trim,'short_subtitles':subtitles,'short_pacing':pacing,'caption_censor':caption_censor,'caption_design':caption_design,'censor_profanity':censor,
             'transcript_mode':'existing' if existing_text else 'recognize','captions_existing_only':bool(text_available and model not in cached),'combine_shorts':combine,'webcam_mode':webcam,'webcam_size':size/100,'webcam_crop':webcam_crop, 'production_output':output, 'genre':genre, 'backend':backend,

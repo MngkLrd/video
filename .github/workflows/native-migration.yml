@@ -4,6 +4,7 @@ on:
     branches: [migration]
     paths:
       - 'native/**'
+      - 'AppPayload/clipper/**'
       - '.github/workflows/native-migration.yml'
   workflow_dispatch:
 permissions:
@@ -15,6 +16,13 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - name: Critical editorial scoring gate
+        shell: pwsh
+        run: |
+          python -m compileall -q AppPayload/clipper
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python native/tests/test_editorial_gate.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: dtolnay/rust-toolchain@stable
       - uses: jurplel/install-qt-action@v4
         with:
