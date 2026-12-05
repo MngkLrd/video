@@ -1,4 +1,6 @@
-# Clipper Native — 0.50.0 alpha 1
+# Clipper Native — 0.50.0 alpha 2
+
+Baseline synced to 0.41.3 (Audio Mixer and Automation). Alpha 2 exposes advanced production options, folder source, long editing modes, Split Screen, encoder/model choices, explicit AI installs, selected Shorts pinning and queue progress. Native timeline, microphone, manual webcam crop, caption design, live capture and audio mixer remain to be migrated. No performance gain asserted. The legacy sources are retained.
 
 Experimental migration, branch migration only. Existing 0.41.2 Python, Go, web UI, tests and packaging stay intact. This is not a replacement release or a full feature-parity build.
 

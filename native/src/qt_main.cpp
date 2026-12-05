@@ -20,18 +20,24 @@ class Backend final : public QObject {
     Q_PROPERTY(QVariantList sources READ sources NOTIFY stateChanged)
     Q_PROPERTY(QVariantList jobs READ jobs NOTIFY stateChanged)
     Q_PROPERTY(QVariantList exports READ exports NOTIFY stateChanged)
+    Q_PROPERTY(QVariantList savedIds READ savedIds NOTIFY stateChanged)
+    Q_PROPERTY(QVariantMap components READ components NOTIFY componentsChanged)
     Q_PROPERTY(bool connected READ connected NOTIFY stateChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
     Q_PROPERTY(QString notice READ notice NOTIFY noticeChanged)
 public:
     explicit Backend(QUrl base, QObject *parent = nullptr) : QObject(parent), base_(base), net_(this) {
         poll_.setInterval(2500);
+        componentPoll_.setInterval(8000);
+        connect(&componentPoll_, &QTimer::timeout, this, &Backend::refreshComponents);
         connect(&poll_, &QTimer::timeout, this, &Backend::refresh);
-        if (base_.isValid() && !base_.isEmpty()) { poll_.start(); QTimer::singleShot(0, this, &Backend::refresh); }
+        if (base_.isValid() && !base_.isEmpty()) { poll_.start(); componentPoll_.start(); QTimer::singleShot(0, this, &Backend::refresh); QTimer::singleShot(0, this, &Backend::refreshComponents); }
     }
     QVariantList sources() const { return sources_; }
     QVariantList jobs() const { return jobs_; }
     QVariantList exports() const { return exports_; }
+    QVariantList savedIds() const { return savedIds_; }
+    QVariantMap components() const { return components_; }
     bool connected() const { return connected_; }
     bool busy() const { return busy_; }
     QString notice() const { return notice_; }
@@ -45,12 +51,27 @@ public:
         request("/api/jobs/status", {}, false, [this](const QJsonObject &o, const QString &error) {
             polling_ = false;
             if (!error.isEmpty()) { connected_ = false; if (!busy_) setNotice(error); emit stateChanged(); return; }
-            connected_ = true;
-            if (o.contains("sources")) sources_ = o.value("sources").toArray().toVariantList();
-            jobs_ = o.value("jobs").toArray().toVariantList();
-            if (o.contains("exports")) exports_ = o.value("exports").toArray().toVariantList();
-            emit stateChanged();
+            const auto s = o.value("sources").toArray().toVariantList();
+            const auto j = o.value("jobs").toArray().toVariantList();
+            const auto e = o.value("exports").toArray().toVariantList();
+            const auto pinned = o.value("saved_export_ids").toArray().toVariantList();
+            const bool changed = !connected_ || s != sources_ || j != jobs_ || e != exports_ || pinned != savedIds_;
+            connected_ = true; sources_ = s; jobs_ = j; exports_ = e; savedIds_ = pinned;
+            if (changed) emit stateChanged();
         });
+    }
+    Q_INVOKABLE void refreshComponents() {
+        if (componentsPolling_ || base_.isEmpty()) return;
+        componentsPolling_ = true;
+        request("/api/components/status", {}, false, [this](const QJsonObject &o, const QString &error) {
+            componentsPolling_ = false;
+            if (!error.isEmpty()) return;
+            const auto value = o.value("components").toObject().toVariantMap();
+            if (value != components_) { components_ = value; emit componentsChanged(); }
+        });
+    }
+    Q_INVOKABLE void installComponent(const QString &component, const QString &model) {
+        mutate("/api/components/install", {{"component",component},{"model",model}});
     }
     Q_INVOKABLE void importLocal(const QUrl &file) {
         if (!file.isLocalFile()) { setNotice("Выберите локальный файл."); return; }
@@ -61,11 +82,18 @@ public:
     }
     Q_INVOKABLE void cancel(const QString &id) { mutate("/api/jobs/cancel", {{"job_id",id}}); }
     Q_INVOKABLE void retry(const QString &id) { mutate("/api/jobs/retry", {{"job_id",id}}); }
-    Q_INVOKABLE void saveShort(const QString &id) {
-        mutate("/api/library/save-shorts", {{"export_ids", QJsonArray{id}}});
+    Q_INVOKABLE void saveShorts(const QVariantList &ids) {
+        if (ids.isEmpty() || ids.size() > 100) { setNotice("Выберите от 1 до 100 Shorts."); return; }
+        mutate("/api/library/save-shorts", {{"export_ids", QJsonArray::fromVariantList(ids)}});
     }
+    Q_INVOKABLE void unpin(const QString &id) {
+        mutate("/api/library/unpin", {{"source_id",id},{"confirmed",true}});
+    }
+    Q_INVOKABLE QString localFolder(const QUrl &url) const { return url.isLocalFile() ? url.toLocalFile() : QString(); }
 signals:
     void stateChanged();
+    void componentsChanged();
+    void shortsSaved(QVariantList ids);
     void busyChanged();
     void noticeChanged();
     void imported(QString sourceId);
@@ -75,10 +103,17 @@ private:
     void mutate(const QString &path, const QJsonObject &body, bool importing = false) {
         if (busy_ || !connected_) return;
         busy_ = true; emit busyChanged(); setNotice("Выполняется запрос…");
-        request(path, body, true, [this, importing](const QJsonObject &o, const QString &error) {
+        request(path, body, true, [this, importing, path](const QJsonObject &o, const QString &error) {
             busy_ = false; emit busyChanged();
             setNotice(error.isEmpty() ? QStringLiteral("Готово. Данные обновлены.") : error);
             if (error.isEmpty() && importing) emit imported(o.value("source").toObject().value("id").toString());
+            if (error.isEmpty() && path == "/api/library/save-shorts") {
+                QVariantList ids; const auto saved = o.value("saved").toArray(); const auto errors = o.value("errors").toArray();
+                for (const auto &v : saved) { const auto original = v.toObject().value("original").toString(); if (original.startsWith("saved:")) ids.append(original.mid(6)); }
+                emit shortsSaved(ids);
+                setNotice(QString("Сохранено: %1. Ошибок: %2. %3").arg(saved.size()).arg(errors.size()).arg(errors.isEmpty() ? QString() : errors.first().toObject().value("error").toString()));
+            }
+            if (path == "/api/components/install") refreshComponents();
             refresh();
         });
     }
@@ -100,8 +135,10 @@ private:
     }
     QUrl base_;
     QNetworkAccessManager net_;
-    QTimer poll_;
-    QVariantList sources_, jobs_, exports_;
+    QTimer poll_, componentPoll_;
+    QVariantList sources_, jobs_, exports_, savedIds_;
+    QVariantMap components_;
+    bool componentsPolling_=false;
     bool connected_=false, busy_=false, polling_=false;
     QString notice_ = "Подключение к движку…";
 };
