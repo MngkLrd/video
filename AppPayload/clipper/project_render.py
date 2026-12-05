@@ -369,7 +369,7 @@ def build_project_command(project: dict, source_paths: dict[str, Path], output: 
     audio_range = project_audio_range(project, source_meta)
     if audio_range:
         first, last = audio_range
-        for _, _, clip in audio_entries:
+        for _, track, clip in audio_entries:
             source_label = audio_labels.get(clip['id'])
             if not source_label:
                 continue
@@ -377,7 +377,8 @@ def build_project_command(project: dict, source_paths: dict[str, Path], output: 
             span = float(clip['duration'])
             delay_samples = max(0, round((float(clip['timeline_start'])-first)*48000))
             from .editor_audio import audio_filters
-            gain = audio_filters(clip.get('audio_fx'),clip.get('volume',1.0))
+            gain = audio_filters(clip.get('audio_fx'),clip.get('volume',1.0),track_db=track.get('gain_db',0),
+                envelope=clip.get('audio_envelope'),span=span,source_start=float(clip['source_in']))
             label = f'aout_{len(audio_outputs)}'
             filters.append(f'[{source_label}]atrim=start={source_in:.8f}:duration={span:.8f},'
                            f'asetpts=PTS-STARTPTS,aresample=48000,apad=whole_dur={span:.8f},'
@@ -407,7 +408,7 @@ def build_project_command(project: dict, source_paths: dict[str, Path], output: 
 def audible_project_clips(project: dict, source_meta: dict[str, dict]) -> list[dict]:
     tracks=project['tracks']
     solo={t['type'] for t in tracks if t.get('solo') and not t.get('muted') and t['type'] in {'video','audio'}}
-    return [c for t in tracks if t['type'] in {'video','audio'} and not t.get('muted')
+    return [{**c,'_track_gain_db':t.get('gain_db',0)} for t in tracks if t['type'] in {'video','audio'} and not t.get('muted')
             and (not solo or (t['type'] in solo and t.get('solo')))
             for c in t['clips'] if c.get('audio_enabled',True) and not c.get('muted')
             and float(c.get('volume',1))>0 and source_meta.get(c.get('source_id'),{}).get('audio')]
@@ -433,7 +434,7 @@ def build_project_audio_command(project: dict, source_paths: dict[str, Path], ou
             dur=c['duration'];delay=round(c['timeline_start']*16000);out=f'mix{len(outputs)}'
             filters.append(f'[{label}]atrim=start={c["source_in"]-start:.8f}:duration={dur:.8f},asetpts=PTS-STARTPTS,'
                            f'aresample=16000,aformat=channel_layouts=mono,apad=whole_dur={dur:.8f},'
-                           f'atrim=duration={dur:.8f},{audio_filters(c.get("audio_fx"),c.get("volume",1))},adelay={delay}S:all=1[{out}]')
+                           f'atrim=duration={dur:.8f},{audio_filters(c.get("audio_fx"),c.get("volume",1),track_db=c.get("_track_gain_db",0),envelope=c.get("audio_envelope"),span=dur,source_start=c["source_in"])},adelay={delay}S:all=1[{out}]')
             outputs.append(out)
     duration=project['duration']
     filters.append(''.join(f'[{o}]' for o in outputs)+f'amix=inputs={len(outputs)}:duration=longest:normalize=0:dropout_transition=0,'

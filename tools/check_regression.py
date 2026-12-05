@@ -33,7 +33,7 @@ def main():
         env={**os.environ,'CLIPPER_SHARED_LIBRARY':str(Path(td)/'media'),'CLIPPER_COMPONENTS_DIR':str(Path(td)/'components'),
              'PYTHONDONTWRITEBYTECODE':'1'}
         command=[sys.executable,'-m','unittest']
-        if args.quick:command+=['tests.test_v0412_editor_media','tests.test_v0411_caption_design','-v']
+        if args.quick:command+=['tests.test_v0413_audio_mixer','tests.test_v0412_editor_media','tests.test_v0411_caption_design','-v']
         else:command+=['discover','-s','tests','-t','.','-p','test_*.py','-v']
         run(command,cwd=ROOT/'AppPayload',env=env,timeout=240)
         if args.ui:run([sys.executable,str(ROOT/'tools/browser_smoke.py')],env=env,timeout=120)

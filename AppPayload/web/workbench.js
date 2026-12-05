@@ -51,6 +51,7 @@ async function wbCommitDraft(value){
 }
 api('/api/workbench/draft',null,'GET').then(r=>{if(!wbPersistedDraft)wbPersistedDraft=r.draft;wbShowDraftButtons();}).catch(()=>{});
 
+function wbExportContentSignature(){const data=JSON.parse(timelineSnapshot());delete data.active;return JSON.stringify(data)+'|'+$('#reviewAspect').value+'|'+$('#timelineQuality').value+'|'+$('#reviewFraming').value;}
 function wbProjectSignature(){return timelineSnapshot()+'|'+$('#reviewAspect').value+'|'+$('#timelineQuality').value+'|'+$('#reviewFraming').value;}
 function wbWriteDraft(){try{
  if(stateUI.page!=='review')return;
@@ -157,7 +158,7 @@ function wbSyncEditor(){
  const active=$('[data-inspector-tab][aria-selected="true"]');
  $('#wbInspectorTitle').textContent=active?.dataset.inspectorTab==='clip'&&selected&&track?.type==='audio'?'Параметры аудио':wbInspectorLabels[active?.dataset.inspectorTab]||'Параметры клипа';
  const remote=$('#wbMomentsPane .vod-tools-disclosure');if(remote){const src=reviewInfo();remote.hidden=!(src?.kind==='vod'&&!src.local);}
- $('#wbExtractAudio').disabled=$('#timelineExtractAudio').disabled;$('#wbAudioHint').hidden=!!selected;wbSyncMonitor();if(typeof wbSyncAudioFX==='function')wbSyncAudioFX();
+ $('#wbExtractAudio').disabled=$('#timelineExtractAudio').disabled;$('#wbAudioHint').hidden=!!selected;wbSyncMonitor();if(typeof wbSyncAudioFX==='function')wbSyncAudioFX();if(typeof wbSyncAudioMixer==='function')wbSyncAudioMixer();
  clearTimeout(wbDraftTimer);wbDraftTimer=setTimeout(wbWriteDraft,450);
 }
 async function wbSourceForKey(key){
@@ -250,7 +251,7 @@ function wbUpdateExportProgress(){
  if(j&&wbExportClearRequest?.id===j.id&&['completed','failed','cancelled','interrupted'].includes(j.status)){
   const pending=wbExportClearRequest;wbExportClearRequest=null;
   if(completed&&pending.clear){
-   if(wbProjectSignature()===pending.signature){
+   if(wbExportContentSignature()===pending.signature){
     clearTimelineProject();localStorage.removeItem('clipper.workbench.draft');wbLastDraft='';wbCommitDraft(null);toast('Экспорт готов. Монтаж очищен; Ctrl+Z вернёт дорожки.');
    }else toast('Экспорт готов. Новые изменения монтажа оставлены.');
   }
@@ -272,7 +273,7 @@ async function wbStartExport(){
  wbExportJobId='';wbExportLastJob=null;wbExportSubmitting=true;wbUpdateExportProgress();
  try{
   const payload=timelinePayload();payload.export_name=$('#wbExportName').value.trim()||'Монтаж';
-  const clear=$('#wbExportClearTimeline').checked,signature=wbProjectSignature();
+  const clear=$('#wbExportClearTimeline').checked,signature=wbExportContentSignature();
   const r=await api('/api/jobs/timeline',payload);wbExportJobId=r.id;wbExportClearRequest={id:r.id,clear,signature};
   wbExportLastJob={id:r.id,status:'queued',progress:0,message:'В очереди'};
   toast('Экспорт запущен. Можно свернуть окно и продолжить монтаж.');await refresh();

@@ -1,4 +1,4 @@
-Twitch AI Clipper 0.41.2 / Windows x64
-Development source snapshot; no EXE built. Last distributed Windows ZIP: 0.41.1.
-Vendor baseline: 0.41.0 (pinned).
-Changes: saved Shorts, source-only audio and media editor, export cleanup, regression gate.
+Twitch AI Clipper 0.41.3 / Windows x64
+Baseline: Git 0.41.2; pinned Windows vendor 0.41.0.
+Includes 0.41.2 persistent Shorts / voice recording and 0.41.3 mixer / automation.
+Native Windows/Twitch not tested.
