@@ -277,14 +277,17 @@ class JobManager:
             except Exception as exc:raise RuntimeError(f'Не удалось проверить готовое видео {path.name}: {exc}') from exc
             if not (math.isfinite(meta['duration']) and meta['duration']>0 and meta['width']>0 and meta['height']>0 and meta['size']>0):
                 raise RuntimeError(f'Некорректное готовое видео: {path.name}')
-            if row['kind']=='short' and json.loads(job['options']).get('webcam_mode','off')!='off':
+            pacing=None
+            if row['kind']=='short':
                 try:
                     report=json.loads(path.with_suffix('.report.json').read_text(encoding='utf-8'))
-                    cams=report.get('webcam') or []
-                    cam_total+=len(cams);cam_missing+=sum(not c.get('relocated') for c in cams)
+                    pacing=(report.get('technical') or {}).get('short_pacing')
+                    if json.loads(job['options']).get('webcam_mode','off')!='off':
+                        cams=report.get('webcam') or []
+                        cam_total+=len(cams);cam_missing+=sum(not c.get('relocated') for c in cams)
                 except (OSError,ValueError,TypeError):pass
             files.append({'id':row['id'],'kind':row['kind'],'title':row.get('title',path.stem),'path':str(path),'duration':meta['duration'],
-                          'width':meta['width'],'height':meta['height'],'subtitles':path.with_suffix('.srt').is_file()})
+                          'width':meta['width'],'height':meta['height'],'subtitles':path.with_suffix('.srt').is_file(),**({'short_pacing':pacing} if pacing else {})})
         if primary not in seen:raise RuntimeError('Основной файл не входит в текущий результат.')
         if event.is_set() or self.stop.is_set():raise Cancelled()
         atomic_write_json(primary.parent/'production_result.json',
@@ -1075,6 +1078,50 @@ class JobManager:
             result=self._censor_rendered(path,opts,job,event)
             atomic_write_json(Path(path).with_suffix('.censor.json'),result)
 
+    def _pace_production_short(self,dest,root,opts,job,event,scene,duration,final,caption_parts):
+        """Optional post-selection cleanup; failures keep the already verified clip."""
+        from .short_pacing import plan_pacing,remap_words,remap_source_parts,build_pacing_command,_base
+        if not opts.get('short_pacing'):return final,duration,caption_parts,None,None
+        if not final.get('audio'):return final,duration,caption_parts,None,_base(duration,'skipped','no_audio')
+        temp=root/'paced.mp4'
+        rows=None
+        try:
+            self.repo.update_job(job['id'],message='Уплотнение Shorts · распознаю реплики и длинные паузы')
+            rows,_=transcribe(dest,opts.get('whisper_model','base'),opts.get('language','auto'),
+                lambda:event.is_set() or self.stop.is_set(),
+                status=lambda msg:self.repo.update_job(job['id'],message='Уплотнение Shorts · '+msg),
+                fast=True,word_timestamps=True)
+            editorial=(scene.get('signals') or {}).get('editorial') or {}
+            pacing=plan_pacing(rows,duration,gameplay=editorial.get('kind')=='game' or opts.get('genre')=='gaming')
+            if pacing['status']!='applied':
+                # Timed rows can be reused by captions/censor even for unchanged clips.
+                reusable=rows if rows and pacing['reason']!='incomplete_word_timing' and all(r.get('words') for r in rows if r.get('text')) else None
+                return final,duration,caption_parts,reusable,pacing
+            if event.is_set() or self.stop.is_set():raise Cancelled()
+            new_rows=remap_words(rows,pacing['keep'])
+            new_parts=remap_source_parts(caption_parts,pacing['keep'])
+            if not new_rows or not new_parts:raise RuntimeError('Не удалось сопоставить временную шкалу.')
+            if sum(len(r['words']) for r in new_rows)!=sum(len(r.get('words') or []) for r in rows):
+                raise RuntimeError('Нарушены границы распознанных слов.')
+            self._run(build_pacing_command(dest,temp,pacing['keep'],quality=opts.get('quality','balanced')),
+                job['id'],event,lambda line:None,
+                f"Shorts · удаляю {pacing['removed_seconds']:.1f} с длинных пауз")
+            target_duration=pacing['output_seconds']
+            checked=verify_mp4(temp,target_duration,opts.get('short_aspect','9:16'),True,
+                duration_tolerance=max(.18,len(pacing['keep'])*.05),sample_decode=True,resolution=opts.get('resolution',720),
+                expected_fps=(30,1),expected_audio_range=(0.,target_duration))
+            if len(pacing['keep'])>1:verify_join_decoding(temp,[p['end']-p['start'] for p in pacing['keep']])
+            if event.is_set() or self.stop.is_set():raise Cancelled()
+            temp.replace(dest)
+            return checked,target_duration,new_parts,new_rows,pacing
+        except (Cancelled,InterruptedError):raise
+        except Exception as exc:
+            self.repo.update_job(job['id'],message='Уплотнение Shorts недоступно · оставляю исходный монтаж')
+            pacing=_base(duration,'fallback','processing_failed')
+            pacing['diagnostic']=str(exc)[:240]
+            return final,duration,caption_parts,None,pacing
+        finally:temp.unlink(missing_ok=True)
+
     def _render_production_short_staged(self,job,event,scene,dest,opts,provider):
         """Only get each selected section. Render uniformly, then concat, never download gaps."""
         from .creator_tools import build_creator_render_command
@@ -1169,6 +1216,7 @@ class JobManager:
                            '-c','copy','-movflags','+faststart',str(dest)],job['id'],event,lambda line:None,'Объединение связанных моментов')
             final=verify_mp4(dest,duration,aspect,bool(audio),duration_tolerance=max(.5,len(parts)*.12),sample_decode=True,resolution=resolution)
             if len(parts)>1:verify_join_decoding(dest,[a['duration'] for a in audits])
+            final,duration,caption_parts,paced_rows,pacing=self._pace_production_short(dest,root,opts,job,event,scene,duration,final,caption_parts)
             from .short_captions import editable_master
             from .profanity import detect_mute_ranges
             censor_rows=None;mute_ranges=[];cues=[]
@@ -1176,7 +1224,7 @@ class JobManager:
             if opts.get('censor_profanity'):
                 censorship={'status':'no_audio' if not audio else 'no_detected_profanity','ranges':[]}
                 if audio:
-                    censor_rows=self._recognize_censor_words(dest,opts,job,event)
+                    censor_rows=paced_rows if paced_rows is not None else self._recognize_censor_words(dest,opts,job,event)
                     mute_ranges=detect_mute_ranges(censor_rows,final['duration'])
             if opts.get('short_subtitles'):
                 from .short_captions import remap_captions, editable_master
@@ -1188,6 +1236,8 @@ class JobManager:
                 rows=remap_captions(transcript,caption_parts)
                 if censor_rows is not None:
                     rows=censor_rows
+                elif paced_rows is not None:
+                    rows=paced_rows
                 elif audio and not opts.get('captions_existing_only'):
                     from .core import dependency_status
                     from .whisper_delivery import cached_model_path
@@ -1231,7 +1281,10 @@ class JobManager:
                 final['editable_master']=dest.name
                 if cues:final['subtitles']['editable_master']=dest.name
             final['censorship']=censorship
-            final['parts']=[{'start':p['start'],'end':p['end']} for p in parts]
+            final['parts']=[{'start':p['start'],'end':round(p['start']+p['length'],6)} for p in caption_parts] if pacing and pacing['status']=='applied' else [{'start':p['start'],'end':p['end']} for p in parts]
+            if pacing:
+                pacing['original_parts']=[{'start':p['start'],'end':p['end']} for p in parts]
+                final['short_pacing']=pacing
             final['webcam']=webcams
             self._write_audit(dest,{'type':'production_short','technical':final,'camera_mode':mode,'parts':final['parts'],'webcam':webcams})
             return final
@@ -3280,7 +3333,7 @@ class JobManager:
                             f'Клип {i+1}/{len(scene_choices)}')
                     export_id=self.repo.save_export(source['id'],job['id'],'short',scene.get('title','Short'),dest)
                     outputs.append({'id':export_id,'kind':'short','path':str(dest),'title':scene.get('title','Short')})
-                    shorts.append({'file':dest.name,'start':scene['start'],'end':scene['end'],'seconds':scene.get('seconds',scene['end']-scene['start']),'parts':audit.get('parts',[]),
+                    shorts.append({'file':dest.name,'start':scene['start'],'end':scene['end'],'seconds':audit.get('duration',scene.get('seconds',scene['end']-scene['start'])),'parts':audit.get('parts',[]),
                                    'score':scene['score'],'technical':audit})
                 except Exception:
                     if not is_production:dest.unlink(missing_ok=True)

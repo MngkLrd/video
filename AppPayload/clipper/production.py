@@ -71,6 +71,11 @@ def production_options(obj, *, remote=False, audio=True, deps=None, text_availab
     count = _int(obj, 'short_count', 5, 1, 20) if output != 'long' else 0
     short_min = _int(obj, 'short_min_seconds', 10, 3, 600) if count else 15
     short_max = _int(obj, 'short_max_seconds', 120, short_min, 600) if count else 60
+    pacing=obj.get('short_pacing',False)
+    if type(pacing) is not bool:raise ValueError('Некорректная настройка уплотнения Shorts.')
+    pacing=bool(pacing and count)
+    if pacing and (remote or audio) and (not deps.get('faster_whisper') or model not in cached):
+        raise ValueError('Для уплотнения речевых Shorts нужен Faster Whisper и выбранная установленная модель.')
     subtitles=obj.get('short_subtitles',False)
     if type(subtitles) is not bool:raise ValueError('Некорректная настройка субтитров.')
     subtitles=bool(subtitles and count)
@@ -144,7 +149,7 @@ def production_options(obj, *, remote=False, audio=True, deps=None, text_availab
     if type(resolution) is not int or resolution not in (720,1080):raise ValueError('Разрешение: 720p или 1080p.')
     return {**bounds,**picture,'long_framing':long_framing,'sparse_visual':analysis=='sparse','sparse_with_audio':adaptive_local,'production':True,'episode_revision':REVISION,'requested_analysis':requested_analysis,
             'editorial_brief':brief,'refresh_analysis':refresh_analysis,'resolution':resolution,
-            'encoder':encoder,'webcam_layout_revision':3,'webcam_trim_borders':webcam_trim,'short_subtitles':subtitles,'caption_censor':caption_censor,'censor_profanity':censor,
+            'encoder':encoder,'webcam_layout_revision':3,'webcam_trim_borders':webcam_trim,'short_subtitles':subtitles,'short_pacing':pacing,'caption_censor':caption_censor,'censor_profanity':censor,
             'transcript_mode':'existing' if existing_text else 'recognize','captions_existing_only':bool(text_available and model not in cached),'combine_shorts':combine,'webcam_mode':webcam,'webcam_size':size/100,'webcam_crop':webcam_crop, 'production_output':output, 'genre':genre, 'backend':backend,
             'scan_mode':scan, 'adaptive_storyboard':adaptive, 'fast_chunk_seconds':180 if long_mode=='digest' else 120, 'fast_startup_chunk_seconds':15, 'chunk_seconds':600,
             'language':'auto', 'whisper_model':model, 'review_ollama':analysis=='semantic',
