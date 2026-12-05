@@ -101,7 +101,13 @@ def main():
             from .analysis import transcribe_input
             from .core import probe_video
             # Audio-only intermediates do not pass probe_video's video check.
-            try:duration=probe_video(Path(opts['path']))['duration']
+            try:
+                source=Path(opts['path'])
+                if source.suffix.lower()=='.wav':
+                    import wave
+                    with wave.open(str(source),'rb') as pcm:
+                        duration=pcm.getnframes()/pcm.getframerate()
+                else:duration=probe_video(source)['duration']
             except Exception:duration=600.
             def status(msg):
                 limit=max(120,min(900,duration*.5+120)) if ('VAD' in msg or 'распознавание' in msg) else 90
