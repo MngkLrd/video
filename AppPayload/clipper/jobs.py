@@ -277,17 +277,18 @@ class JobManager:
             except Exception as exc:raise RuntimeError(f'Не удалось проверить готовое видео {path.name}: {exc}') from exc
             if not (math.isfinite(meta['duration']) and meta['duration']>0 and meta['width']>0 and meta['height']>0 and meta['size']>0):
                 raise RuntimeError(f'Некорректное готовое видео: {path.name}')
-            pacing=None
+            pacing=None;performance=None
             if row['kind']=='short':
                 try:
                     report=json.loads(path.with_suffix('.report.json').read_text(encoding='utf-8'))
                     pacing=(report.get('technical') or {}).get('short_pacing')
+                    performance=(report.get('technical') or {}).get('performance')
                     if json.loads(job['options']).get('webcam_mode','off')!='off':
                         cams=report.get('webcam') or []
                         cam_total+=len(cams);cam_missing+=sum(not c.get('relocated') for c in cams)
                 except (OSError,ValueError,TypeError):pass
             files.append({'id':row['id'],'kind':row['kind'],'title':row.get('title',path.stem),'path':str(path),'duration':meta['duration'],
-                          'width':meta['width'],'height':meta['height'],'subtitles':path.with_suffix('.srt').is_file(),**({'short_pacing':pacing} if pacing else {})})
+                          'width':meta['width'],'height':meta['height'],'subtitles':path.with_suffix('.srt').is_file(),**({'short_pacing':pacing} if pacing else {}),**({'performance':performance} if performance else {})})
         if primary not in seen:raise RuntimeError('Основной файл не входит в текущий результат.')
         if event.is_set() or self.stop.is_set():raise Cancelled()
         atomic_write_json(primary.parent/'production_result.json',
@@ -1078,145 +1079,227 @@ class JobManager:
             result=self._censor_rendered(path,opts,job,event)
             atomic_write_json(Path(path).with_suffix('.censor.json'),result)
 
-    def _pace_production_short(self,dest,root,opts,job,event,scene,duration,final,caption_parts):
-        """Optional post-selection cleanup; failures keep the already verified clip."""
-        from .short_pacing import plan_pacing,remap_words,remap_source_parts,build_pacing_command,_base
-        if not opts.get('short_pacing'):return final,duration,caption_parts,None,None
-        if not final.get('audio'):return final,duration,caption_parts,None,_base(duration,'skipped','no_audio')
-        temp=root/'paced.mp4'
-        rows=None
+    def _prepare_short_pacing(self,root,opts,job,event,scene,prepared,metrics):
+        """Analyze only PCM from already selected source spans, before any video encode."""
+        import wave
+        from .short_pacing import plan_pacing,remap_words,map_keep_to_parts,_base
+        lengths=[interval['end']-interval['start'] for _,_,interval in prepared]
+        duration=sum(lengths)
+        original=[(i,0.,n) for i,n in enumerate(lengths)]
+        if not all(info.get('audio') for _,info,_ in prepared):
+            return original,None,None,_base(duration,'skipped','no_audio')
+        audio=root/'selected_speech.wav';raw_rows=None;reusable=None
         try:
-            self.repo.update_job(job['id'],message='Уплотнение Shorts · распознаю реплики и длинные паузы')
-            rows,_=transcribe(dest,opts.get('whisper_model','base'),opts.get('language','auto'),
-                lambda:event.is_set() or self.stop.is_set(),
-                status=lambda msg:self.repo.update_job(job['id'],message='Уплотнение Shorts · '+msg),
-                fast=True,word_timestamps=True)
+            began=time.monotonic()
+            try:
+                with wave.open(str(audio),'wb') as joined:
+                    joined.setnchannels(1);joined.setsampwidth(2);joined.setframerate(16000)
+                    for i,(source,_,interval) in enumerate(prepared):
+                        if event.is_set() or self.stop.is_set():raise Cancelled()
+                        pcm=root/f'speech_{i:03}.wav'
+                        try:
+                            self._run(['ffmpeg','-hide_banner','-nostdin','-y','-loglevel','error',
+                                '-ss',f"{interval['start']:.6f}",'-i',str(source),'-t',f'{lengths[i]:.6f}',
+                                '-map','0:a:0','-vn','-sn','-dn','-ac','1','-ar','16000','-c:a','pcm_s16le',str(pcm)],
+                                job['id'],event,lambda line:None,f'Shorts · извлекаю только звук {i+1}/{len(prepared)}')
+                            with wave.open(str(pcm),'rb') as clip:
+                                if (clip.getnchannels(),clip.getsampwidth(),clip.getframerate())!=(1,2,16000):
+                                    raise RuntimeError('Неожиданный формат PCM.')
+                                count=round(lengths[i]*16000)
+                                actual=clip.getnframes()
+                                if abs(actual-count)>1600:
+                                    raise RuntimeError('Звуковой отрезок не совпадает с выбранным диапазоном.')
+                                # Preserve the exact timeline, allowing at most 100 ms codec edge variance.
+                                data=clip.readframes(min(actual,count))
+                                joined.writeframesraw(data+b'\x00'*(max(0,count-len(data)//2)*2))
+                        finally:pcm.unlink(missing_ok=True)
+            finally:metrics['audio_extract_s']+=time.monotonic()-began
+            began=time.monotonic()
+            try:
+                raw_rows,_=transcribe(audio,opts.get('whisper_model','base'),opts.get('language','auto'),
+                    lambda:event.is_set() or self.stop.is_set(),
+                    progress=lambda sec:self.repo.update_job(job['id'],message=f'Уплотнение Shorts · речь {int(sec)}/{round(duration)} сек'),
+                    status=lambda msg:self.repo.update_job(job['id'],message='Уплотнение Shorts · '+msg),
+                    fast=True,word_timestamps=True)
+            finally:metrics['asr_s']+=time.monotonic()-began
+            if event.is_set() or self.stop.is_set():raise Cancelled()
             editorial=(scene.get('signals') or {}).get('editorial') or {}
-            pacing=plan_pacing(rows,duration,gameplay=editorial.get('kind')=='game' or opts.get('genre')=='gaming')
+            pacing=plan_pacing(raw_rows,duration,gameplay=editorial.get('kind')=='game' or opts.get('genre')=='gaming')
+            reusable=raw_rows if isinstance(raw_rows,list) and pacing['reason']!='incomplete_word_timing' else None
             if pacing['status']!='applied':
-                # Timed rows can be reused by captions/censor even for unchanged clips.
-                reusable=rows if rows and pacing['reason']!='incomplete_word_timing' and all(r.get('words') for r in rows if r.get('text')) else None
-                return final,duration,caption_parts,reusable,pacing
-            if event.is_set() or self.stop.is_set():raise Cancelled()
-            new_rows=remap_words(rows,pacing['keep'])
-            new_parts=remap_source_parts(caption_parts,pacing['keep'])
-            if not new_rows or not new_parts:raise RuntimeError('Не удалось сопоставить временную шкалу.')
-            if sum(len(r['words']) for r in new_rows)!=sum(len(r.get('words') or []) for r in rows):
-                raise RuntimeError('Нарушены границы распознанных слов.')
-            self._run(build_pacing_command(dest,temp,pacing['keep'],quality=opts.get('quality','balanced')),
-                job['id'],event,lambda line:None,
-                f"Shorts · удаляю {pacing['removed_seconds']:.1f} с длинных пауз")
-            target_duration=pacing['output_seconds']
-            checked=verify_mp4(temp,target_duration,opts.get('short_aspect','9:16'),True,
-                duration_tolerance=max(.18,len(pacing['keep'])*.05),sample_decode=True,resolution=opts.get('resolution',720),
-                expected_fps=(30,1),expected_audio_range=(0.,target_duration))
-            if len(pacing['keep'])>1:verify_join_decoding(temp,[p['end']-p['start'] for p in pacing['keep']])
-            if event.is_set() or self.stop.is_set():raise Cancelled()
-            temp.replace(dest)
-            return checked,target_duration,new_parts,new_rows,pacing
+                return original,reusable,reusable,pacing
+            new_rows=remap_words(raw_rows,pacing['keep'])
+            plan=map_keep_to_parts(lengths,pacing['keep'])
+            if not new_rows or not plan or sum(len(r['words']) for r in new_rows)!=sum(len(r.get('words') or []) for r in raw_rows):
+                raise RuntimeError('Не удалось безопасно сопоставить временную шкалу.')
+            if any(b-a<1.-1e-6 for _,a,b in plan):
+                # Existing renderers accept >=1 s; do not discard a word at an original scene boundary.
+                return original,reusable,reusable,_base(duration,'skipped','short_boundary_fragment')
+            return plan,new_rows,reusable,pacing
         except (Cancelled,InterruptedError):raise
         except Exception as exc:
-            self.repo.update_job(job['id'],message='Уплотнение Shorts недоступно · оставляю исходный монтаж')
+            self.repo.update_job(job['id'],message='Уплотнение Shorts недоступно · сохраняю исходный монтаж')
             pacing=_base(duration,'fallback','processing_failed')
             pacing['diagnostic']=str(exc)[:240]
-            return final,duration,caption_parts,None,pacing
-        finally:temp.unlink(missing_ok=True)
+            return original,reusable,reusable,pacing
+        finally:audio.unlink(missing_ok=True)
 
     def _render_production_short_staged(self,job,event,scene,dest,opts,provider):
-        """Only get each selected section. Render uniformly, then concat, never download gaps."""
+        """Render selected source intervals exactly once after optional speech planning."""
         from .creator_tools import build_creator_render_command
         from .smart_reframe import analyze_faces
+        from .short_pacing import _base
         resolution=opts.get('resolution',720);aspect=opts.get('short_aspect','9:16')
         mode=opts.get('webcam_mode','off')
         parts=scene.get('parts') or [scene]
-        duration=0.;audits=[];audio=None;webcams=[];caption_parts=[]
-        with tempfile.TemporaryDirectory(prefix='short_parts_',dir=dest.parent) as tmp:
-            root=Path(tmp);rendered=[]
-            for i,part in enumerate(parts):
-                if event.is_set() or self.stop.is_set():raise Cancelled()
-                downloaded,info,interval=provider(part)
-                length=interval['end']-interval['start']
-                caption_parts.append({'start':float(part['start']),'length':length})
-                duration+=length
-                has_audio=bool(info['audio'])
-                if audio is None:audio=has_audio
-                elif audio!=has_audio:raise RuntimeError('У частей Shorts различаются аудиопотоки.')
-                crop=None;face_error=''
-                if mode!='off' and aspect=='9:16':
-                    if opts.get('webcam_crop'):
-                        crop=opts['webcam_crop'];face_error='Точная область, заданная в предпросмотре.'
-                    else:
-                        try:
-                            source_ref=self.repo.get('sources',job['source_id']) or {}
-                            source_path=Path(source_ref.get('local_path') or '.')
-                            stamp=source_path.stat() if source_path.is_file() else None
-                            identity=f"{job['source_id']}:{mode}:{round(info['width']/max(1,info['height']),2)}:{(stamp.st_size,stamp.st_mtime_ns) if stamp else source_ref.get('original','')}"
-                            preferred_key=hashlib.sha256(identity.encode()).hexdigest()
-                            layouts=getattr(self,'_webcam_layouts',{})
-                            cache_path=self.repo.root/'webcam_layouts'/f'{job["source_id"]}_{mode}.json'
-                            preferred=layouts.get(preferred_key)
-                            if not preferred:
-                                try:
-                                    cached=json.loads(cache_path.read_text(encoding='utf-8'))
-                                    if cached.get('key')==preferred_key:
-                                        q=cached['crop'];x,y,w,h=(float(q[k]) for k in ('x','y','w','h'))
-                                        if min(x,y)>=0 and min(w,h)>=.02 and x+w<=1.00001 and y+h<=1.00001:preferred={'x':x,'y':y,'w':w,'h':h}
-                                except (OSError,KeyError,ValueError,TypeError):pass
-                            def find(samples,prior):
-                                return analyze_faces(downloaded,start=interval['start'],end=interval['end'],sample_interval=1.,
-                                    max_samples=samples,webcam_focus=True,webcam_hint=mode,preferred_crop=prior,
-                                    cancelled=lambda:event.is_set() or self.stop.is_set(),
-                                    progress=lambda n,total:self.repo.update_job(job['id'],message=f'Вебка: кадр {n}/{total} · {mode}'),
-                                    status=lambda m:self.repo.update_job(job['id'],message=m)).get('suggested_webcam_crop')
-                            candidate=find(7 if preferred else 14,preferred)
-                            if preferred and (not candidate or not candidate.get('layout_reconfirmed')):
-                                candidate=find(14,None)
-                            if candidate and candidate.get('hits',0)>=2 and candidate.get('coverage',0)>=.40 and candidate.get('confidence')!='ambiguous' and candidate.get('bounds_confidence')=='border':
-                                crop={k:candidate[k] for k in ('x','y','w','h')}
-                                layouts[preferred_key]=crop;self._webcam_layouts=layouts
-                                try:atomic_write_json(cache_path,{'key':preferred_key,'crop':crop})
-                                except OSError:pass
-                                face_error='Границы подтверждены на выборке кадров.'
+        began=time.monotonic()
+        metrics={k:0. for k in ('source_s','audio_extract_s','asr_s','render_s','decorate_s')}
+        metrics.update({'render_attempts':0,'rendered_source_seconds':0.,'pacing_before_render':bool(opts.get('short_pacing'))})
+        prepared={};camera_cache={}
+        def obtain(i):
+            if event.is_set() or self.stop.is_set():raise Cancelled()
+            if i not in prepared:
+                started=time.monotonic()
+                try:prepared[i]=provider(parts[i])
+                finally:metrics['source_s']+=time.monotonic()-started
+            return prepared[i]
+        with tempfile.TemporaryDirectory(prefix='short_parts_',dir=dest.parent,ignore_cleanup_errors=True) as tmp:
+            root=Path(tmp)
+            pacing=None; paced_rows=None; original_rows=None
+            plan=[(i,0.,None) for i in range(len(parts))]
+            if opts.get('short_pacing'):
+                inputs=[obtain(i) for i in range(len(parts))]
+                plan,paced_rows,original_rows,pacing=self._prepare_short_pacing(root,opts,job,event,scene,inputs,metrics)
+            def render_pass(specs):
+                nonlocal pacing
+                duration=0.;audits=[];audio=None;webcams=[];caption_parts=[];rendered=[]
+                metrics['render_attempts']+=1
+                for i,(source_index,lo,hi) in enumerate(specs):
+                    if event.is_set() or self.stop.is_set():raise Cancelled()
+                    downloaded,info,source_interval=obtain(source_index)
+                    interval=source_interval
+                    if hi is None:hi=interval['end']-interval['start']
+                    length=hi-lo
+                    has_audio=bool(info['audio'])
+                    if audio is None:audio=has_audio
+                    elif audio!=has_audio:raise RuntimeError('У частей Shorts различаются аудиопотоки.')
+                    if source_index not in camera_cache:
+                        crop=None;face_error=''
+                        if mode!='off' and aspect=='9:16':
+                            if opts.get('webcam_crop'):
+                                crop=opts['webcam_crop'];face_error='Точная область, заданная в предпросмотре.'
                             else:
-                                face_error='Рамка не подтверждена или несколько похожих лиц. Вебка не перенесена; укажите точную область через предпросмотр.'
-                        except InterruptedError:raise
-                        except Exception as exc:crop=None;face_error=str(exc)[:300]
-                requested_crop=dict(crop) if crop else None
-                crop_audit=None
-                if crop and aspect=='9:16':
-                    from .webcam_geometry import pixel_crop,normalized_crop,cleanup_camera_crop,REVISION
-                    outer=pixel_crop(crop,info['width'],info['height'])
-                    crop=normalized_crop(outer,info['width'],info['height'])
-                    if opts.get('webcam_trim_borders',True):
-                        crop,crop_audit=cleanup_camera_crop(downloaded,interval['start'],interval['end'],info,crop,
-                            cancelled=lambda:event.is_set() or self.stop.is_set(),
-                            status=lambda msg:self.repo.update_job(job['id'],message=msg))
-                        if crop_audit['trimmed']:
-                            face_error+=' Устойчивые пустые полосы удалены в пределах рамки.'
+                                try:
+                                    source_ref=self.repo.get('sources',job['source_id']) or {}
+                                    source_path=Path(source_ref.get('local_path') or '.')
+                                    stamp=source_path.stat() if source_path.is_file() else None
+                                    identity=f"{job['source_id']}:{mode}:{round(info['width']/max(1,info['height']),2)}:{(stamp.st_size,stamp.st_mtime_ns) if stamp else source_ref.get('original','')}"
+                                    preferred_key=hashlib.sha256(identity.encode()).hexdigest()
+                                    layouts=getattr(self,'_webcam_layouts',{})
+                                    cache_path=self.repo.root/'webcam_layouts'/f'{job["source_id"]}_{mode}.json'
+                                    preferred=layouts.get(preferred_key)
+                                    if not preferred:
+                                        try:
+                                            cached=json.loads(cache_path.read_text(encoding='utf-8'))
+                                            if cached.get('key')==preferred_key:
+                                                q=cached['crop'];x,y,w,h=(float(q[k]) for k in ('x','y','w','h'))
+                                                if min(x,y)>=0 and min(w,h)>=.02 and x+w<=1.00001 and y+h<=1.00001:preferred={'x':x,'y':y,'w':w,'h':h}
+                                        except (OSError,KeyError,ValueError,TypeError):pass
+                                    def find(samples,prior):
+                                        return analyze_faces(downloaded,start=interval['start'],end=interval['end'],sample_interval=1.,
+                                            max_samples=samples,webcam_focus=True,webcam_hint=mode,preferred_crop=prior,
+                                            cancelled=lambda:event.is_set() or self.stop.is_set(),
+                                            progress=lambda n,total:self.repo.update_job(job['id'],message=f'Вебка: кадр {n}/{total} · {mode}'),
+                                            status=lambda m:self.repo.update_job(job['id'],message=m)).get('suggested_webcam_crop')
+                                    candidate=find(7 if preferred else 14,preferred)
+                                    if preferred and (not candidate or not candidate.get('layout_reconfirmed')):
+                                        candidate=find(14,None)
+                                    if candidate and candidate.get('hits',0)>=2 and candidate.get('coverage',0)>=.40 and candidate.get('confidence')!='ambiguous' and candidate.get('bounds_confidence')=='border':
+                                        crop={k:candidate[k] for k in ('x','y','w','h')}
+                                        layouts[preferred_key]=crop;self._webcam_layouts=layouts
+                                        try:atomic_write_json(cache_path,{'key':preferred_key,'crop':crop})
+                                        except OSError:pass
+                                        face_error='Границы подтверждены на выборке кадров.'
+                                    else:
+                                        face_error='Рамка не подтверждена или несколько похожих лиц. Вебка не перенесена; укажите точную область через предпросмотр.'
+                                except InterruptedError:raise
+                                except Exception as exc:crop=None;face_error=str(exc)[:300]
+                        requested_crop=dict(crop) if crop else None
+                        crop_audit=None
+                        if crop and aspect=='9:16':
+                            from .webcam_geometry import pixel_crop,normalized_crop,cleanup_camera_crop,REVISION
+                            outer=pixel_crop(crop,info['width'],info['height'])
+                            crop=normalized_crop(outer,info['width'],info['height'])
+                            if opts.get('webcam_trim_borders',True):
+                                crop,crop_audit=cleanup_camera_crop(downloaded,interval['start'],interval['end'],info,crop,
+                                    cancelled=lambda:event.is_set() or self.stop.is_set(),
+                                    status=lambda msg:self.repo.update_job(job['id'],message=msg))
+                                if crop_audit['trimmed']:
+                                    face_error+=' Устойчивые пустые полосы удалены в пределах рамки.'
+                            else:
+                                crop_audit={'outer_pixels':list(outer),'effective_pixels':list(outer),'trimmed':False,'frames_sampled':0,'revision':REVISION}
+                        camera_cache[source_index]=(crop,requested_crop,crop_audit,face_error)
+                    crop,requested_crop,crop_audit,face_error=camera_cache[source_index]
+                    interval={'start':source_interval['start']+lo,'end':source_interval['start']+hi}
+                    caption_parts.append({'start':float(parts[source_index]['start'])+lo,'length':length})
+                    duration+=length
+                    target=root/f'part_{i:03}.mp4' if len(specs)>1 else dest
+                    if crop and aspect=='9:16':
+                        cmd=build_creator_render_command(downloaded,target,interval['start'],length,info,
+                            {'aspect':aspect,'layout':opts.get('short_framing','contain'),'quality':opts.get('quality','fast'),
+                             'mirror':opts.get('mirror',False),'gray_tint':opts.get('gray_tint',0),
+                             'webcam':{'enabled':True,'crop':crop,'position':'top-center','size':opts.get('webcam_size',.78),'mask_original':True}},resolution=resolution,production_picture=True)
                     else:
-                        crop_audit={'outer_pixels':list(outer),'effective_pixels':list(outer),'trimmed':False,'frames_sampled':0,'revision':REVISION}
-                target=root/f'part_{i:03}.mp4' if len(parts)>1 else dest
-                if crop and aspect=='9:16':
-                    cmd=build_creator_render_command(downloaded,target,interval['start'],length,info,
-                        {'aspect':aspect,'layout':opts.get('short_framing','contain'),'quality':opts.get('quality','fast'),
-                        'mirror':opts.get('mirror',False),'gray_tint':opts.get('gray_tint',0),
-                         'webcam':{'enabled':True,'crop':crop,'position':'top-center','size':opts.get('webcam_size',.78),'mask_original':True}},resolution=resolution,production_picture=True)
-                else:
-                    cmd=render_command(str(downloaded),str(target),interval,aspect,
-                        opts.get('short_framing','crop'),opts.get('quality','fast'),has_audio=has_audio,smart_audio=True,resolution=resolution,
-                        picture=opts,source_size=(info['width'],info['height']))
-                webcams.append({'part':i+1,'relocated':bool(crop) and aspect=='9:16','crop':crop,'requested_crop':requested_crop,'geometry':crop_audit,'diagnostic':face_error})
-                self._run(cmd,job['id'],event,lambda line:None,f'Shorts: часть {i+1}/{len(parts)}')
-                audits.append(verify_mp4(target,length,aspect,has_audio,sample_decode=True,resolution=resolution))
-                rendered.append(target)
-            if len(parts)>1:
-                manifest=root/'parts.ffconcat'
-                manifest.write_text(concat_manifest(rendered),encoding='utf-8')
-                self._run(['ffmpeg','-hide_banner','-nostdin','-y','-loglevel','error','-f','concat','-safe','0','-i',str(manifest),
-                           '-c','copy','-movflags','+faststart',str(dest)],job['id'],event,lambda line:None,'Объединение связанных моментов')
-            final=verify_mp4(dest,duration,aspect,bool(audio),duration_tolerance=max(.5,len(parts)*.12),sample_decode=True,resolution=resolution)
-            if len(parts)>1:verify_join_decoding(dest,[a['duration'] for a in audits])
-            final,duration,caption_parts,paced_rows,pacing=self._pace_production_short(dest,root,opts,job,event,scene,duration,final,caption_parts)
+                        cmd=render_command(str(downloaded),str(target),interval,aspect,
+                            opts.get('short_framing','crop'),opts.get('quality','fast'),has_audio=has_audio,smart_audio=True,resolution=resolution,
+                            picture=opts,source_size=(info['width'],info['height']))
+                    # Cache geometry by the original selection, not by each retained phrase.
+                    webcams.append({'part':i+1,'source_part':source_index+1,'relocated':bool(crop) and aspect=='9:16','crop':crop,'requested_crop':requested_crop,'geometry':crop_audit,'diagnostic':face_error})
+                    metrics['rendered_source_seconds']+=length
+                    self._run(cmd,job['id'],event,lambda line:None,f'Shorts: монтаж {i+1}/{len(specs)}')
+                    # The final file is decoded below. Do not duplicate full decoding for a single part.
+                    if len(specs)>1:
+                        audits.append(verify_mp4(target,length,aspect,has_audio,sample_decode=False,resolution=resolution))
+                    rendered.append(target)
+                if len(specs)>1:
+                    manifest=root/'parts.ffconcat'
+                    manifest.write_text(concat_manifest(rendered),encoding='utf-8')
+                    self._run(['ffmpeg','-hide_banner','-nostdin','-y','-loglevel','error','-f','concat','-safe','0','-i',str(manifest),
+                        '-c','copy','-movflags','+faststart',str(dest)],job['id'],event,lambda line:None,'Объединение связанных моментов')
+                applied=bool(pacing and pacing['status']=='applied')
+                final=verify_mp4(dest,duration,aspect,bool(audio),duration_tolerance=max(.18,len(specs)*.05) if applied else max(.5,len(specs)*.12),
+                    sample_decode=True,resolution=resolution,expected_audio_range=(0.,duration) if applied and audio else None)
+                if applied:
+                    # Individually encoded spans are 30 fps; concat timestamps may
+                    # have harmless codec-edge rounding, but reject material drift.
+                    from fractions import Fraction
+                    if abs(float(Fraction(final['fps']))-30.)>.5:
+                        raise RuntimeError('Частота кадров после уплотнения отклонилась от 30 FPS.')
+                if applied and len(specs)>1:
+                    at=0.
+                    for audit,length in zip(audits,[x['length'] for x in caption_parts]):
+                        at+=audit['duration']-length
+                        if abs(at)>.18:raise RuntimeError('Накопленное расхождение таймингов после склейки.')
+                # Full decode already tests every join in a short file.
+                if len(specs)>1 and final.get('decode_mode')!='full_decode':
+                    verify_join_decoding(dest,[a['duration'] for a in audits])
+                return final,duration,caption_parts,webcams,audio
+            started=time.monotonic();source_before=metrics['source_s']
+            try:
+                try:
+                    final,duration,caption_parts,webcams,audio=render_pass(plan)
+                except (Cancelled,InterruptedError):raise
+                except Exception as exc:
+                    if not pacing or pacing['status']!='applied':raise
+                    self.repo.update_job(job['id'],message='Уплотнение: контроль склейки не пройден · исходный монтаж')
+                    pacing=_base(pacing['original_seconds'],'fallback','render_failed')
+                    pacing['diagnostic']=str(exc)[:240]
+                    dest.unlink(missing_ok=True)
+                    for f in root.glob('part_*.mp4'):f.unlink(missing_ok=True)
+                    paced_rows=original_rows
+                    final,duration,caption_parts,webcams,audio=render_pass([(i,0.,None) for i in range(len(parts))])
+            finally:metrics['render_s']+=max(0.,time.monotonic()-started-(metrics['source_s']-source_before))
+            decorate_began=time.monotonic();asr_before=metrics['asr_s']
             from .short_captions import editable_master
             from .profanity import detect_mute_ranges
             censor_rows=None;mute_ranges=[];cues=[]
@@ -1224,34 +1307,41 @@ class JobManager:
             if opts.get('censor_profanity'):
                 censorship={'status':'no_audio' if not audio else 'no_detected_profanity','ranges':[]}
                 if audio:
-                    censor_rows=paced_rows if paced_rows is not None else self._recognize_censor_words(dest,opts,job,event)
+                    if paced_rows is not None:censor_rows=paced_rows
+                    else:
+                        asr_began=time.monotonic()
+                        try:censor_rows=self._recognize_censor_words(dest,opts,job,event)
+                        finally:metrics['asr_s']+=time.monotonic()-asr_began
                     mute_ranges=detect_mute_ranges(censor_rows,final['duration'])
             if opts.get('short_subtitles'):
                 from .short_captions import remap_captions, editable_master
                 from .creator_tools import build_subtitle_burn_command, compact_caption_cues, serialize_srt, write_caption_ass
                 from .production import local_text
-                source=self.repo.get('sources',job.get('source_id','')) if job.get('source_id') else None
-                transcript=(local_text(self.repo,source) if source and source.get('local_path') else
-                            self.repo.transcripts(source['id']) if source else [])
-                rows=remap_captions(transcript,caption_parts)
                 if censor_rows is not None:
                     rows=censor_rows
                 elif paced_rows is not None:
                     rows=paced_rows
-                elif audio and not opts.get('captions_existing_only'):
-                    from .core import dependency_status
-                    from .whisper_delivery import cached_model_path
-                    model=opts.get('whisper_model','base')
-                    if dependency_status().get('faster_whisper') and cached_model_path(model) is not None:
-                        self.repo.update_job(job['id'],message='Субтитры: точные тайминги слов выбранного Shorts')
-                        try:
-                            rows,_=transcribe(dest,model,opts.get('language','auto'),
-                                lambda:event.is_set() or self.stop.is_set(),
-                                status=lambda m:self.repo.update_job(job['id'],message=m),fast=True,word_timestamps=True)
-                        except (InterruptedError,Cancelled):raise
-                        except Exception:
-                            if not rows:raise
-                            self.repo.update_job(job['id'],message='Субтитры: резервный сохранённый текст')
+                else:
+                    source=self.repo.get('sources',job.get('source_id','')) if job.get('source_id') else None
+                    transcript=(local_text(self.repo,source) if source and source.get('local_path') else
+                                self.repo.transcripts(source['id']) if source else [])
+                    rows=remap_captions(transcript,caption_parts)
+                    if audio and not opts.get('captions_existing_only'):
+                        from .core import dependency_status
+                        from .whisper_delivery import cached_model_path
+                        model=opts.get('whisper_model','base')
+                        if dependency_status().get('faster_whisper') and cached_model_path(model) is not None:
+                            self.repo.update_job(job['id'],message='Субтитры: точные тайминги слов выбранного Shorts')
+                            asr_began=time.monotonic()
+                            try:
+                                rows,_=transcribe(dest,model,opts.get('language','auto'),
+                                    lambda:event.is_set() or self.stop.is_set(),
+                                    status=lambda m:self.repo.update_job(job['id'],message=m),fast=True,word_timestamps=True)
+                            except (InterruptedError,Cancelled):raise
+                            except Exception:
+                                if not rows:raise
+                                self.repo.update_job(job['id'],message='Субтитры: резервный сохранённый текст')
+                            finally:metrics['asr_s']+=time.monotonic()-asr_began
                 cues=compact_caption_cues(rows,max_line=24 if aspect=='9:16' else 40,duration=duration)
             # The editor always sees the undecorated video and original audio.
             # Materialize a second MP4 only when there is actually an effect to edit.
@@ -1286,6 +1376,9 @@ class JobManager:
                 pacing['original_parts']=[{'start':p['start'],'end':p['end']} for p in parts]
                 final['short_pacing']=pacing
             final['webcam']=webcams
+            metrics['decorate_s']=max(0.,time.monotonic()-decorate_began-(metrics['asr_s']-asr_before))
+            metrics['wall_s']=time.monotonic()-began
+            final['performance']={k:round(v,3) if isinstance(v,float) else v for k,v in metrics.items()}
             self._write_audit(dest,{'type':'production_short','technical':final,'camera_mode':mode,'parts':final['parts'],'webcam':webcams})
             return final
 

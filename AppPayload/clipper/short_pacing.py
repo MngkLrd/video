@@ -8,7 +8,7 @@ from __future__ import annotations
 import math
 import re
 
-REVISION=1
+REVISION=2
 MIN_GAP=2.5
 PAD=.34
 MAX_CUTS=24
@@ -133,23 +133,25 @@ def remap_source_parts(parts,keep):
     return result
 
 
-def build_pacing_command(source,target,keep,*,quality='balanced',ffmpeg='ffmpeg'):
-    """One extra encode of the kept intervals, exact matching A/V trims."""
-    if not 1<=len(keep)<=MAX_CUTS+1:raise ValueError('Invalid pacing interval count')
-    n=len(keep);graph=[]
-    if n>1:
-        graph.append(f'[0:v]split={n}'+''.join(f'[vs{i}]' for i in range(n)))
-        graph.append(f'[0:a:0]asplit={n}'+''.join(f'[as{i}]' for i in range(n)))
-    for i,s in enumerate(keep):
-        a,b=float(s['start']),float(s['end'])
-        if not math.isfinite(a+b) or a<0 or b<=a:raise ValueError('Invalid pacing interval')
-        v=f'vs{i}' if n>1 else '0:v';au=f'as{i}' if n>1 else '0:a:0'
-        graph.append(f'[{v}]trim=start={a:.9f}:end={b:.9f},setpts=PTS-STARTPTS,setsar=1[v{i}]')
-        # 12 ms de-click only; the actual words have much larger safety padding.
-        d=min(.012,(b-a)/4)
-        graph.append(f'[{au}]atrim=start={a:.9f}:end={b:.9f},asetpts=PTS-STARTPTS,afade=t=in:st=0:d={d:.6f},afade=t=out:st={b-a-d:.9f}:d={d:.6f}[a{i}]')
-    graph.append(''.join(f'[v{i}][a{i}]' for i in range(n))+f'concat=n={n}:v=1:a=1[v][a]')
-    preset,crf={'fast':('veryfast','21'),'balanced':('fast','19'),'high':('medium','17')}.get(quality,('fast','19'))
-    return [ffmpeg,'-hide_banner','-nostdin','-y','-loglevel','error','-i',str(source),'-filter_complex_threads','2',
-        '-filter_complex',';'.join(graph),'-map','[v]','-map','[a]','-r','30','-c:v','libx264','-preset',preset,
-        '-crf',crf,'-pix_fmt','yuv420p','-c:a','aac','-b:a','192k','-ar','48000','-movflags','+faststart',str(target)]
+def map_keep_to_parts(lengths,keep):
+    """Map the planned clip-local timeline to retained offsets in original inputs.
+    No split filter, frame fan-out, re-download or intermediate full video.
+    """
+    total=sum(lengths)
+    if not lengths or any(not math.isfinite(n) or n<=0 for n in lengths):
+        raise ValueError('Invalid source durations')
+    result=[];previous=0.
+    for span in keep:
+        a,b=float(span['start']),float(span['end'])
+        if not math.isfinite(a+b) or a<previous-1e-6 or b<=a or b>total+1e-6:
+            raise ValueError('Invalid retained interval')
+        cursor=0.
+        for i,n in enumerate(lengths):
+            lo=max(a,cursor);hi=min(b,cursor+n)
+            if hi-lo>1e-6:
+                result.append((i,lo-cursor,hi-cursor))
+            cursor+=n
+        previous=b
+    if not result or abs(sum(b-a for _,a,b in result)-sum(s['end']-s['start'] for s in keep))>1e-4:
+        raise ValueError('Retained interval mapping is incomplete')
+    return result

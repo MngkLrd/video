@@ -1,4 +1,4 @@
-Twitch AI Clipper 0.40.6 / Windows x64
-Baseline: 0.40.4 Windows vendor bundle; 0.40.5 source.
-Changes: opt-in speech-paced Shorts; exact word timing and source interval remap, audio/video cuts and editable captions/censor ranges, reported savings. Long editing unchanged.
+Twitch AI Clipper 0.40.7 / Windows x64
+Baseline: 0.40.4 Windows vendor bundle; 0.40.6 source.
+Changes: audio-first Shorts pacing, cached selected inputs and camera geometry, no full-clip pre-encode, final decode verification, measured production stages.
 Native Windows/Twitch run not tested.
