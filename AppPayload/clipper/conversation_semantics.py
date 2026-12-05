@@ -101,7 +101,7 @@ def semantic_context(items,i):
     return {'text':body,'before':near(i-1)[-250:],'after':near(i+1)[:250]}
 
 
-def review_conversation(items,model,is_cancelled,*,status=None,recover=None,brief='',cache_path=None,prepare=None,digest=False):
+def review_conversation(items,model,is_cancelled,*,status=None,recover=None,brief='',cache_path=None,prepare=None,digest=False,feature_cache=None,identity=None):
     from .ollama_review import request_records
     from .core import atomic_write_json
     report=status or (lambda _:None)
@@ -150,17 +150,19 @@ def review_conversation(items,model,is_cancelled,*,status=None,recover=None,brie
         r=cache.get(key(ctx))
         if isinstance(r,dict) and valid(r):assign(i,r)
         else:pending.append(i)
-    unavailable=bool(pending and prepare is not None and not prepare())
+    unavailable=bool(feature_cache is None and pending and prepare is not None and not prepare())
     for offset in range(0,len(pending),2):
         if is_cancelled():raise InterruptedError('Анализ отменён')
         indexes=pending[offset:offset+2]
-        if unavailable:
+        if unavailable and feature_cache is None:
             for i in indexes:out[i]['semantic_status']='unavailable'
             continue
         report(f'Qwen · смысл разговора {offset+1}–{offset+len(indexes)}/{len(pending)}')
         details=[{'id':i,**contexts[i]} for i in indexes]
-        mapping,error,unavailable=request_records(model,prompt,details,is_cancelled,status=status,recover=recover,
-                                                 validator=valid,limit=700)
+        mapping,error,failed=request_records(model,prompt,details,is_cancelled,status=status,recover=recover,
+                                                 validator=valid,limit=700,cache=feature_cache,identity=identity,
+                                                 prepare=lambda:not unavailable and (prepare is None or prepare()))
+        unavailable=unavailable or failed
         for i in indexes:
             r=mapping.get(i)
             if not r:out[i]['semantic_status']='unavailable' if unavailable else 'missing';continue

@@ -102,7 +102,7 @@ class Application:
             self._component_revision=components['revision']
             if components['current'] in ('browser', 'check'):
                 self.browser_capture.invalidate_installation_status()
-        return {'version':'0.40.7','iteration':67,**self.job_state(),
+        return {'version':'0.40.8','iteration':68,**self.job_state(),
                 'live_scout_sessions':self.live_scout.sessions(),
                 'browser_capture':self.browser_capture.status(),
                 'settings':self.repo.settings.copy(), 'dependencies':dependency_status(),
@@ -168,7 +168,7 @@ def make_handler(app: Application):
     preview_lock = threading.Lock()
     preview_paths = {}
     class Handler(BaseHTTPRequestHandler):
-        server_version = 'TwitchAIClipper/0.40.7'
+        server_version = 'TwitchAIClipper/0.40.8'
         protocol_version = 'HTTP/1.1'
 
         def log_message(self, format, *args):
@@ -1254,7 +1254,7 @@ def create_app_server(port: int = 0, data_dir: Path | None = None):
 
 def start_app(port: int = 0, auto_browser: bool = True, data_dir: Path | None = None):
     app, server, address = create_app_server(port, data_dir)
-    print('Twitch AI Clipper v0.40.7 — локальный адрес:', address, flush=True)
+    print('Twitch AI Clipper v0.40.8 — локальный адрес:', address, flush=True)
     if auto_browser:
         threading.Timer(0.6, lambda: webbrowser.open(address)).start()
     try:

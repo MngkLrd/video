@@ -78,7 +78,29 @@ def ollama_json(payload, cancelled, timeout, *, status=None):
     return run_local_stage('ollama',{'payload':payload,'timeout':timeout},cancelled=cancelled,status=status)
 
 
+def whisper_stage(opts,emit):
+    from .analysis import transcribe_input
+    from .core import probe_video
+    # Audio-only intermediates do not pass probe_video's video check.
+    try:
+        source=Path(opts['path'])
+        if source.suffix.lower()=='.wav':
+            import wave
+            with wave.open(str(source),'rb') as pcm:
+                duration=pcm.getnframes()/pcm.getframerate()
+        else:duration=probe_video(source)['duration']
+    except Exception:duration=600.
+    def status(msg):
+        limit=max(120,min(900,duration*.5+120)) if ('VAD' in msg or 'распознавание' in msg) else 90
+        emit('status',text=msg,idle=limit)
+    status('Подготовка Whisper')
+    return transcribe_input(opts['path'],opts['model'],opts['language'],lambda:False,
+                          progress=lambda s:emit('progress',args=[s]),status=status,word_timestamps=opts.get("word_timestamps",False),fast=bool(opts.get('fast',False)))
+
 def main():
+    if len(sys.argv)==3 and sys.argv[1]=='--whisper-session':
+        from .persistent_whisper import worker
+        return worker(sys.argv[2])
     def emit(kind,**payload):
         print(PREFIX.decode()+json.dumps({'kind':kind,**payload},ensure_ascii=True),flush=True)
     try:
@@ -98,23 +120,7 @@ def main():
                         lambda *args:emit('progress',args=args),resume=resume,
                         on_commit=lambda state:atomic_write_json(checkpoint,state,compact=True))
         elif data['kind']=='whisper':
-            from .analysis import transcribe_input
-            from .core import probe_video
-            # Audio-only intermediates do not pass probe_video's video check.
-            try:
-                source=Path(opts['path'])
-                if source.suffix.lower()=='.wav':
-                    import wave
-                    with wave.open(str(source),'rb') as pcm:
-                        duration=pcm.getnframes()/pcm.getframerate()
-                else:duration=probe_video(source)['duration']
-            except Exception:duration=600.
-            def status(msg):
-                limit=max(120,min(900,duration*.5+120)) if ('VAD' in msg or 'распознавание' in msg) else 90
-                emit('status',text=msg,idle=limit)
-            status('Подготовка Whisper')
-            value=transcribe_input(opts['path'],opts['model'],opts['language'],lambda:False,
-                                  progress=lambda s:emit('progress',args=[s]),status=status,word_timestamps=opts.get("word_timestamps",False),fast=bool(opts.get('fast',False)))
+            value=whisper_stage(opts,emit)
         elif data['kind']=='ollama':
             import urllib.request
             limit=max(10,min(300,int(opts['timeout'])))
