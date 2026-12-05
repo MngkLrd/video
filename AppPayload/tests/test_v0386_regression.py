@@ -57,7 +57,7 @@ class AudioAndFaceRegression(unittest.TestCase):
                     stats=scan_pcm_source_isolated(source,start_seconds=3.25,seconds_per_chunk=60,
                         speech=False,cancelled=lambda:False,on_chunk=lambda i,e,*x:checkpoints.append(e),
                         on_status=statuses.append,on_process=lambda p:processes.append(p) if p else None,
-                        startup_timeout=5,max_retries=0)
+                        startup_timeout=5,startup_limit=8,max_retries=0,vod_url='https://www.twitch.tv/videos/12345',full_duration=20.)
                 self.assertEqual(transports,['direct','manifest'])
                 self.assertEqual(checkpoints,[18.25,20.0])
                 self.assertAlmostEqual(stats['decoded_audio_seconds'],16.75,places=2)
@@ -70,9 +70,11 @@ class AudioAndFaceRegression(unittest.TestCase):
                 self.assertIn(url.rsplit('/',1)[0]+'/vod1.ts',manifest)
             finally:server.shutdown();server.server_close()
 
+    def test_packaged_face_detector_assets(self):
         # Package check: no installation/download needed. Native execution is
         # not a claim from this Linux regression.
         vision=Path(__file__).resolve().parents[2]/'runtime'/'vision'
+        if not vision.parent.is_dir():self.skipTest('Package-only: Windows vendor runtime not present in source checkout')
         self.assertTrue((vision/'cv2'/'cv2.pyd').is_file())
         self.assertTrue((vision/'cv2'/'data'/'haarcascade_frontalface_default.xml').is_file())
         self.assertIn('vision', (vision.parent/'python313._pth').read_text().splitlines())

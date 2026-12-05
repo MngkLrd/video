@@ -300,6 +300,8 @@ def validate_project(raw: dict, sources: dict[str, dict], default_source_id: str
                 raise ValueError('Длительность проекта не может превышать 4 часа.')
             cursor_ticks = max(cursor_ticks, end_ticks)
             max_end = max(max_end, end_ticks)
+            if kind == 'video' and source.get('kind')=='editor_audio':
+                raise ValueError('Аудиофайл можно добавить только на аудиодорожку.')
             if kind == 'audio' and not source.get('audio', False):
                 raise ValueError(f'В источнике {source_id} нет аудиодорожки.')
             if kind == 'effects':
@@ -310,6 +312,8 @@ def validate_project(raw: dict, sources: dict[str, dict], default_source_id: str
             py = _finite(clip.get('position_y', 0), 'Смещение Y')
             opacity = _finite(clip.get('opacity', 1), 'Непрозрачность')
             volume = _finite(clip.get('volume', 1), 'Громкость')
+            from .editor_audio import normalize_audio_fx
+            audio_fx=normalize_audio_fx(clip.get('audio_fx'))
             if not .1 <= scale <= 4 or not -.75 <= px <= .75 or not -.75 <= py <= .75:
                 raise ValueError('Трансформация клипа выходит за диапазон.')
             if not 0 <= opacity <= 1 or not 0 <= volume <= 2:
@@ -366,7 +370,7 @@ def validate_project(raw: dict, sources: dict[str, dict], default_source_id: str
                 'title': str(clip.get('title') or f'Клип {ci+1}')[:120],
                 'scale': scale, 'position_x': px, 'position_y': py,
                 'mirror': bool(clip.get('mirror', False)), 'opacity': opacity,
-                'volume': volume, 'audio_enabled': bool(clip.get('audio_enabled', kind in ('video', 'audio'))),
+                'volume': volume, 'audio_fx':audio_fx, 'audio_enabled': bool(clip.get('audio_enabled', kind in ('video', 'audio'))),
                 'muted': bool(clip.get('muted', False)),
                 'framing': clip_framing, 'transition':transition, 'transition_seconds':transition_seconds,
                 'transition_auto':kind=='video' and clip.get('transition_auto') is True,

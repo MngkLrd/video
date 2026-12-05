@@ -3,6 +3,7 @@
 let productionCollapsed=new Set();try{productionCollapsed=new Set(JSON.parse(localStorage.getItem('clipper.production.collapsed')||'[]'));}catch(e){}
 let productionDeleting=new Set();
 let productionCameraDraft=null,productionCameraSaved=null,productionCameraTarget='',productionCameraJob='',productionCameraBusy=false;
+const productionSaveSelected=new Set();let productionSaving=false;
 let productionUI={source:'url', output:'long', filter:'all', busy:false, error:'', signature:'', sourcesSignature:''};
 function productionPressed(selector, value, attr){
  for (const b of $$(selector)) b.setAttribute('aria-pressed',String(b.dataset[attr]===String(value)));
@@ -141,7 +142,7 @@ function productionRenderResults(force){
  $('#productionDoneCount').textContent=all.filter(j=>j.status==='completed').length;
  productionPressed('[data-production-filter]',productionUI.filter,'productionFilter');
  const jobs=(productionUI.filter==='active'?active:productionUI.filter==='completed'?all.filter(j=>j.status==='completed'):all);
- const sig=JSON.stringify([productionUI.filter,jobs,appState.exports,appState.sources.map(s=>[s.id,s.name])]);
+ const sig=JSON.stringify([productionUI.filter,jobs,appState.exports,appState.sources.map(s=>[s.id,s.name]),Array.from(productionSaveSelected),appState.saved_export_ids||[],productionSaving]);
  if(!force&&productionUI.signature===sig)return;
  productionUI.signature=sig;
  // Keep expanded export lists on polling so the user doesn't lose their place.
@@ -180,7 +181,7 @@ function productionRenderResults(force){
    const perf=fileStats?.performance;
    const perfDetail=perf?'Исходник: '+dur(perf.source_s)+' · звук: '+dur(perf.audio_extract_s)+' · Whisper: '+dur(perf.asr_s)+' · монтаж и проверка: '+dur(perf.render_s)+' · эффекты: '+dur(perf.decorate_s):'';
    const filename=(e.path||'').split(/[\\/]/).pop();
-   return `<div class="production-file"><span class="production-file-format ${e.kind==='short'?'vertical':''}"></span><div class="production-file-info"><b title="${escapeHtml(e.path)}">${escapeHtml(e.kind==='short'?(e.title||filename):e.kind==='long'?'Длинная нарезка':e.title)}</b><small title="${escapeHtml(perfDetail)}">${e.kind==='short'?'9:16':'MP4'}${sec?' · '+dur(sec):''}${fileStats?.width?' · '+fileStats.width+'×'+fileStats.height:''}${fileStats?.subtitles?' · SRT':''}${paceNote}${perf?' · обработка '+dur(perf.wall_s):''}</small></div><button type="button" class="production-play" data-play-url="${escapeHtml(path)}" title="Смотреть MP4" aria-label="Смотреть MP4">▶</button><button type="button" class="small-button" data-review="${escapeHtml(ref)}" title="Открыть готовый файл в редакторе">Монтаж</button></div>`;
+   return `<div class="production-file">${e.kind==='short'&&e.id?`<input type="checkbox" class="production-save-short" data-save-short="${escapeHtml(e.id)}" aria-label="Выбрать Shorts для сохранения" title="Выбрать для постоянной медиатеки" ${productionSaveSelected.has(e.id)?'checked':''} ${(appState.saved_export_ids||[]).includes(e.id)||productionSaving?'disabled':''}>`:''}<span class="production-file-format ${e.kind==='short'?'vertical':''}"></span><div class="production-file-info"><b title="${escapeHtml(e.path)}">${escapeHtml(e.kind==='short'?(e.title||filename):e.kind==='long'?'Длинная нарезка':e.title)}</b><small title="${escapeHtml(perfDetail)}">${e.kind==='short'?'9:16':'MP4'}${(appState.saved_export_ids||[]).includes(e.id)?' · Сохранён':''}${sec?' · '+dur(sec):''}${fileStats?.width?' · '+fileStats.width+'×'+fileStats.height:''}${fileStats?.subtitles?' · SRT':''}${paceNote}${perf?' · обработка '+dur(perf.wall_s):''}</small></div><button type="button" class="production-play" data-play-url="${escapeHtml(path)}" title="Смотреть MP4" aria-label="Смотреть MP4">▶</button><button type="button" class="small-button" data-review="${escapeHtml(ref)}" title="Открыть готовый файл в редакторе">Монтаж</button></div>`;
   }).join('');
   return `<article class="production-job" data-production-job="${j.id}"><button type="button" class="production-job-head production-collapse" data-production-collapse="${j.id}" aria-controls="production-body-${j.id}" aria-expanded="${!collapsed}" title="${collapsed?'Развернуть работу':'Свернуть работу'}"><span class="production-job-icon">${target.include_long===false?'▯':'▭'}</span><span class="production-job-heading"><b>${escapeHtml(productionJobTitle(j))}</b><small title="${escapeHtml(source?.name)}">${escapeHtml(source?.name||'Исходник удалён')}</small></span><span class="production-collapse-arrow" aria-hidden="true">${collapsed?'▸':'▾'}</span><span class="production-badge ${escapeHtml(j.status)}">${escapeHtml(status)}</span></button><div class="production-job-body" id="production-body-${j.id}" ${collapsed?'hidden':''}>
   ${j.status==='completed'&&/Qwen/.test(j.message||'')?`<p class="input-hint">${escapeHtml(j.message)}</p>`:''}
@@ -193,11 +194,11 @@ function productionRenderResults(force){
   ${j.error?`<div class="production-job-error">${escapeHtml(j.error)}</div>`:''}
   ${files.length?`<details class="production-files" data-job="${j.id}" ${expanded.has(j.id)||files.length<=3||j.id===jobs[0].id?'open':''}><summary>${escapeHtml(meta||files.length+' MP4')}</summary>${items}</details>`:''}
   ${shortage?`<p class="production-note">${escapeHtml(shortage)}</p>`:''}
-  <div class="production-job-actions">${selection?`<button type="button" class="small-button" data-production-plan="${j.id}">План</button>`:''}${j.status==='completed'&&files.length?`<button type="button" class="small-button" data-production-folder="${j.id}">Файлы</button>`:''}${isActive?`<button type="button" class="small-button" data-cancel="${j.id}">Отменить</button>`:['failed','cancelled','interrupted'].includes(j.status)?`<button type="button" class="small-button primary" data-retry="${j.id}">Повторить</button>`:''}${!isActive&&j.source_id?`<button type="button" class="text-button" data-open-results="${j.source_id}">Моменты</button><button type="button" class="text-button" data-production-reuse="${j.id}">Новая версия</button>`:''}${!isActive?`<button type="button" class="text-button production-delete" data-production-delete="${j.id}" ${productionDeleting.has(j.id)?'disabled':''} title="Удалить работу и созданные ею файлы">Удалить</button>`:''}<time>${escapeHtml((j.created_at||'').slice(0,16))}</time></div></div></article>`;
+  <div class="production-job-actions">${shorts.some(e=>e.id)?`<button type="button" class="small-button" data-save-short-job="${j.id}" ${productionSaving||!shorts.some(e=>productionSaveSelected.has(e.id))?'disabled':''}>Сохранить выбранные (${shorts.filter(e=>productionSaveSelected.has(e.id)).length})</button>`:''}${selection?`<button type="button" class="small-button" data-production-plan="${j.id}">План</button>`:''}${j.status==='completed'&&files.length?`<button type="button" class="small-button" data-production-folder="${j.id}">Файлы</button>`:''}${isActive?`<button type="button" class="small-button" data-cancel="${j.id}">Отменить</button>`:['failed','cancelled','interrupted'].includes(j.status)?`<button type="button" class="small-button primary" data-retry="${j.id}">Повторить</button>`:''}${!isActive&&j.source_id?`<button type="button" class="text-button" data-open-results="${j.source_id}">Моменты</button><button type="button" class="text-button" data-production-reuse="${j.id}">Новая версия</button>`:''}${!isActive?`<button type="button" class="text-button production-delete" data-production-delete="${j.id}" ${productionDeleting.has(j.id)?'disabled':''} title="Удалить работу и созданные ею файлы">Удалить</button>`:''}<time>${escapeHtml((j.created_at||'').slice(0,16))}</time></div></div></article>`;
  }).join('');
 }
 function renderProduction(force=false){
- const options=appState.sources.filter(s=>s.kind==='vod'||s.local_path&&s.status==='ready');
+ const options=appState.sources.filter(s=>s.kind==='vod'||s.local_path&&s.status==='ready'&&!['editor_audio','editor_image'].includes(s.kind));
  const sig=JSON.stringify(options.map(s=>[s.id,s.name,s.duration]));
  const select=$('#productionLibrary'),id=select.value;
  if(force||sig!==productionUI.sourcesSignature){
@@ -440,3 +441,19 @@ $('#productionResults').addEventListener('click',async e=>{
 });
 
 $('#productionCaptionDesign').addEventListener('click',()=>CaptionStudio.open(productionUI.captionDesign,d=>{productionUI.captionDesign=d;updateProductionForm();api('/api/caption-studio/production-design',{design:d}).catch(e=>toast(e.message,true));}));
+
+$('#productionResults').addEventListener('change',e=>{
+ const box=e.target.closest('[data-save-short]');if(!box)return;
+ if(box.checked)productionSaveSelected.add(box.dataset.saveShort);else productionSaveSelected.delete(box.dataset.saveShort);
+ productionRenderResults(true);
+});
+$('#productionResults').addEventListener('click',async e=>{
+ const b=e.target.closest('[data-save-short-job]');if(!b||productionSaving)return;
+ const ids=[...b.closest('[data-production-job]').querySelectorAll('[data-save-short]:checked')].map(x=>x.dataset.saveShort);
+ if(!ids.length)return;productionSaving=true;productionRenderResults(true);
+ try{
+  const result=await api('/api/library/save-shorts',{export_ids:ids});
+  for(const s of result.saved||[]){productionSaveSelected.delete(s.original.slice(6));appState.sources=[s,...appState.sources.filter(x=>x.id!==s.id)];}
+  await refresh();toast('Сохранено Shorts: '+result.saved.length+(result.errors.length?' · Ошибки: '+result.errors.map(x=>x.error).join('; '):''),!!result.errors.length);
+ }catch(err){toast(err.message,true);}finally{productionSaving=false;productionRenderResults(true);}
+});

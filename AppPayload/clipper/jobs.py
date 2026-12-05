@@ -87,6 +87,7 @@ class JobManager:
         if kind not in {'download', 'sample', 'analyze', 'highlight', 'compilation', 'director', 'batch', 'section', 'remote_auto', 'edit', 'vod_info', 'timeline', 'local_auto', 'monologues', 'live_recover', 'live_fingerprint_align', 'quick_export', 'candidate_refine', 'segment_batch', 'smart_reframe_scan', 'subtitle_render', 'timeline_subtitles'}: raise ValueError('Неизвестный тип задачи.')
         source = self.repo.get('sources', source_id)
         if not source: raise ValueError('Исходное видео не найдено.')
+        if source['kind'] in {'editor_audio','editor_image'} and kind not in {'timeline','timeline_subtitles'}:raise ValueError('Это материал монтажа; автоматическая нарезка требует видео.')
         if kind in {'download','section','remote_auto','vod_info','live_recover','live_fingerprint_align','quick_export','candidate_refine'} and source['kind'] != 'vod': raise ValueError('Это не Twitch VOD.')
         if kind in {'sample','analyze','highlight','compilation','director','batch','local_auto'} and not (source['local_path'] and Path(source['local_path']).is_file()):
             raise ValueError('Сначала необходимо скачать или добавить исходное видео.')
@@ -2935,7 +2936,8 @@ class JobManager:
                 if sid and sid not in sources:
                     src=self.repo.get('sources',sid)
                     if not src or not Path(src.get('local_path') or '').is_file():raise ValueError('Исходник не найден.')
-                    src.update(probe_video(Path(src['local_path'])));sources[sid]=src
+                    from .editor_media import probe_editor_media
+                    src.update(probe_editor_media(Path(src['local_path']),src['kind']));sources[sid]=src
         project=validate_project(raw,sources,job['source_id'])
         folder=self.repo.root/'timeline_subtitles';folder.mkdir(parents=True,exist_ok=True)
         wav=folder/f'.{job["id"]}.wav';result=folder/f'{job["id"]}.json'
@@ -2985,13 +2987,15 @@ class JobManager:
                 if not item:continue
                 path=Path(item.get('local_path') or '')
                 if path.is_file():
-                    meta=probe_video(path);item.update(meta);metadata[sid]=meta
+                    from .editor_media import probe_editor_media
+                    meta=probe_editor_media(path,item['kind']);item.update(meta);metadata[sid]=meta
                     self.repo.update_source(sid,duration=meta['duration'],width=meta['width'],height=meta['height'],
                         fps_num=meta.get('fps_num',30),fps_den=meta.get('fps_den',1),audio=int(bool(meta.get('audio',False))))
                 all_sources[sid]=item
             project=validate_project(opts['project'],all_sources,job['source_id'])
             paths={sid:Path(all_sources[sid]['local_path']) for sid in project['source_ids']}
-            metadata={sid:metadata.get(sid) or probe_video(path) for sid,path in paths.items()}
+            from .editor_media import probe_editor_media
+            metadata={sid:metadata.get(sid) or probe_editor_media(path,all_sources[sid]['kind']) for sid,path in paths.items()}
             from .export_paths import reserve_output, export_name
             folder=Path(opts.get('export_dir') or self.repo.settings['output_dir'])
             folder.mkdir(parents=True,exist_ok=True)

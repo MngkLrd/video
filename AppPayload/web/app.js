@@ -408,7 +408,7 @@ function switchPage(page,fromHistory=false) {
   }
   $('#workspaceBack').disabled=workspaceHistory.index===0;
   $('#workspaceForward').disabled=workspaceHistory.index>=workspaceHistory.pages.length-1;
-  if(stateUI.page==='review'&&page!=='review'){if(typeof wbWriteDraft==='function')wbWriteDraft();if(stateUI.timelinePlayback)stopTimelinePlayback();setEditorFocus('');}
+  if(stateUI.page==='review'&&page!=='review'){if(typeof wbStopVoice==='function')wbStopVoice();if(typeof wbWriteDraft==='function')wbWriteDraft();if(stateUI.timelinePlayback)stopTimelinePlayback();setEditorFocus('');}
   if(stateUI.page==='batch-studio'&&page!=='batch-studio')$('#batchSourceVideo').pause();
   stateUI.page=page;
   document.body.classList.toggle('editor-workspace',page==='review');
@@ -437,7 +437,7 @@ function dur(sec) {sec=Math.round(Number(sec)||0); if (!sec)return '—'; let h=
 function bytes(v) {let n=Number(v)||0;if(!n)return '—';return n>1024**3?(n/1024**3).toFixed(2)+' ГБ':(n/1024**2).toFixed(1)+' МБ';}
 const genreNames={auto:'Авто',talk:'Разговорный',gaming:'Игровой',mixed:'Смешанный'};
 const statuses={ready:'Готов',needs_download:'Ожидает загрузки',downloading:'Загрузка',failed:'Ошибка',running:'В работе',queued:'В очереди',completed:'Готово',interrupted:'Прервано',cancelled:'Отменено'};
-function sourceLabel(s) {return `${s.kind==='vod'?'Twitch VOD':'Локальный файл'} · ${genreNames[s.genre]||'Авто'}`;}
+function sourceLabel(s) {return `${({'vod':'Twitch VOD','saved_short':'Сохранённый Shorts','editor_audio':'Аудио','editor_image':'Фото'})[s.kind]||'Локальный файл'} · ${genreNames[s.genre]||'Авто'}`;}
 function sourceMap(id){return appState.sources.find(s=>s.id===id);}
 function timecode(seconds){
  seconds=Math.max(0,Math.floor(Number(seconds)||0));
@@ -871,13 +871,13 @@ function renderSources(){
  host.innerHTML=`<div class="source-row head"><span>НАЗВАНИЕ</span><span>СТАТУС</span><span>ИНФОРМАЦИЯ</span><span style="text-align:right">ДЕЙСТВИЯ</span></div>`+appState.sources.map(s=>{
  const usable=s.local_path&&s.status==='ready';
  const busy=appState.jobs.some(j=>j.source_id===s.id&&['running','queued'].includes(j.status));
- const actions=usable?`<button class="small-button" data-analyze="${s.id}" data-help="Найти и проверить интересные моменты в этом видео">Анализ</button><button class="small-button" data-auto-source="${s.id}" data-help="Собрать короткие клипы или длинную нарезку из этого видео">Автоотбор</button><button class="small-button primary" data-review="s:${s.id}" data-help="Открыть исходник на монтажной шкале">Монтаж</button>`:
+ const actions=s.kind==='editor_audio'||s.kind==='editor_image'? `<button class="small-button primary" data-review="s:${s.id}">Монтаж</button>`:usable?`<button class="small-button" data-analyze="${s.id}" data-help="Найти и проверить интересные моменты в этом видео">Анализ</button><button class="small-button" data-auto-source="${s.id}" data-help="Собрать короткие клипы или длинную нарезку из этого видео">Автоотбор</button><button class="small-button primary" data-review="s:${s.id}" data-help="Открыть исходник на монтажной шкале">Монтаж</button>`:
    (s.kind==='vod'?`<button class="small-button primary" data-auto-source="${s.id}">Создать нарезку</button><button class="small-button" data-review="s:${s.id}">Просмотр VOD</button>${!busy?`<button class="small-button" data-download="${s.id}">Скачать полностью</button>`:''}`:'');
- return `<div class="source-row" data-source-row="${s.id}"><div class="source-main"><span class="media-icon wb-library-thumb">${s.local_path?`<img loading="lazy" alt="" src="/api/sources/${s.id}/thumbnail?t=0">`:s.kind==='vod'?'◉':'▤'}</span><div style="min-width:0"><b title="${escapeHtml(s.name)}">${escapeHtml(s.name)}</b><small title="${escapeHtml(s.original)}">${escapeHtml(sourceLabel(s))}</small></div></div><div><span class="badge ${escapeHtml(s.status)}">${statuses[s.status]||s.status}</span></div><div class="row-secondary">${s.width?`${s.width}×${s.height} · `:''}${dur(s.duration)}${s.size?' · '+bytes(s.size):''}</div><div class="source-actions">${actions}<button title="Удалить из библиотеки (файлы сохранятся)" class="icon-button" data-delete="${s.id}">Удалить</button></div></div>`;
+ return `<div class="source-row" data-source-row="${s.id}"><div class="source-main"><span class="media-icon wb-library-thumb">${s.kind==='editor_audio'?'♫':s.local_path?`<img loading="lazy" alt="" src="/api/sources/${s.id}/thumbnail?t=0">`:s.kind==='vod'?'◉':'▤'}</span><div style="min-width:0"><b title="${escapeHtml(s.name)}">${escapeHtml(s.name)}</b><small title="${escapeHtml(s.original)}">${escapeHtml(sourceLabel(s))}</small></div></div><div><span class="badge ${escapeHtml(s.status)}">${statuses[s.status]||s.status}</span></div><div class="row-secondary">${s.width?`${s.width}×${s.height} · `:''}${dur(s.duration)}${s.size?' · '+bytes(s.size):''}</div><div class="source-actions">${actions}${s.kind==='saved_short'?`<button title="Файлы останутся на диске" class="icon-button" data-library-unpin="${s.id}">Снять закрепление</button>`:`<button title="Удалить из библиотеки (файлы сохранятся)" class="icon-button" data-delete="${s.id}">Удалить</button>`}</div></div>`;
  }).join('');
 }
 function renderStudio(){
- let eligible=appState.sources.filter(s=>s.local_path&&s.status==='ready');
+ let eligible=appState.sources.filter(s=>s.local_path&&s.status==='ready'&&!['editor_audio','editor_image'].includes(s.kind));
  if (!eligible.find(s=>s.id===stateUI.selected))stateUI.selected=eligible[0]?.id||'';
  const analysisEligible=[...eligible,...appState.sources.filter(s=>s.kind==='vod'&&!eligible.some(e=>e.id===s.id))];
  const analysisSelect=$('#analysisSource');
@@ -1709,7 +1709,7 @@ $('#closeQuickPreview').addEventListener('click',closeQuickPreview);
 $('#quickPreviewModal').addEventListener('click',e=>{if(e.target.id==='quickPreviewModal')closeQuickPreview();});
 $('#addLocalPath').addEventListener('click',async()=>{
  const v=$('#localPath').value.trim();if(!v)return toast('Укажи полный путь к видео на диске.',true);
- try{const r=await api('/api/sources/local',{path:v,genre:$('#addGenre').value});$('#localPath').value='';toast('Видео добавлено без копирования файла.');await refresh();}catch(e){toast(e.message,true);}
+ try{const r=await api('/api/sources/local',{path:v,genre:$('#addGenre').value});$('#localPath').value='';toast('Материал добавлен в медиатеку.');await refresh();}catch(e){toast(e.message,true);}
 });
 $('#localPath').addEventListener('keydown',e=>{if(e.key==='Enter')$('#addLocalPath').click();});
 $('#fileUpload').addEventListener('change',e=>{sendFile(e.target.files[0]);e.target.value='';});
@@ -2200,7 +2200,7 @@ stateUI.timelineTrimState = null;
 function renderReviewSources(){
  const select=$('#reviewSource');if(!select)return;
  const choices=[];
- for(const src of appState.sources)choices.push({v:'s:'+src.id,label:(src.kind==='vod'?'Twitch VOD · ':'Локально · ')+src.name});
+ for(const src of appState.sources)choices.push({v:'s:'+src.id,label:(src.kind==='vod'?'Twitch VOD · ':src.kind==='saved_short'?'Сохранено · ':src.kind==='editor_audio'?'Аудио · ':src.kind==='editor_image'?'Фото · ':'Локально · ')+src.name});
  for(const artifact of (appState.exports||[]))choices.push({v:'e:'+artifact.id,label:'Экспорт · '+artifact.title+' · '+artifact.path.split(/[\\/]/).pop()});
  for(const j of appState.jobs){
   if(j.status==='completed'&&j.output_path&&['section','sample','highlight','compilation','batch','remote_auto','edit','segment_batch','quick_export','local_auto','timeline','subtitle_render','live_recover'].includes(j.kind))
@@ -2951,7 +2951,7 @@ function makeTimelineClip(start,end,title,options={}){
   blur:options.blur||null,blur_keyframes:Array.isArray(options.blur_keyframes)?options.blur_keyframes.map(k=>({...k})):[],
   masks:Array.isArray(options.masks)?JSON.parse(JSON.stringify(options.masks)):[],
   mirror:Boolean(options.mirror),scale:Number(options.scale)||1,position_x:Number(options.position_x)||0,position_y:Number(options.position_y)||0,
-  opacity:Number(options.opacity??1),volume:Number(options.volume??1),audio_enabled:options.audio_enabled!==false,muted:Boolean(options.muted),
+  opacity:Number(options.opacity??1),volume:Number(options.volume??1),audio_fx:options.audio_fx?{...options.audio_fx}:undefined,audio_enabled:options.audio_enabled!==false,muted:Boolean(options.muted),
   blur_strength:Number(options.blur_strength)||18,framing:options.framing||'',webcam:options.webcam?JSON.parse(JSON.stringify(options.webcam)):null};
  return syncTimelineClipTimebase(clip);
 }
@@ -3111,7 +3111,7 @@ function timelinePreviewPlayerFor(clip){
  let player=map.get(clip.id);
  if(player&&player.sourceId!==sourceId){player.video.pause();player.video.remove();map.delete(clip.id);player=null;}
  if(!player){
-  const video=document.createElement('video');video.className='timeline-preview-media';video.playsInline=true;video.preload='auto';video.muted=false;
+  const video=document.createElement(source.kind==='editor_audio'?'audio':'video');video.className='timeline-preview-media';video.playsInline=true;video.preload='auto';video.muted=false;
   video.setAttribute('aria-hidden','true');video.style.cssText='position:fixed;left:-4px;top:-4px;width:2px;height:2px;opacity:0;pointer-events:none;z-index:-1';
   const url=`/api/sources/${encodeURIComponent(sourceId)}/preview`;
   video.src=url;document.body.appendChild(video);
@@ -3123,7 +3123,7 @@ function timelinePreviewPlayerFor(clip){
  player.lastUsed=Date.now();return player;
 }
 function timelinePlayerSetGain(player,gain){
- const video=player.video,amount=Math.max(0,Math.min(2,Number(gain)||0));
+ const video=player.video,amount=Math.max(0,Math.min(8,Number(gain)||0));
  if(amount<=0&&!player.gainNode){video.muted=true;return;}
  try{
   const AudioContextClass=window.AudioContext||window.webkitAudioContext;
@@ -3213,7 +3213,7 @@ function syncTimelinePreviewPlayers(time,playing=false){
    if(player.failed)failed++;else if(!ready)pending++;
    const videoAudioAllowed=track.type==='video'&&clip.audio_enabled&&(!(videoSolo||audioSolo)||(videoSolo&&track.solo));
    const audioTrackAllowed=track.type==='audio'&&clip.audio_enabled!==false&&(!(videoSolo||audioSolo)||(audioSolo&&track.solo));
-   const gain=(videoAudioAllowed||audioTrackAllowed)&&!censorMutedAt(time)?Number(clip.volume??1):0;
+   const gain=(videoAudioAllowed||audioTrackAllowed)&&!censorMutedAt(time)?Number(clip.volume??1)*Math.pow(10,Number(clip.audio_fx?.gain_db||0)/20):0;
    timelinePlayerSetGain(player,playing&&ready&&!held?gain:0);
    if(playing&&ready&&!held){if(video.paused&&!player.failed)video.play().catch(()=>{});}
    else if(!video.paused)video.pause();
@@ -3627,7 +3627,7 @@ function timelinePayload(){
    timeline_start:timelineClipStart(clip),timeline_start_ticks:secondsToProjectTicks(timelineClipStart(clip)),duration_frames:Math.max(1,Math.round((sourceEnd-sourceStart)*fps.num/fps.den)),
    audio_enabled:clip.audio_enabled!==false};
  })}));
- const sourceId=tracks.flatMap(t=>t.clips).find(c=>c.source_id)?.source_id||primary?.source_id;
+ const sourceId=tracks.filter(t=>t.type==='video').flatMap(t=>t.clips).find(c=>c.source_id)?.source_id||primary?.source_id;
  return {source_id:sourceId,project:{version:2,auto_transitions:timelineAutoConfig(),fps:{num:fps.num,den:fps.den},aspect:$('#reviewAspect').value,
   framing:$('#reviewFraming').value,quality:$('#timelineQuality').value,snap:$('#timelineSnap').checked,subtitles:{cues:stateUI.editorCaptions||[],style:CaptionStudio.normalize(stateUI.editorCaptionDesign).style,size:stateUI.editorCaptionScale||100,design:CaptionStudio.normalize({...stateUI.editorCaptionDesign,size:stateUI.editorCaptionScale||100}),censor_text:stateUI.editorCaptionCensor!==false},censor_ranges:normalizeEditorCensorRanges(stateUI.editorCensorRanges||[]),tracks}};
 }
@@ -3637,6 +3637,7 @@ function timelineAppendPosition(track){
 }
 function requireTrackMedia(track,sourceId){
  if(track.locked)throw Error('Дорожка заблокирована.');
+ if(track.type==='video'&&sourceMap(sourceId)?.kind==='editor_audio')throw Error('Аудиофайл нужно добавить на аудиодорожку.');
  if(track.type==='audio'&&!sourceMap(sourceId)?.audio)throw Error('В исходном файле нет звуковой дорожки.');
 }
 function appendAnalyzedClip(item,source){
@@ -3773,7 +3774,11 @@ $('#timelineAddVideoTrack').addEventListener('click',()=>addTimelineTrack('video
 $('#timelineAddAudioTrack').addEventListener('click',()=>addTimelineTrack('audio'));
 $('#timelineAddEffectsTrack').addEventListener('click',()=>addTimelineTrack('effects'));
 $('#timelineAddEffectClip').addEventListener('click',()=>{try{addEffectClipToTimeline();}catch(e){toast(e.message,true);}});
-$('#timelineClear').addEventListener('click',()=>{if(!timelineTracks.some(t=>t.clips.length))return;timelinePushHistory();timelineTracks.forEach(t=>t.clips=[]);stateUI.editorCaptions=[];stateUI.editorCensorRanges=[];stateUI.editorCensorIndex=null;stateUI.editorCaptionIndex=null;renderEditorCaptions();renderEditorCensorRanges();stateUI.timelineSelection=new Set();rebindTimelineClips();stateUI.timelineSelected=-1;stateUI.timelineOutputTime=0;renderTimeline();});
+function clearTimelineProject(){
+ if(!timelineTracks.some(t=>t.clips.length)&&!(stateUI.editorCaptions||[]).length&&!(stateUI.editorCensorRanges||[]).length)return false;
+ stopTimelinePlayback(false);timelinePushHistory();timelineTracks.forEach(t=>t.clips=[]);stateUI.editorCaptions=[];stateUI.editorCensorRanges=[];stateUI.editorCensorIndex=null;stateUI.editorCaptionIndex=null;stateUI.timelineSelection=new Set();rebindTimelineClips();stateUI.timelineSelected=-1;stateUI.timelineOutputTime=0;stateUI.timelinePreviewActive=false;renderEditorCaptions();renderEditorCensorRanges();renderTimeline();renderEditorFrame();return true;
+}
+$('#timelineClear').addEventListener('click',clearTimelineProject);
 $('#timelineUndo').addEventListener('click',timelineUndo);$('#timelineRedo').addEventListener('click',timelineRedo);
 $('#timelineSplit').addEventListener('click',splitSelectedTimelineClip);$('#timelineDuplicate').addEventListener('click',duplicateSelectedTimelineClip);$('#timelineDelete').addEventListener('click',removeSelectedTimelineClip);
 $('#timelinePreviewFirst').addEventListener('click',()=>stateUI.timelinePlayback?stopTimelinePlayback():startTimelinePlayback());
@@ -3880,7 +3885,7 @@ function extractTimelineAudio(clip,track,at){
   secondsToProjectTicks(timelineClipStart(other))===secondsToProjectTicks(at));
  if(existing){clip.audio_enabled=false;return existing;}
  const audio=makeTimelineClip(clip.source_in??clip.start,clip.source_out??clip.end,clip.title,{
-  source_id:clip.source_id,timeline_start:at,volume:clip.volume,audio_enabled:true,
+  source_id:clip.source_id,timeline_start:at,volume:clip.volume,audio_fx:clip.audio_fx?{...clip.audio_fx}:undefined,audio_enabled:true,
  });
  track.clips.push(audio);
  clip.audio_enabled=false;
@@ -4730,7 +4735,7 @@ if(new URLSearchParams(location.search).get('desktop')==='1'){
   async importFile(path){
    try{
     const genre=$('#addGenre').value;
-    const {source}=await api('/api/sources/local',{path,genre});
+    const {source}=await api(stateUI.page==='review'?'/api/editor/import-local':'/api/sources/local',{path,genre});
     await refresh();
     appState.sources=[source,...appState.sources.filter(item=>item.id!==source.id)];
     if(stateUI.page==='create'){
@@ -4894,7 +4899,7 @@ $('#editorCaptionImport').addEventListener('change',async e=>{
 renderEditorCaptions();updateEditorWebcamControls();
 
 function editorAudioSignature(){
- return JSON.stringify(timelineTracks.filter(t=>t.type!=='effects').map(t=>[t.id,t.type,t.muted,t.solo,t.clips.map(c=>[c.id,c.source_id,c.source_in,c.source_out,c.timeline_start,c.audio_enabled,c.volume,c.muted])]));
+ return JSON.stringify(timelineTracks.filter(t=>t.type!=='effects').map(t=>[t.id,t.type,t.muted,t.solo,t.clips.map(c=>[c.id,c.source_id,c.source_in,c.source_out,c.timeline_start,c.audio_enabled,c.volume,c.audio_fx,c.muted])]));
 }
 $('#editorCaptionComponents').addEventListener('click',()=>switchPage('components'));
 async function startEditorSpeech(action){
