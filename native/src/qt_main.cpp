@@ -150,10 +150,11 @@ public:
         connect(&dspPlayer_,&QMediaPlayer::errorOccurred,this,[this](QMediaPlayer::Error,const QString&e){setNotice(e);emit dspChanged();});
         recTimer_.setInterval(250);connect(&recTimer_,&QTimer::timeout,this,[this]{emit recordingChanged();if(recordingSeconds()>=1800)stopRecording(false);});
         poll_.setInterval(2500);
+        livePoll_.setInterval(2500);connect(&livePoll_,&QTimer::timeout,this,[this]{if(connected_)refreshLive();});
         componentPoll_.setInterval(8000);
         connect(&componentPoll_, &QTimer::timeout, this, &Backend::refreshComponents);
         connect(&poll_, &QTimer::timeout, this, &Backend::refresh);
-        if (base_.isValid() && !base_.isEmpty()) { poll_.start(); componentPoll_.start(); QTimer::singleShot(0, this, &Backend::refresh); QTimer::singleShot(0, this, &Backend::refreshAi); }
+        if (base_.isValid() && !base_.isEmpty()) { poll_.start(); componentPoll_.start();livePoll_.start(); QTimer::singleShot(0, this, &Backend::refresh); QTimer::singleShot(0, this, &Backend::refreshAi); }
     }
     ~Backend() override {if(recorder_)finishRecording(false,false);}
     QVariantList captionFonts()const{return captionFonts_;}
@@ -243,6 +244,7 @@ public:
         request("/api/live-scout/sessions",{},false,[this](const QJsonObject&o,const QString&e){
             if(!e.isEmpty()){livePolling_=false;liveNotice_=e;emit liveChanged();return;}
             liveSessions_=o.value("sessions").toArray().toVariantList();
+            bool capturing=false;for(const auto &v:liveSessions_)if(v.toMap().value("status").toString()=="capturing")capturing=true;livePoll_.setInterval(capturing?2500:8000);
             bool found=false;for(const auto &v:liveSessions_)if(v.toMap().value("id").toString()==liveSelected_)found=true;
             if(!found){liveSelected_.clear();for(const auto&v:liveSessions_)if(v.toMap().value("status").toString()=="capturing"){liveSelected_=v.toMap().value("id").toString();break;}
                 if(liveSelected_.isEmpty()&&!liveSessions_.isEmpty())liveSelected_=liveSessions_.first().toMap().value("id").toString();}
@@ -725,7 +727,7 @@ private:
     QElapsedTimer previewClock_;
     QUrl base_;
     QNetworkAccessManager net_;
-    QTimer poll_, componentPoll_;
+    QTimer poll_, componentPoll_, livePoll_;
     QVariantList sources_, jobs_, exports_, savedIds_;
     QVariantMap components_,dependencies_,browserStatus_;
     QVariantList exportPresets_;QString presetSource_;quint64 presetGeneration_=0;

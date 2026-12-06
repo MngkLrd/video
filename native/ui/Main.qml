@@ -17,7 +17,7 @@ ApplicationWindow {
     height: 900
     minimumWidth: 960
     minimumHeight: 640
-    title: "Clipper · Native 0.50.0 alpha 7.21"
+    title: "Clipper · Native 0.50.0 alpha 7.22"
     color: (backend.lightTheme ? "#e9edf3" : "#15171b")
     palette.window: (backend.lightTheme ? "#e9edf3" : "#15171b")
     palette.windowText: (backend.lightTheme ? "#202a39" : "#e5e8ed")
@@ -72,14 +72,15 @@ ApplicationWindow {
     }
     function iconUrl(name,ink){return StudioStyle.iconUrl(name,ink)}
     function taskPercent(v){return v===null||v===undefined||v===""||!Number.isFinite(Number(v))?-1:Math.max(0,Math.min(100,Math.round(Number(v))))}
-    function taskRows(jobs,comp){
+    function taskRows(jobs,comp,sessions){
         let labels={local_auto:"Автонарезка",remote_auto:"Поиск Twitch",timeline:"Экспорт монтажа",segment_batch:"Пакетная нарезка",timeline_subtitles:"Субтитры",subtitle_render:"Экспорт субтитров",smart_reframe_scan:"Поиск вебки",live_fingerprint_align:"Синхронизация Live Scout",live_recover:"Live Scout",monologues:"Монологи",analyze:"Анализ",download:"Загрузка VOD"}
         let rows=jobs.filter(j=>["running","queued"].includes(j.status)).map(j=>({id:j.id,title:labels[j.kind]||j.kind||"Задача",message:j.message|| (j.status==="queued"?"В очереди":"В работе"),percent:taskPercent(j.progress),page:3,priority:j.status==="running"?0:2}))
         if(["running","checking"].includes(comp.phase))rows.push({id:"components",title:"AI · "+(comp.model||comp.current||"Компоненты"),message:comp.message||"Подготовка",percent:taskPercent(comp.progress),page:4,priority:1})
+        for(let s of (sessions||[]))if(s.status==="capturing")rows.push({id:s.id,title:"Live Scout · "+(s.channel||"Twitch"),message:s.capture_started_at?"Наблюдение за эфиром":"Ожидание подключения вкладки",percent:-1,page:5,priority:1})
         return rows.sort((a,b)=>a.priority-b.priority)
     }
-    readonly property var activeTasks:taskRows(backend.jobs,backend.components)
-    function openTask(t){if(!t)return;if(t.page===3)queueJobId=t.id;navigate(t.page)}
+    readonly property var activeTasks:taskRows(backend.jobs,backend.components,backend.liveSessions)
+    function openTask(t){if(!t)return;if(t.page===3)queueJobId=t.id;else if(t.page===5&&backend.liveSelected!==t.id&&!backend.liveBusy)backend.selectLive(t.id);navigate(t.page)}
     property string queueJobId:""
     property int productionFilter: 0
     property var collapsedProduction: ({})
@@ -280,7 +281,8 @@ ApplicationWindow {
         let cb=PreviewMath.censorBounds(1,2,.2),ce=PreviewMath.censorBounds(2,2,.2);let censorOk=cb.start===.9&&cb.end===1.1&&ce.start===1.8&&ce.end===2&&!!PreviewMath.editedCensor([], -1,cb,2)&&!PreviewMath.editedCensor([], -1,{start:1,end:3},2)
         let vertical=[{id:"v1",type:"video",clips:[{id:"a",source_id:"s",timeline_start:0,source_in:0,source_out:2}]},{id:"v2",type:"video",clips:[]},{id:"a1",type:"audio",clips:[]}],shifted=PreviewMath.groupPlacement(vertical,["a"],0,30,false,[],1),cbData={origin:0,rows:[{trackId:"v1",kind:"video",clip:vertical[0].clips[0]}]},pasted=PreviewMath.clipboardPlacement(vertical,cbData,3,30,["p"],"v2",id=>id==="s");let clipboardOk=!!shifted&&shifted.tracks[0].clips.length===0&&shifted.tracks[1].clips[0].id==="a"&&!PreviewMath.groupPlacement(vertical,["a"],0,30,false,[],2)&&!!pasted&&pasted.tracks[1].clips[0].timeline_start===3&&!PreviewMath.clipboardPlacement(vertical,cbData,0,30,["p"],"v1",()=>true)&&!PreviewMath.clipboardPlacement(vertical,cbData,3,30,["p"],"v2",()=>false)
         let aiModelsOk=aiPage.whisperReady("all")===["tiny","base","small"].every(n=>aiPage.whisperModels.includes(n))&&aiPage.compatibility(false,[]).includes("без моделей")&&!aiPage.progressKnown(null)&&aiPage.progressKnown(0)
-        return aiModelsOk&&clipboardOk&&censorOk&&groupOk&&statsOk&&persistOk&&timelineUiOk&&manifestOk&&activityOk&&libraryOk&&editorRouteOk&&lightOk&&shorts.output==="shorts"&&longOptions.output==="long"&&longOptions.long_mode==="digest"&&sound&&captionsOk&&aiOk&&toolsOk&&subtitlesOk&&liveOk
+        let liveKeyOk=liveScoutPage.recoveryKey("a",{},15,"",25,60,100,5,8,false,[])!==liveScoutPage.recoveryKey("a",{},16,"",25,60,100,5,8,false,[])&&liveScoutPage.recoveryKey("a",{},15,"",25,60,100,5,8,false,[])!==liveScoutPage.recoveryKey("a",{},15,"3",25,60,100,5,8,false,[])&&taskRows([],{},[{id:"l",status:"capturing"}])[0].page===5&&liveScoutPage.matchesEvent({kind:"manual_marker",evidence:{manual_note:"test"}},"test",1)
+        return liveKeyOk&&aiModelsOk&&clipboardOk&&censorOk&&groupOk&&statsOk&&persistOk&&timelineUiOk&&manifestOk&&activityOk&&libraryOk&&editorRouteOk&&lightOk&&shorts.output==="shorts"&&longOptions.output==="long"&&longOptions.long_mode==="digest"&&sound&&captionsOk&&aiOk&&toolsOk&&subtitlesOk&&liveOk
     }
     function navigate(p) {
         if (p !== 2) { player.pause(); composition.stop(); backend.stopDsp() }
@@ -984,7 +986,7 @@ ApplicationWindow {
             onUseWhisper:function(name){whisper.currentIndex=Math.max(0,whisper.find(name));analysis.currentIndex=2;win.navigate(0)}
             onUseQwen:function(name){win.preferredQwen=name;qwen.currentIndex=Math.max(0,qwen.find(name));analysis.currentIndex=3;win.navigate(0)}
         }
-        LiveScout { active:win.page===5 }
+        LiveScout {id:liveScoutPage;active:win.page===5 }
         SettingsPage { active:win.page===6;onResetLayoutRequested:{win.mediaWidth=220;win.inspectorWidth=330;win.timelineRatio=.30;win.editorMediaVisible=true;win.editorInspectorVisible=true;win.storeUi()} }
         AnalysisPage{id:analysisPage;active:win.page===7;tool:win.analysisTool;onToolChanged:win.analysisTool=tool;onOpenMoment:function(id,name,a,b,add){win.batchMode=false;win.showPreview(id,name,false);win.pendingSeek=a*1000;win.sourceIn=a;win.sourceOut=b;if(add)editorTimeline.addSegment(editorTimeline.source(id),a,b)}}
         ExportSubtitlePage{id:subtitlePage;active:win.page===8;exportId:win.subtitleExportId;onSelectExport:function(id){win.subtitleExportId=id;win.navigate(8)}}
@@ -1089,6 +1091,6 @@ ApplicationWindow {
     footer: Rectangle {
         height: 26; color: (backend.lightTheme ? "#f6f8fc" : "#1d2025")
         Hint { anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 18; text: backend.notice; width: parent.width - 160; elide: Text.ElideRight; wrapMode: Text.NoWrap }
-        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"0.50.0 Alpha 7.21"}
+        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"0.50.0 Alpha 7.22"}
     }
 }

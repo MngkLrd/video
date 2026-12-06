@@ -1,4 +1,4 @@
-# Clipper Native — 0.50.0 alpha 7.21
+# Clipper Native — 0.50.0 alpha 7.22
 
 Restores production source/output cards, duration presets, job filters, results actions, editor media browser and tool tabs, expanded timeline controls, source in/out trim, real highlight browser, drag-to-track and a full AI component dashboard. Native loopback HTTP bypasses system proxies and records diagnostics. Restores global adjustment/effects tracks with static masks, including native draft preview and existing FFmpeg export. Full feature parity and exact mask-keyframe preview are not claimed.
 
@@ -106,3 +106,6 @@ Internal session clipboard with Ctrl+C/X/V, copy/cut/paste menu and toolbar. Pas
 
 ## Alpha 7.21 — AI diagnostics and model selection
 Restored installed model choice beyond the fixed install catalogue, Whisper bundle readiness and use restrictions, runtime compatibility guidance, detailed progress, retry and diagnostic copy. Component polling adapts during installs and reports stale status; dependencies refresh after installer revision changes. Ollama status is explicitly last checked, not continuous process telemetry. Installed noncatalogue Qwen tags can be selected but cannot be installed by this UI. Existing on-demand server ownership and model delivery retained. No actual model download or GPU inference tested by CI.
+
+## Alpha 7.22 — Live Scout parity
+Recovery preview signature now includes playback delay and manual offset, uses distinct request serials and invalidates on session switch. Restored event search/filter, select visible candidates, score breakdown, chat/speech evidence, capture guidance, audio fingerprint coverage and alignment uncertainty. Backend polls live sessions across pages at adaptive intervals and exposes capturing session in global task menu. Managed Chromium extension remains the capture surface; no new native screen capture or continuous live ASR. Smoke checks recovery key and event filter. Real Twitch session still unverified.
