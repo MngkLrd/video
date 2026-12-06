@@ -12,7 +12,7 @@ ApplicationWindow {
     height: 900
     minimumWidth: 960
     minimumHeight: 640
-    title: "Clipper · Native 0.50.0 alpha 7.13"
+    title: "Clipper · Native 0.50.0 alpha 7.14"
     color: (backend.lightTheme ? "#e9edf3" : "#15171b")
     palette.window: (backend.lightTheme ? "#e9edf3" : "#15171b")
     palette.windowText: (backend.lightTheme ? "#202a39" : "#e5e8ed")
@@ -340,7 +340,25 @@ ApplicationWindow {
             StudioCombo {Layout.fillWidth:true;model:backend.captionPresets;textRole:"name";onActivated:if(backend.captionPresets[currentIndex])productionStyle.draft=backend.captionPresets[currentIndex].design}
             StudioCombo {Layout.fillWidth:true;model:backend.captionFonts;textRole:"name";currentIndex:Math.max(0,backend.captionFonts.findIndex(f=>f.id===(productionStyle.draft.font_id||"legacy")));onActivated:if(backend.captionFonts[currentIndex])productionStyle.draft=Object.assign({},productionStyle.draft,{font_id:backend.captionFonts[currentIndex].id})}
             RowLayout{Label{text:"Размер, %"} SpinBox{from:50;to:150;value:Math.round(productionStyle.draft.size||100);onValueModified:productionStyle.draft=Object.assign({},productionStyle.draft,{size:value})}}
-            CheckBox{text:"Подсветка слова";checked:!!productionStyle.draft.highlight;onClicked:productionStyle.draft=Object.assign({},productionStyle.draft,{highlight:checked})}
+            RowLayout{Layout.fillWidth:true
+                Rectangle{Layout.preferredWidth:135;Layout.preferredHeight:240;radius:6;color:"#171d28";clip:true
+                    QtObject{id:sampleTimeline;property real cursor:0;property string captionAnchor:"sample";function timingSignature(){return "sample"}property var subtitles:({design:productionStyle.draft,cues:[{start:0,end:3,text:"Вот это\nсильный момент!",words:[{start:0,end:.65},{start:.65,end:1.35},{start:1.35,end:2.15},{start:2.15,end:3}]}]})}
+                    Timer{interval:40;repeat:true;running:productionStyle.visible;onTriggered:sampleTimeline.cursor=(sampleTimeline.cursor+.04)%3.6}
+                    CaptionOverlay{anchors.fill:parent;timeline:sampleTimeline}
+                }
+                ColumnLayout{Layout.fillWidth:true
+                    GridLayout{Layout.fillWidth:true;columns:2
+                        Label{text:"Стиль"}StudioCombo{Layout.fillWidth:true;model:["Обычный","Жирный","Подложка"];currentIndex:Math.max(0,["clean","bold","boxed"].indexOf(productionStyle.draft.style||"clean"));onActivated:productionStyle.draft=Object.assign({},productionStyle.draft,{style:["clean","bold","boxed"][currentIndex]})}
+                        Label{text:"Положение"}StudioCombo{Layout.fillWidth:true;model:["Низ","Центр","Верх"];currentIndex:Math.max(0,["bottom","center","top"].indexOf(productionStyle.draft.position||"bottom"));onActivated:productionStyle.draft=Object.assign({},productionStyle.draft,{position:["bottom","center","top"][currentIndex]})}
+                        Label{text:"Анимация"}StudioCombo{Layout.fillWidth:true;model:["Нет","Fade","Pop"];currentIndex:Math.max(0,["none","fade","pop"].indexOf(productionStyle.draft.animation||"none"));onActivated:productionStyle.draft=Object.assign({},productionStyle.draft,{animation:["none","fade","pop"][currentIndex]})}
+                        Label{text:"Обводка, %"}SpinBox{from:0;to:15;value:Math.round(productionStyle.draft.outline===undefined?6.5:productionStyle.draft.outline);onValueModified:productionStyle.draft=Object.assign({},productionStyle.draft,{outline:value})}
+                        Label{text:"Тень, %"}SpinBox{from:0;to:10;value:Math.round(productionStyle.draft.shadow||0);onValueModified:productionStyle.draft=Object.assign({},productionStyle.draft,{shadow:value})}
+                        Repeater{model:[{key:"color",label:"Текст",fallback:"#ffffff"},{key:"accent",label:"Акцент",fallback:"#ffdb35"},{key:"outline_color",label:"Обводка",fallback:"#000000"}];delegate:RowLayout{required property var modelData;Layout.columnSpan:2;Layout.fillWidth:true;Label{text:modelData.label;Layout.fillWidth:true}StudioField{Layout.preferredWidth:100;text:productionStyle.draft[modelData.key]||modelData.fallback;maximumLength:7;validator:RegularExpressionValidator{regularExpression:/^#[0-9a-fA-F]{6}$/};onEditingFinished:if(acceptableInput){let patch={};patch[modelData.key]=text;productionStyle.draft=Object.assign({},productionStyle.draft,patch)}}}}
+                    }
+                    CheckBox{text:"Подсветка слова";checked:!!productionStyle.draft.highlight;onClicked:productionStyle.draft=Object.assign({},productionStyle.draft,{highlight:checked})}
+                }
+            }
+            Hint{text:"Предпросмотр стиля приблизительный. Итоговый текст рендерится FFmpeg.";Layout.fillWidth:true}
         }
     }
     CameraDialog {
@@ -986,6 +1004,6 @@ ApplicationWindow {
     footer: Rectangle {
         height: 34; color: (backend.lightTheme ? "#f6f8fc" : "#1d2025")
         Hint { anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 18; text: backend.notice; width: parent.width - 160; elide: Text.ElideRight; wrapMode: Text.NoWrap }
-        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"0.50.0 Alpha 7.13"}
+        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"0.50.0 Alpha 7.14"}
     }
 }

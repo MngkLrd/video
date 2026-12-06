@@ -1,4 +1,5 @@
 import QtQuick
+import "PreviewMath.js" as PreviewMath
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs
@@ -37,7 +38,7 @@ Item {
         let a=Number(cueStart.text),b=Number(cueEnd.text),tx=cueText.text.trim()
         if(!Number.isFinite(a)||!Number.isFinite(b)||a<0||b<=a||b>duration+.001||b-a>120||!tx){notice="Проверьте границы и текст реплики.";return}
         let rows=clone(cues),original=cueIndex>=0?rows[cueIndex]:null,row={start:a,end:b,text:tx}
-        if(original&&original.start===a&&original.end===b&&original.text===tx)row=original
+        row=PreviewMath.editedCue(original,row)
         if(cueIndex<0)rows.push(row);else rows[cueIndex]=row
         rows.sort((a,b)=>a.start-b.start||a.end-b.end);cues=rows;dirty=true
     }
@@ -110,9 +111,14 @@ Item {
                         Label{text:"Положение"}StudioCombo{Layout.fillWidth:true;model:["bottom","center","top"];currentIndex:Math.max(0,model.indexOf(root.design.position));onActivated:root.patchDesign({position:currentText})}
                         Label{text:"Размер, %"}SpinBox{from:50;to:150;value:Math.round(root.design.size||100);editable:true;onValueModified:root.patchDesign({size:value})}
                         Label{text:"Анимация"}StudioCombo{Layout.fillWidth:true;model:["none","fade","pop"];currentIndex:Math.max(0,model.indexOf(root.design.animation));onActivated:root.patchDesign({animation:currentText})}
+                        Label{text:"Обводка, %"}SpinBox{from:0;to:15;value:Math.round(root.design.outline===undefined?6.5:root.design.outline);editable:true;onValueModified:root.patchDesign({outline:value})}
+                        Label{text:"Тень, %"}SpinBox{from:0;to:10;value:Math.round(root.design.shadow||0);editable:true;onValueModified:root.patchDesign({shadow:value})}
+                        Label{text:"Цвет обводки"}StudioField{Layout.fillWidth:true;text:root.design.outline_color||"#000000";maximumLength:7;validator:RegularExpressionValidator{regularExpression:/^#[0-9a-fA-F]{6}$/};onEditingFinished:if(acceptableInput)root.patchDesign({outline_color:text})}
+                        Label{text:"Акцент"}StudioField{Layout.fillWidth:true;text:root.design.accent||"#ffdb35";maximumLength:7;validator:RegularExpressionValidator{regularExpression:/^#[0-9a-fA-F]{6}$/};onEditingFinished:if(acceptableInput)root.patchDesign({accent:text})}
                         Label{text:"Цвет текста"}StudioField{Layout.fillWidth:true;text:root.design.color||"#ffffff";validator:RegularExpressionValidator{regularExpression:/^#[0-9a-fA-F]{6}$/}
                             onEditingFinished:if(acceptableInput)root.patchDesign({color:text})}
                     }
+                    CheckBox{text:"Цензура текста при экспорте";enabled:root.loaded&&!root.saving;checked:root.captionCensor;onClicked:{root.captionCensor=checked;root.dirty=true}}
                     CheckBox{text:"Акцент по таймкодам слов";enabled:root.loaded&&!root.saving;checked:!!root.design.highlight;onClicked:root.patchDesign({highlight:checked})}
                     ListView{
                         Layout.fillWidth:true;Layout.fillHeight:true;clip:true;spacing:5;model:root.cues

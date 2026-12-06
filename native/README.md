@@ -1,4 +1,4 @@
-# Clipper Native — 0.50.0 alpha 7.13
+# Clipper Native — 0.50.0 alpha 7.14
 
 Restores production source/output cards, duration presets, job filters, results actions, editor media browser and tool tabs, expanded timeline controls, source in/out trim, real highlight browser, drag-to-track and a full AI component dashboard. Native loopback HTTP bypasses system proxies and records diagnostics. Restores global adjustment/effects tracks with static masks, including native draft preview and existing FFmpeg export. Full feature parity and exact mask-keyframe preview are not claimed.
 
@@ -82,3 +82,6 @@ Restored clip-edge trim handles (commit through existing validated updateClip/un
 
 ## Alpha 7.13 — audio and mask controls
 Added estimated master stereo peaks, peak-zone color and playback control in audio inspector, locked-track protection, and audio-key navigation. Mask geometry now uses shared interpolation at the cursor, bounded interactive schematic move/resize and keyframe insert/update with one undo per gesture. Actual video blur, feather and elliptic sampling remain approximations; master is an upper-bound estimate, not a measured mixed signal; live DSP still pending. Windows interaction validation pending.
+
+## Alpha 7.14 — caption design and editing parity
+Restored full caption-design parameters in production, animated 9:16 sample preview, bold/boxed styles and outline color in timeline, missing outline/shadow/accent controls and censor toggle in exported-video editor. Shared cue edit helper preserves word timing for unchanged text and equal-duration shifts; highlight uses actual displayed text and preserves whitespace. Timeline cue search retains original indices. Qt outline and shadow are approximate, censor text is applied at export, and actual ASS parity and full Windows validation remain pending.

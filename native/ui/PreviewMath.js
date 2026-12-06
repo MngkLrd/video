@@ -57,3 +57,19 @@ function trackPeaks(voices){
 }
 
 function boundedGeometry(g){let w=Math.max(.01,Math.min(1,Number(g.w)||.01)),h=Math.max(.01,Math.min(1,Number(g.h)||.01));return {x:Math.max(0,Math.min(1-w,Number(g.x)||0)),y:Math.max(0,Math.min(1-h,Number(g.y)||0)),w:w,h:h}}
+
+// Keep recognition metadata only for unchanged words and equal-duration moves.
+function editedCue(original,next){
+    let out=Object.assign({},next)
+    if(!original||String(original.text)!==String(next.text))return out
+    let shift=next.start-original.start
+    if(Math.abs((next.end-next.start)-(original.end-original.start))>.005)return out
+    if(Math.abs(shift)<.000001&&Math.abs(next.end-original.end)<.000001)return Object.assign({},original,next)
+    if(Array.isArray(original.words))out.words=original.words.map(w=>Object.assign({},w,{start:w.start+shift,end:w.end+shift})).filter(w=>Number.isFinite(w.start)&&Number.isFinite(w.end)&&w.start>=next.start-.005&&w.end<=next.end+.005&&w.end>w.start)
+    if(out.words&&out.words.length!==original.words.length)delete out.words
+    return out
+}
+function captionParts(text,words,time,highlight){
+    let parts=String(text||"").match(/\S+|\s+/g)||[],tokens=parts.filter(s=>/\S/.test(s)),valid=highlight&&Array.isArray(words)&&words.length>0&&words.length===tokens.length,active=valid?words.findIndex(w=>time>=w.start&&time<w.end):-1,n=0
+    return parts.map(s=>({text:s,active:/\S/.test(s)?n++===active:false}))
+}

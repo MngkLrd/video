@@ -8,6 +8,8 @@ ScrollView {
     required property var timeline
     readonly property var design:timeline.subtitles.design||({})
     property int editIndex:-1
+    property string cueSearch:""
+    readonly property var filteredCues:(timeline.subtitles.cues||[]).map((c,i)=>({cue:c,index:i})).filter(r=>String(r.cue.text||"").toLowerCase().includes(cueSearch.trim().toLowerCase()))
     property var builtins:[
         {name:"Классика",design:{font_id:"legacy",style:"clean",size:100,color:"#ffffff",accent:"#ffdb35",outline_color:"#000000",outline:6.5,shadow:0,position:"bottom",highlight:false,animation:"none"}},
         {name:"Shorts · акцент",design:{font_id:"open-sans-heavy",style:"clean",size:100,color:"#ffffff",accent:"#ffdb35",outline_color:"#000000",outline:9,shadow:3,position:"bottom",highlight:true,animation:"pop"}},
@@ -94,7 +96,10 @@ ScrollView {
                 onEditingFinished:if(acceptableInput)root.change({accent:text})}
             Label{text:"Анимация"}
             StudioCombo {Layout.fillWidth:true;model:["Нет","Появление","Pop"];currentIndex:Math.max(0,["none","fade","pop"].indexOf(root.design.animation||"none"));onActivated:root.change({animation:["none","fade","pop"][currentIndex]})}
-            CheckBox{text:"Подложка";checked:root.design.style==="boxed";Layout.columnSpan:2;onClicked:root.change({style:checked?"boxed":"clean"})}
+            Label{text:"Обводка: цвет"}
+            StudioField{Layout.fillWidth:true;text:root.design.outline_color||"#000000";maximumLength:7;validator:RegularExpressionValidator{regularExpression:/^#[0-9a-fA-F]{6}$/};onEditingFinished:if(acceptableInput)root.change({outline_color:text})}
+            Label{text:"Стиль"}
+            StudioCombo{Layout.fillWidth:true;model:["Обычный","Жирный","Подложка"];currentIndex:Math.max(0,["clean","bold","boxed"].indexOf(root.design.style||"clean"));onActivated:root.change({style:["clean","bold","boxed"][currentIndex]})}
             CheckBox{text:"Подсветка слова";checked:!!root.design.highlight;Layout.columnSpan:2;onClicked:root.change({highlight:checked})}
             CheckBox{text:"Цензура текста при экспорте";checked:!!root.timeline.subtitles.censor_text;Layout.columnSpan:2;onClicked:root.timeline.setSubtitles({censor_text:checked})}
         }
@@ -103,20 +108,22 @@ ScrollView {
             StudioButton {text:"+";enabled:root.timeline.duration>0;onClicked:root.edit(-1)}
             StudioButton {text:"Очистить";enabled:(root.timeline.subtitles.cues||[]).length>0;onClicked:root.timeline.clearCaptions()}
         }
+        StudioField{Layout.fillWidth:true;placeholderText:"Найти реплику";text:root.cueSearch;onTextEdited:root.cueSearch=text}
+        Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;visible:root.filteredCues.length===0;text:root.cueSearch?"Нет совпадений":"Распознайте речь или добавьте реплику."}
         ListView{
-            Layout.fillWidth:true;Layout.preferredHeight:180;clip:true;spacing:4;model:root.timeline.subtitles.cues||[]
+            Layout.fillWidth:true;Layout.preferredHeight:180;clip:true;spacing:4;model:root.filteredCues
             delegate:RowLayout{
                 required property var modelData
                 required property int index
                 width:ListView.view.width
                 ColumnLayout{
                     Layout.fillWidth:true
-                    Label{text:modelData.start.toFixed(2)+"–"+modelData.end.toFixed(2)+" с";font.pixelSize:11;color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
-                    Label{text:modelData.text;Layout.fillWidth:true;elide:Text.ElideRight}
+                    Label{text:modelData.cue.start.toFixed(2)+"–"+modelData.cue.end.toFixed(2)+" с";font.pixelSize:11;color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
+                    Label{text:modelData.cue.text;Layout.fillWidth:true;elide:Text.ElideRight}
                 }
-                StudioButton {text:"К реплике";onClicked:{root.timeline.pauseRequested();root.timeline.cursor=Math.min(root.timeline.duration,root.timeline.frame(modelData.start))}}
-                StudioButton {text:"Правка";onClicked:root.edit(index)}
-                StudioButton {text:"×";onClicked:root.timeline.deleteCue(index)}
+                StudioButton {text:"К реплике";onClicked:{root.timeline.pauseRequested();root.timeline.cursor=Math.min(root.timeline.duration,root.timeline.frame(modelData.cue.start))}}
+                StudioButton {text:"Правка";onClicked:root.edit(modelData.index)}
+                StudioButton {text:"×";onClicked:root.timeline.deleteCue(modelData.index)}
             }
         }
         RowLayout{

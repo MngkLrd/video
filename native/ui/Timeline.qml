@@ -143,7 +143,7 @@ Rectangle {
         if((subtitles.cues||[]).length&&captionAnchor!==timingSignature()){message="Таймкоды субтитров устарели: пересоздайте или очистите субтитры.";return}
         if(!Number.isFinite(cue.start)||!Number.isFinite(cue.end)||cue.start<0||cue.end<=cue.start||cue.end>duration+.001||cue.end-cue.start>120||!cue.text.trim()){message="Проверьте таймкод и текст субтитра.";return}
         let cues=clone(subtitles.cues||[])
-        if(index<0)cues.push(cue);else cues[index]=cue
+        if(index<0)cues.push(cue);else if(cues[index])cues[index]=PreviewMath.editedCue(cues[index],cue);else return
         if(cues.length>10000)return
         cues.sort((a,b)=>a.start-b.start)
         checkpoint();subtitles=Object.assign({},subtitles,{cues:cues});captionAnchor=timingSignature()
