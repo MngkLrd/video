@@ -17,6 +17,7 @@ Rectangle {
     function setWebcam(p){patch({webcam:Object.assign({enabled:true,crop:{x:0,y:0,w:.25,h:.25},position:"top-right",size:.28,mask_original:true},clipData.webcam||{},p)})}
     function addMask(){let ms=timeline.clone(clipData.masks||[]);if(ms.length>=16)return;ms.push({id:timeline.uid("mask"),effect:"blur",shape:"rect",x:.25,y:.25,w:.25,h:.25,feather:.02,strength:18,color:"#111111",opacity:1,enabled:true,keyframes:[]});patch({masks:ms})}
     function setMask(index,p){let ms=timeline.clone(clipData.masks||[]);if(!ms[index])return;ms[index]=Object.assign({},ms[index],p);patch({masks:ms})}
+    function addKey(i){let ms=timeline.clone(clipData.masks||[]),m=ms[i];if(!m)return;let at=Math.max(0,Math.min(timeline.endOf(clipData)-clipData.timeline_start,timeline.cursor-clipData.timeline_start)),keys=m.keyframes||[];if(keys.length>=200)return;keys=keys.filter(k=>Math.abs(k.t-at)>.017);keys.push({t:timeline.frame(at),x:m.x,y:m.y,w:m.w,h:m.h});keys.sort((a,b)=>a.t-b.t);m.keyframes=keys;patch({masks:ms})}
     function removeMask(i){let ms=timeline.clone(clipData.masks||[]);if(selection&&selection.track.type==="effects"&&ms.length===1){timeline.message="Удалите клип эффекта целиком.";return}ms.splice(i,1);patch({masks:ms})}
     component NumberField: SpinBox { editable:true; Layout.fillWidth:true }
     component Caption: Label {font.pixelSize:12;color:"#a1a9b5"}
@@ -29,6 +30,9 @@ Rectangle {
             Label{visible:!root.maskable;text:"Выберите видеоклип на монтажной шкале. Для аудиомикшера откройте инструмент «Звук».";wrapMode:Text.WordWrap;Layout.fillWidth:true;color:"#a1a9b5"}
             GridLayout {
                 visible:root.video&&root.section===0;enabled:root.editable;columns:2;Layout.fillWidth:true
+                Caption{text:"Название клипа"}
+                StudioField{Layout.fillWidth:true;text:root.clipData.title||"";onEditingFinished:root.patch({title:text})}
+                StudioButton{Layout.columnSpan:2;text:"Сбросить положение";onClicked:root.patch({scale:1,position_x:0,position_y:0,opacity:1,mirror:false})}
                 Caption{text:"Масштаб, %"}
                 NumberField{from:10;to:400;value:Math.round(root.val("scale",1)*100);onValueModified:root.patch({scale:value/100})}
                 Caption{text:"Позиция X, %"}
@@ -82,8 +86,13 @@ Rectangle {
                         StudioCombo {Layout.fillWidth:true;model:["Размытие","Пиксели","Заливка","Тон"];currentIndex:Math.max(0,["blur","pixelate","solid","tint"].indexOf(mask.modelData.effect));onActivated:root.setMask(mask.index,{effect:["blur","pixelate","solid","tint"][currentIndex],opacity:currentIndex===3?.15:1})}
                         StudioButton {text:"×";onClicked:root.removeMask(mask.index)}
                     }
+                    RowLayout{Layout.fillWidth:true;StudioButton{text:"+ Ключ на курсоре";onClicked:root.addKey(mask.index)}StudioButton{text:"Сбросить ключи";enabled:(mask.modelData.keyframes||[]).length>0;onClicked:root.setMask(mask.index,{keyframes:[]})}}
+                    Repeater{model:mask.modelData.keyframes||[];delegate:RowLayout{required property var modelData;required property int index;Label{Layout.fillWidth:true;text:modelData.t.toFixed(2)+" с"}StudioButton{text:"К ключу";onClicked:root.timeline.cursor=root.clipData.timeline_start+modelData.t}StudioButton{text:"Удалить";onClicked:{let keys=root.timeline.clone(mask.modelData.keyframes||[]);keys.splice(index,1);root.setMask(mask.index,{keyframes:keys})}}}}
                     GridLayout {
                         columns:2;Layout.fillWidth:true
+                        CheckBox{Layout.columnSpan:2;text:"Маска включена";checked:mask.modelData.enabled!==false;onClicked:root.setMask(mask.index,{enabled:checked})}
+                        Caption{text:"Непрозрачность, %"}
+                        NumberField{from:0;to:100;value:Math.round((mask.modelData.opacity===undefined?1:mask.modelData.opacity)*100);onValueModified:root.setMask(mask.index,{opacity:value/100})}
                         Caption{text:"Форма"}
                         StudioCombo {Layout.fillWidth:true;model:["Прямоугольник","Эллипс"];currentIndex:mask.modelData.shape==="ellipse"?1:0;onActivated:root.setMask(mask.index,{shape:currentIndex?"ellipse":"rect"})}
                         Caption{text:"X, %"}

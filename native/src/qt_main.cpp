@@ -474,6 +474,7 @@ public:
         if (!QJsonDocument::fromJson(data).isObject()) { setNotice("Неверный JSON проекта."); return {}; }
         return QString::fromUtf8(data);
     }
+    Q_INVOKABLE void segmentBatch(const QVariantMap &options){mutate("/api/jobs/segment-batch",QJsonObject::fromVariantMap(options));}
     Q_INVOKABLE void produce(const QVariantMap &options) {
         mutate("/api/production/start", QJsonObject::fromVariantMap(options));
     }

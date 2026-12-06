@@ -39,6 +39,15 @@ Item {
         if(timeline.cursor>=timeline.duration)timeline.cursor=0
         lastTick=Date.now();playing=true
     }
+    function animatedMask(mask,elapsed){
+        let keys=mask.keyframes||[]
+        if(!keys.length)return mask
+        let a=keys[0],b=keys[keys.length-1]
+        for(let i=1;i<keys.length;i++){if(elapsed<=keys[i].t){a=keys[i-1];b=keys[i];break}a=keys[i]}
+        let p=a===b?0:Math.max(0,Math.min(1,(elapsed-a.t)/Math.max(.0001,b.t-a.t))),out=Object.assign({},mask)
+        for(let k of ["x","y","w","h"])out[k]=a[k]+(b[k]-a[k])*p
+        return out
+    }
     function collect() {
         let entries=[],t=timeline.cursor,tracks=timeline.tracks
         let solo=tracks.some(x=>x.type==="video"&&x.solo&&!x.muted)
@@ -53,7 +62,7 @@ Item {
             }
         }
         let se=tracks.some(x=>x.type==="effects"&&x.solo&&!x.muted),masks=[]
-        for(let tr of tracks)if(tr.type==="effects"&&!tr.muted&&(!se||tr.solo))for(let c of tr.clips)if(!c.muted&&t>=c.timeline_start&&t<timeline.endOf(c))masks.push(...(c.masks||[]).filter(m=>m.enabled!==false))
+        for(let tr of tracks)if(tr.type==="effects"&&!tr.muted&&(!se||tr.solo))for(let c of tr.clips)if(!c.muted&&t>=c.timeline_start&&t<timeline.endOf(c))masks.push(...(c.masks||[]).filter(m=>m.enabled!==false).map(m=>animatedMask(m,t-c.timeline_start)))
         if(JSON.stringify(masks)!==JSON.stringify(globalMasks))globalMasks=masks
         collectAudio()
         activeCount=entries.length

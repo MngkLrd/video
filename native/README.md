@@ -43,3 +43,6 @@ Build Rust and Qt; launch ClipperStudio.exe --smoke (no backend or jobs); for in
 
 ## Not migrated
 Advanced saved-media editing, native system-window capture (managed browser capture is connected), mask keyframes/effects tracks, full-accuracy timeline preview and render-path unification, live full DSP and unbounded audio mix, exact ASS visual parity. They remain implemented in the legacy 0.41.3 sources. Do not mark the native app feature-complete. No Windows EXE release requested, no full package produced. Priority: production/optimization first; professional editor second. No changes to main or other branches.
+
+## Parity restoration audit
+Baseline: main 1865fd61 (0.41.3). Native implementation restores production cards, editor media/moments, batch segmentation, effects tracks, mask keyframes and interpolated draft preview, project transition options, keyboard navigation, component dashboard. Remaining parity gaps: dedicated manual scan/review/monologue tools, full batch presets/webcam/subtitle parity, native GPU effect accuracy, project FPS controls, theme switching and all legacy workflows. Do not mark parity complete until actual end-to-end checks pass.

@@ -82,6 +82,8 @@ ScrollView {
             StudioButton {text:"Авто-голос";enabled:root.editable;onClicked:root.setFx({gain_db:0,denoise:"medium",highpass:true,compress:true,normalize:true})}
             StudioButton {text:backend.dspBusy?"Подготовка…":backend.dspPlaying?"Стоп DSP":"Слушать DSP";enabled:backend.dspPlaying||backend.dspBusy||(root.editable&&backend.connected&&!backend.recording);onClicked:backend.dspPlaying||backend.dspBusy?backend.stopDsp():root.audition()}
         }
+        StudioButton{text:"Сбросить обработку";enabled:root.editable;onClicked:root.patch({audio_fx:{gain_db:0,denoise:"off",highpass:false,compress:false,normalize:false},audio_envelope:{fade_in:0,fade_out:0,keyframes:[]}})}
+        CheckBox{text:"Звук клипа включён";enabled:root.editable;checked:root.clipData.audio_enabled!==false;onClicked:root.patch({audio_enabled:checked})}
         Label{text:"Автоматизация громкости";font.bold:true}
         RowLayout{
             SpinBox{id:keyDb;from:-60;to:12;editable:true;value:0}

@@ -24,6 +24,15 @@ Item {
     property bool awaitingFrame:false
     readonly property bool moving:running&&entry&&!entry.held
     clip:true
+    function animatedMask(mask,elapsed){
+        let keys=mask.keyframes||[]
+        if(!keys.length)return mask
+        let a=keys[0],b=keys[keys.length-1]
+        for(let i=1;i<keys.length;i++){if(elapsed<=keys[i].t){a=keys[i-1];b=keys[i];break}a=keys[i]}
+        let p=a===b?0:Math.max(0,Math.min(1,(elapsed-a.t)/Math.max(.0001,b.t-a.t))),out=Object.assign({},mask)
+        for(let k of ["x","y","w","h"])out[k]=a[k]+(b[k]-a[k])*p
+        return out
+    }
     function sync(force){
         if(!entry||!player.seekable)return
         let drift=Math.abs(player.position-targetMs)
@@ -122,7 +131,7 @@ Item {
                     }
                 }
                 Repeater {
-                    model:(root.clipData.masks||[]).filter(m=>m.enabled!==false)
+                    model:(root.clipData.masks||[]).filter(m=>m.enabled!==false).map(m=>root.animatedMask(m,root.elapsed))
                     delegate:Item {
                         id:maskArea
                         required property var modelData

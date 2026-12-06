@@ -27,6 +27,10 @@ Rectangle {
     property real pixelsPerSecond: 20
     property string aspect: "9:16"
     property string projectQuality:"balanced"
+    property var autoTransitions:({enabled:false,type:"fade",seconds:.35})
+    function clearProject(){checkpoint();tracks=tracks.map(t=>Object.assign({},t,{clips:[]}));selected="";cursor=0;subtitles={cues:[]};censorRanges=[];captionAnchor="";censorAnchor="";message="Шкала очищена. Ctrl+Z отменяет действие."}
+    function applyTransitions(){if(!selection||selection.track.type!=="video"||selection.track.locked)return;checkpoint();let ts=clone(tracks),tr=ts.find(x=>x.id===selection.track.id);for(let clip of tr.clips){clip.transition=selection.clip.transition||"fade";clip.transition_seconds=selection.clip.transition_seconds||.35;clip.transition_auto=false}tracks=ts}
+    function renameTrack(id,name){if(name.trim())patchTrack(id,{name:name.trim().slice(0,80)})}
     property bool snap: true
     property bool dirty: false
     property string message: ""
@@ -178,10 +182,10 @@ Rectangle {
     function uid(prefix) { return prefix + "-" + Date.now().toString(36) + "-" + (++serial) }
     readonly property string timingCache: JSON.stringify(tracks.filter(t=>t.type!=="effects").map(t=>[t.id,t.clips.map(c=>[c.id,c.source_id,c.timeline_start,c.source_in,c.source_out])]))
     function timingSignature() { return timingCache }
-    function snapshot() { return JSON.stringify({tracks:tracks,aspect:aspect,snap:snap,subtitles:subtitles,censor_ranges:censorRanges,sidecar_anchor:sidecarAnchor,caption_anchor:captionAnchor,censor_anchor:censorAnchor,quality:projectQuality}) }
+    function snapshot() { return JSON.stringify({tracks:tracks,aspect:aspect,snap:snap,subtitles:subtitles,censor_ranges:censorRanges,sidecar_anchor:sidecarAnchor,caption_anchor:captionAnchor,censor_anchor:censorAnchor,quality:projectQuality,auto_transitions:autoTransitions}) }
     function restore(s) {
         let p=JSON.parse(s); tracks=p.tracks; aspect=p.aspect; snap=p.snap;projectQuality=["fast","balanced","high"].includes(p.quality)?p.quality:"balanced"
-        subtitles=p.subtitles || {cues:[]}; censorRanges=p.censor_ranges || []; sidecarAnchor=p.sidecar_anchor||"";captionAnchor=p.caption_anchor||sidecarAnchor;censorAnchor=p.censor_anchor||sidecarAnchor
+        autoTransitions=p.auto_transitions||{enabled:false,type:"fade",seconds:.35};subtitles=p.subtitles || {cues:[]}; censorRanges=p.censor_ranges || []; sidecarAnchor=p.sidecar_anchor||"";captionAnchor=p.caption_anchor||sidecarAnchor;censorAnchor=p.censor_anchor||sidecarAnchor
         if (!tracks.some(t=>t.id===activeTrack)) activeTrack=tracks[0].id
         if (!selection) selected=""
         dirty=true
@@ -323,7 +327,7 @@ Rectangle {
     }
     function project() {
         let ts=clone(tracks);for(let tr of ts)if(tr.type==="effects")for(let c of tr.clips)c.duration=c.source_out-c.source_in
-        return {version:2,fps:"30",aspect:aspect,framing:"contain",snap:snap,quality:projectQuality,tracks:ts,subtitles:subtitles,censor_ranges:censorRanges,auto_transitions:{enabled:false}}
+        return {version:2,fps:"30",aspect:aspect,framing:"contain",snap:snap,quality:projectQuality,tracks:ts,subtitles:subtitles,censor_ranges:censorRanges,auto_transitions:autoTransitions}
     }
     function openProject(url) {
         try {
@@ -347,6 +351,12 @@ Rectangle {
     FileDialog { id: saveDialog; title:"Сохранить проект"; fileMode:FileDialog.SaveFile; nameFilters:["Clipper (*.clipper.json)"]; defaultSuffix:"clipper.json"; onAccepted: if(backend.writeProject(selectedFile,JSON.stringify({format:"clipper-native-project-1",project:root.project(),sidecar_anchor:root.sidecarAnchor,caption_anchor:root.captionAnchor,censor_anchor:root.censorAnchor})))root.dirty=false }
     FileDialog { id: loadDialog; title:"Открыть проект"; nameFilters:["Clipper (*.clipper.json)","JSON (*.json)"]; onAccepted:root.openProject(selectedFile) }
     FileDialog { id: mediaDialog; title:"Импорт в монтаж"; nameFilters:["Медиа (*.mp4 *.mkv *.mov *.webm *.wav *.mp3 *.m4a *.aac *.flac *.ogg *.png *.jpg *.jpeg *.webp)","Все файлы (*)"]; onAccepted:backend.importEditor(selectedFile) }
+    Dialog{id:clearProjectDialog;title:"Очистить монтажную шкалу?";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel;onAccepted:root.clearProject();Label{text:"Исходники сохранятся. Действие можно отменить."}}
+    Dialog{id:projectOptions;title:"Настройки проекта";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel
+        onOpened:{autoEnabled.checked=!!root.autoTransitions.enabled;autoType.currentIndex=Math.max(0,["fade","dissolve","dip_black","dip_white"].indexOf(root.autoTransitions.type));autoMs.value=Math.round((root.autoTransitions.seconds||.35)*1000)}
+        onAccepted:{root.checkpoint();root.autoTransitions={enabled:autoEnabled.checked,type:["fade","dissolve","dip_black","dip_white"][autoType.currentIndex],seconds:autoMs.value/1000}}
+        ColumnLayout{width:350;CheckBox{id:autoEnabled;text:"Автоматические переходы"}StudioCombo{id:autoType;Layout.fillWidth:true;model:["Появление","Растворение","Через чёрный","Через белый"]}RowLayout{Label{text:"Длительность, мс"}SpinBox{id:autoMs;from:100;to:1500;stepSize:50;editable:true}}Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Автоматические переходы рассчитываются при экспорте."}}
+    }
     Dialog { id: confirmOpen; title:"Открыть другой проект?"; modal:true; standardButtons:Dialog.Ok|Dialog.Cancel; onAccepted:loadDialog.open(); Label{text:"Несохранённые изменения останутся только в истории."} }
     Dialog {
         id: clearSidecars
@@ -406,14 +416,16 @@ Rectangle {
         function onExportQueued(token,id,error){if(token!==root.exportToken)return;if(error){root.message=error;root.exportToken=""}else{root.exportJob=id;root.pollExport()}}
         function onStateChanged(){root.initDraft();root.pollSpeech();root.pollExport()}
     }
-    Shortcut { sequence:StandardKey.Undo; enabled:root.visible&&root.undoStack.length>0; onActivated:root.undo() }
-    Shortcut { sequence:StandardKey.Redo; enabled:root.visible&&root.redoStack.length>0; onActivated:root.redo() }
+    Shortcut { sequences:[StandardKey.Undo]; enabled:root.visible&&root.undoStack.length>0; onActivated:root.undo() }
+    Shortcut { sequences:[StandardKey.Redo]; enabled:root.visible&&root.redoStack.length>0; onActivated:root.redo() }
     Shortcut { sequence:"Ctrl+D"; enabled:root.visible&&!!root.selection; onActivated:root.duplicateSelected() }
     Shortcut { sequence:StandardKey.Save; enabled:root.visible; onActivated:saveDialog.open() }
     ColumnLayout {
         anchors.fill:parent; anchors.margins:8; spacing:6
         RowLayout {
             Layout.fillWidth:true
+            StudioButton{text:"Проект";onClicked:projectOptions.open()}
+            StudioButton{text:"Очистить";onClicked:clearProjectDialog.open()}
             Label {text:"Монтажная шкала"+(root.dirty?" *":"");font.bold:true}
             StudioButton {text:"Импорт";enabled:backend.connected&&!backend.busy;onClicked:mediaDialog.open()}
             StudioCombo {id:media;Layout.fillWidth:true;model:backend.sources.filter(s=>s.local_path&&s.duration>0);textRole:"name";valueRole:"id"}
@@ -428,6 +440,7 @@ Rectangle {
             StudioButton {text:"+ Эффекты";onClicked:root.addTrack("effects")}
             StudioButton {text:"Отмена";enabled:root.undoStack.length>0;onClicked:root.undo()}
             StudioButton {text:"Повтор";enabled:root.redoStack.length>0;onClicked:root.redo()}
+            StudioButton{text:"Переходы на дорожку";enabled:!!root.selection&&root.selection.track.type==="video";onClicked:root.applyTransitions()}
             StudioButton {text:"Разрез";enabled:!!root.selection;onClicked:root.splitSelected()}
             StudioButton {text:"Удалить";enabled:!!root.selection;onClicked:root.removeSelected()}
             StudioButton {text:"Дубль";enabled:!!root.selection;onClicked:root.duplicateSelected()}

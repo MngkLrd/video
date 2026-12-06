@@ -27,6 +27,9 @@ ApplicationWindow {
     palette.highlight: "#80adf7"
     palette.highlightedText: "#14263e"
     property int page: 0
+    property var navHistory:[0]
+    property int navIndex:0
+    property bool batchMode:false
     property int productionFilter: 0
     property bool rangeExpanded: false
     property bool editorMediaVisible: true
@@ -197,8 +200,12 @@ ApplicationWindow {
     }
     function navigate(p) {
         if (p !== 2) { player.pause(); composition.stop(); backend.stopDsp() }
+        if(page!==p){navHistory=navHistory.slice(0,navIndex+1).concat([p]);navIndex=navHistory.length-1}
         page = p
     }
+    function goHistory(step){let next=navIndex+step;if(next<0||next>=navHistory.length)return;player.pause();composition.stop();backend.stopDsp();navIndex=next;page=navHistory[next]}
+    Shortcut{sequence:"Alt+Left";onActivated:win.goHistory(-1)}
+    Shortcut{sequence:"Alt+Right";onActivated:win.goHistory(1)}
     function showPreview(id, name, output) {
         composition.stop()
         compositionMode = false
@@ -237,6 +244,8 @@ ApplicationWindow {
         Label{text:"Файл и исходные данные сохранятся. Материал больше не будет закреплён.";wrapMode:Text.WordWrap;width:330}
     }
     ProductionPlan {id:planDialog}
+    Dialog{id:keysDialog;title:"Горячие клавиши";modal:true;standardButtons:Dialog.Ok;Label{width:350;wrapMode:Text.WordWrap;text:"Ctrl+O — импорт\nCtrl+S — сохранить проект\nCtrl+Z / Ctrl+Y — отмена / повтор\nCtrl+D — дублировать клип\nAlt+Left / Alt+Right — навигация"}}
+    Shortcut{sequence:"Ctrl+O";enabled:backend.connected&&!backend.busy;onActivated:win.page===2?editorTimeline.openImport():fileDialog.open()}
     Dialog{id:deleteJobDialog;title:"Удалить работу и её файлы?";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel;onAccepted:backend.deleteProduction(win.deleteJobId);Label{width:350;wrapMode:Text.WordWrap;text:"Будут удалены результаты этой работы. Закреплённые Shorts сохраняются в общей медиатеке."}}
     Dialog {
         id:productionStyle;title:"Оформление Shorts";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel
@@ -282,6 +291,8 @@ ApplicationWindow {
                 Label { anchors.centerIn: parent; text: "C"; font.pixelSize: 21; font.bold: true; color: "#162c4a" }
             }
             Label { text: "Clipper"; font.pixelSize: 22; font.bold: true; color: "#f1f3f5" }
+            ActionButton{text:"<";visible:!win.toolsCompact;enabled:win.navIndex>0;onClicked:win.goHistory(-1)}
+            ActionButton{text:">";visible:!win.toolsCompact;enabled:win.navIndex<win.navHistory.length-1;onClicked:win.goHistory(1)}
             Repeater {
                 model: ["Создать", "Медиатека", "Монтаж", "Очередь", "AI", "Live Scout", "Настройки"]
                 delegate: ActionButton {
@@ -623,9 +634,11 @@ ApplicationWindow {
             ColumnLayout {
                 anchors.fill: parent; anchors.margins: 18; spacing: 10
                 RowLayout {
-                    Heading { text: win.previewTitle || "Новый монтаж" }
-                    ActionButton{text:win.editorMediaVisible?"Медиа":"Медиа";onClicked:win.editorMediaVisible=!win.editorMediaVisible}
-                    ActionButton{text:win.editorInspectorVisible?"Параметры":"Параметры";onClicked:win.editorInspectorVisible=!win.editorInspectorVisible}
+                    ActionButton{text:"Монтаж";primary:!win.batchMode;onClicked:win.batchMode=false}
+                    ActionButton{text:"Пакетная нарезка";primary:win.batchMode;onClicked:{player.pause();composition.stop();win.batchMode=true}}
+                    Heading {visible:!win.toolsCompact&&!win.batchMode;text:win.previewTitle||"Новый монтаж" }
+                    ActionButton{visible:!win.batchMode;text:win.editorMediaVisible?"Медиа":"Медиа";onClicked:win.editorMediaVisible=!win.editorMediaVisible}
+                    ActionButton{visible:!win.batchMode;text:win.editorInspectorVisible?"Параметры":"Параметры";onClicked:win.editorInspectorVisible=!win.editorInspectorVisible}
                     ActionButton { text:"Исходник"; primary:!win.compositionMode; onClicked:{composition.stop();win.compositionMode=false} }
                     ActionButton { text:"Проект"; primary:win.compositionMode; onClicked:{player.pause();win.compositionMode=true} }
                     Item { Layout.fillWidth: true }
@@ -633,16 +646,18 @@ ApplicationWindow {
                     ActionButton{text:"Сохранить";onClicked:editorTimeline.saveCurrent()}
                     ActionButton{text:"Экспорт";primary:true;enabled:editorTimeline.canExport;onClicked:editorTimeline.openExport()}
                 }
+                BatchPage{visible:win.batchMode;Layout.fillWidth:true;Layout.fillHeight:true;onBackToEditor:win.batchMode=false}
                 RowLayout {
-                    Layout.fillWidth:true;spacing:5
+                    visible:!win.batchMode;Layout.fillWidth:true;spacing:5
                     Hint{text:"Инструменты"}
                     Repeater{model:["Клип","Кадр","Звук","Маски","Вебка","Субтитры"];delegate:ActionButton{required property int index;required property string modelData;text:modelData;primary:win.editorTool===index;onClicked:win.chooseTool(index)}}
                     Item{Layout.fillWidth:true}
+                    ActionButton{text:"Клавиши";onClicked:keysDialog.open()}
                     ActionButton{text:"+ Общая маска";enabled:editorTimeline.duration>editorTimeline.cursor;onClicked:{win.compositionMode=true;player.pause();editorTimeline.addGlobalMask();win.chooseTool(3)}}
                     ActionButton{text:win.timelineExpanded?"Свернуть шкалу":"Развернуть шкалу";onClicked:win.timelineExpanded=!win.timelineExpanded}
                 }
                 RowLayout {
-                    Layout.fillWidth:true; Layout.fillHeight:true; Layout.minimumHeight:125;visible:!win.timelineExpanded
+                    Layout.fillWidth:true; Layout.fillHeight:true; Layout.minimumHeight:125;visible:!win.timelineExpanded&&!win.batchMode
                     spacing:8
                     Rectangle {
                         visible:win.editorMediaVisible;Layout.preferredWidth:220;Layout.minimumWidth:170;Layout.fillHeight:true;color:"#1a1e26";border.color:win.borderColor;radius:5
@@ -693,7 +708,7 @@ ApplicationWindow {
                         }
                         CompositionPreview {
                             id:composition; anchors.fill:parent; anchors.margins:8
-                            timeline:editorTimeline; active:win.page===2 && win.compositionMode
+                            timeline:editorTimeline; active:win.page===2 && win.compositionMode&&!win.batchMode
                             visible:active
                         }
                     }
@@ -713,7 +728,9 @@ ApplicationWindow {
                                     ColumnLayout{visible:win.editorTool===0&&!win.compositionMode;Layout.fillWidth:true;spacing:5
                                         Hint{text:"Границы фрагмента";Layout.fillWidth:true}
                                         RowLayout{Layout.fillWidth:true;ActionButton{text:"Начало по курсору";Layout.fillWidth:true;enabled:!!win.previewId;onClicked:win.sourceIn=player.position/1000}ActionButton{text:"Конец";enabled:!!win.previewId;onClicked:win.sourceOut=player.position/1000}}
-                                        RowLayout{Layout.fillWidth:true;StudioField {id:trimIn;Layout.fillWidth:true;text:win.sourceIn.toFixed(2);validator:DoubleValidator{bottom:0;top:14400;decimals:3;locale:"C"};onEditingFinished:if(acceptableInput)win.sourceIn=Number(text)}StudioField {id:trimOut;Layout.fillWidth:true;text:win.sourceOut.toFixed(2);validator:DoubleValidator{bottom:0;top:14400;decimals:3;locale:"C"};onEditingFinished:if(acceptableInput)win.sourceOut=Number(text)}}
+                                        RowLayout{Layout.fillWidth:true;StudioField {id:trimIn;Layout.fillWidth:true;text:win.sourceIn.toFixed(2);validator:DoubleValidator{bottom:0;top:14400;decimals:3;locale:"C"}
+ onEditingFinished:if(acceptableInput)win.sourceIn=Number(text)}StudioField {id:trimOut;Layout.fillWidth:true;text:win.sourceOut.toFixed(2);validator:DoubleValidator{bottom:0;top:14400;decimals:3;locale:"C"}
+ onEditingFinished:if(acceptableInput)win.sourceOut=Number(text)}}
                                         ActionButton{Layout.fillWidth:true;primary:true;text:"Добавить отрезок";enabled:!!win.previewId&&!win.previewExport&&win.sourceOut>win.sourceIn;onClicked:editorTimeline.addSegment(editorTimeline.source(win.previewId),win.sourceIn,win.sourceOut)}
                                     }
                                     ClipInspector {Layout.fillWidth:true;Layout.fillHeight:true;timeline:editorTimeline;section:win.editorTool===3?2:win.editorTool===4?1:0}
@@ -725,7 +742,7 @@ ApplicationWindow {
                     }
                 }
                 RowLayout {
-                    visible:!win.compositionMode
+                    visible:!win.compositionMode&&!win.batchMode
                     ActionButton { text: player.playbackState === MediaPlayer.PlayingState ? "Пауза" : "Воспроизвести"; enabled: !!win.previewId; onClicked: player.playbackState === MediaPlayer.PlayingState ? player.pause() : player.play() }
                     Label { text: win.timecode(player.position) }
                     Slider { Layout.fillWidth: true; from: 0; to: Math.max(1, player.duration); value: player.position; enabled: player.seekable; onMoved: player.position = value }
@@ -733,16 +750,17 @@ ApplicationWindow {
                     Slider { Layout.preferredWidth: 100; from: 0; to: 1; value: 0.8; onMoved: audio.volume = value }
                 }
                 RowLayout {
-                    visible:win.compositionMode; Layout.fillWidth:true
+                    visible:win.compositionMode&&!win.batchMode; Layout.fillWidth:true
                     ActionButton { text:composition.playing?"Пауза":"Воспроизвести проект"; enabled:editorTimeline.duration>0; onClicked:{backend.stopDsp();composition.toggle()} }
                     Label { text:win.timecode(editorTimeline.cursor*1000) }
                     Slider { Layout.fillWidth:true; from:0; to:Math.max(1,editorTimeline.duration); value:editorTimeline.cursor; onMoved:{composition.stop();editorTimeline.cursor=editorTimeline.frame(value)} }
                     Label { text:win.timecode(editorTimeline.duration*1000) }
                     Hint { text:"Черновой предпросмотр · DSP при экспорте" }
                 }
-                Hint { Layout.fillWidth: true; color: "#e8b17b"; visible: !win.compositionMode && player.error !== MediaPlayer.NoError; text: player.errorString }
+                Hint { Layout.fillWidth: true; color: "#e8b17b"; visible: !win.batchMode && !win.compositionMode && player.error !== MediaPlayer.NoError; text: player.errorString }
                 Timeline {
                     id: editorTimeline
+                    visible:!win.batchMode
                     Layout.fillWidth: true; Layout.preferredHeight: win.timelineExpanded?win.height-220:Math.max(230,win.height*.30); Layout.minimumHeight: 220; Layout.fillHeight:win.timelineExpanded
                     onPauseRequested:{player.pause();composition.stop();backend.stopDsp()}
                     onPreviewRequested: function(sourceId, name, seconds) {
