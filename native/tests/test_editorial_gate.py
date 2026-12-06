@@ -46,4 +46,20 @@ class EditorialGate(unittest.TestCase):
         ad=candidate(1,21,'Рекламная интеграция! Промокод, офигеть!',audio=.9,visual=.8,speech=.8,score=95)
         self.assertLessEqual(score_for(ad,'short'),8)
         self.assertEqual(attach(ad),ad)
+class LiveRecoveryGate(unittest.TestCase):
+    def test_explicit_selection_and_foreign_events(self):
+        from clipper.live_scout import LiveScoutManager
+        from types import SimpleNamespace
+        events=[{'id':'one','start_sec':10,'end_sec':30,'score':10,'status':'candidate','kind':'audio_visual'},
+                {'id':'two','start_sec':80,'end_sec':100,'score':90,'status':'candidate','kind':'audio_visual'},
+                {'id':'manual','start_sec':150,'end_sec':170,'score':5,'status':'candidate','kind':'manual_marker'}]
+        fake=SimpleNamespace(get_session=lambda _: {'status':'stopped','alignment':{'vod_duration_seconds':500,'offset_seconds':10},'last_elapsed':200},events=lambda _: events,_map_live_to_vod=LiveScoutManager._map_live_to_vod)
+        fn=LiveScoutManager.recovery_ranges
+        auto=fn(fake,'session',min_score=50,extra_handle_seconds=0)
+        self.assertEqual([x['event_ids'] for x in auto],[['two'],['manual']])
+        selected=fn(fake,'session',min_score=50,extra_handle_seconds=0,event_ids=['one'])
+        self.assertEqual([x['event_ids'] for x in selected],[['one']])
+        self.assertEqual(selected[0]['start'],20)
+        with self.assertRaises(ValueError):fn(fake,'session',event_ids=['other'])
+        with self.assertRaises(ValueError):fn(fake,'session',event_ids=[])
 if __name__=='__main__':unittest.main()

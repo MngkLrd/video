@@ -125,6 +125,7 @@ class Backend final : public QObject {
     Q_PROPERTY(QVariantMap productionPreferences READ productionPreferences NOTIFY productionPreferencesChanged)
     Q_PROPERTY(QVariantList liveSessions READ liveSessions NOTIFY liveChanged)
     Q_PROPERTY(QVariantMap liveDetail READ liveDetail NOTIFY liveChanged)
+    Q_PROPERTY(QVariantMap liveCapabilities READ liveCapabilities NOTIFY liveChanged)
     Q_PROPERTY(QVariantMap liveBrowser READ liveBrowser NOTIFY liveChanged)
     Q_PROPERTY(QString liveSelected READ liveSelected NOTIFY liveChanged)
     Q_PROPERTY(QString liveNotice READ liveNotice NOTIFY liveChanged)
@@ -183,6 +184,13 @@ public:
     QVariantMap productionPreferences()const{return productionPreferences_;}
     QVariantList liveSessions()const{return liveSessions_;}
     QVariantMap liveDetail()const{return liveDetail_;}
+    QVariantMap liveCapabilities()const{return liveCapabilities_;}
+    Q_INVOKABLE void refreshLiveCapabilities(){if(!connected_)return;request("/api/live-scout/capabilities",{},false,[this](const QJsonObject&o,const QString&e){if(e.isEmpty()){liveCapabilities_=o.toVariantMap();emit liveChanged();}});}
+    Q_INVOKABLE void previewLiveRecovery(const QVariantMap&params,const QString&token){
+        if(!connected_||!validId(liveSelected_)){emit liveRecoveryPreview(token,{},"Сессия недоступна.");return;}
+        auto p=QJsonObject::fromVariantMap(params);p.insert("session_id",liveSelected_);
+        request("/api/live-scout/preview-recovery",p,true,[this,token](const QJsonObject&o,const QString&e){emit liveRecoveryPreview(token,o.toVariantMap(),e);});
+    }
     QVariantMap liveBrowser()const{return liveBrowser_;}
     QString liveSelected()const{return liveSelected_;}
     QString liveNotice()const{return liveNotice_;}
@@ -572,6 +580,7 @@ signals:
     void settingsChanged();
     void productionPreferencesChanged();
     void liveChanged();
+    void liveRecoveryPreview(QString token,QVariantMap result,QString error);
     void productionPlanReady(QString id,QVariantMap plan,QString error);
     void captionCatalogChanged();
     void captionFontImported(QString id);
@@ -662,7 +671,7 @@ private:
             done(o, error);
         });
     }
-    QVariantMap settings_,productionPreferences_,liveDetail_,liveBrowser_;
+    QVariantMap settings_,productionPreferences_,liveDetail_,liveBrowser_,liveCapabilities_;
     QVariantList liveSessions_;
     QString liveSelected_,liveNotice_;
     bool settingsBusy_=false,prefsLoading_=false,livePolling_=false,liveBusy_=false;

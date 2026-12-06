@@ -1021,6 +1021,13 @@ def make_handler(app: Application):
                                              {'session_id':session_id,'radius_seconds':radius})
                     return self._json({'ok':True,'id':job_id,'fingerprints':summary,
                                        'message':'Аудиосинхронизация поставлена в очередь.'})
+                if path == '/api/live-scout/preview-recovery':
+                    session_id = str(obj.get('session_id',''))
+                    ranges = app.live_scout.recovery_ranges(session_id, min_score=obj.get('min_score',25),
+                        max_total_seconds=obj.get('max_total_seconds',3600), max_segments=obj.get('max_segments',100),
+                        extra_handle_seconds=obj.get('extra_handle_seconds',5), merge_gap_seconds=obj.get('merge_gap_seconds',8),
+                        event_ids=obj.get('event_ids'))
+                    return self._json({'ok':True,'ranges':ranges,'summary':{'count':len(ranges),'duration_seconds':round(sum(x['duration'] for x in ranges),1)}})
                 if path == '/api/live-scout/recover':
                     session_id = str(obj.get('session_id',''))
                     session = app.live_scout.get_session(session_id)
@@ -1031,7 +1038,8 @@ def make_handler(app: Application):
                     ranges = app.live_scout.recovery_ranges(
                         session_id, min_score=obj.get('min_score',25),
                         max_total_seconds=obj.get('max_total_seconds',3600),
-                        max_segments=obj.get('max_segments',100))
+                        max_segments=obj.get('max_segments',100), extra_handle_seconds=obj.get('extra_handle_seconds',5),
+                        merge_gap_seconds=obj.get('merge_gap_seconds',8), event_ids=obj.get('event_ids'))
                     if not ranges: raise ValueError('По выбранному порогу не найдено подходящих диапазонов.')
                     options = {'session_id':session_id,'ranges':ranges,
                                'profile':session.get('profile','universal'),

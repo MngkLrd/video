@@ -11,7 +11,7 @@ ApplicationWindow {
     height: 900
     minimumWidth: 960
     minimumHeight: 640
-    title: "Clipper · Native 0.50.0 alpha 7.4"
+    title: "Clipper · Native 0.50.0 alpha 7.5"
     color: "#15171b"
     palette.window: "#15171b"
     palette.windowText: "#e5e8ed"
@@ -201,8 +201,8 @@ ApplicationWindow {
         page=0;sourceMode.currentIndex=1;output.currentIndex=0
         let shorts=productionOptions();sourceMode.currentIndex=0;output.currentIndex=1;longMode.currentIndex=1
         let longOptions=productionOptions();page=2;chooseTool(2);let sound=inspectorMode===1;chooseTool(5);let captionsOk=inspectorMode===2;chooseTool(0)
-        page=4;let aiOk=page===4;page=7;let toolsOk=page===7;page=8;let subtitlesOk=page===8;page=0
-        return shorts.output==="shorts"&&longOptions.output==="long"&&longOptions.long_mode==="digest"&&sound&&captionsOk&&aiOk&&toolsOk&&subtitlesOk
+        page=4;let aiOk=page===4;page=7;let toolsOk=page===7;page=8;let subtitlesOk=page===8;page=5;let liveOk=page===5;page=0
+        return shorts.output==="shorts"&&longOptions.output==="long"&&longOptions.long_mode==="digest"&&sound&&captionsOk&&aiOk&&toolsOk&&subtitlesOk&&liveOk
     }
     function navigate(p) {
         if (p !== 2) { player.pause(); composition.stop(); backend.stopDsp() }
@@ -865,6 +865,6 @@ ApplicationWindow {
     footer: Rectangle {
         height: 34; color: "#1d2025"
         Hint { anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 18; text: backend.notice; width: parent.width - 160; elide: Text.ElideRight; wrapMode: Text.NoWrap }
-        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"0.50.0 Alpha 7.4"}
+        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"0.50.0 Alpha 7.5"}
     }
 }

@@ -386,7 +386,8 @@ class LiveScoutManager:
 
     def recovery_ranges(self, session_id: str, *, min_score: float = 25,
                         max_total_seconds: float = 3600, max_segments: int = 100,
-                        extra_handle_seconds: float = 5, merge_gap_seconds: float = 8) -> list[dict]:
+                        extra_handle_seconds: float = 5, merge_gap_seconds: float = 8,
+                        event_ids: list[str] | None = None) -> list[dict]:
         session = self.get_session(session_id)
         if not session:
             raise ValueError('Сессия Live Scout не найдена.')
@@ -404,9 +405,19 @@ class LiveScoutManager:
         extra_handle_seconds = _clamp(extra_handle_seconds, 0, 30, 5)
         merge_gap_seconds = _clamp(merge_gap_seconds, 0, 60, 8)
 
+        events = self.events(session_id)
+        selected = None
+        if event_ids is not None:
+            if not isinstance(event_ids,list) or not event_ids or len(event_ids)>500 or any(not isinstance(i,str) for i in event_ids):
+                raise ValueError('Выберите от 1 до 500 событий.')
+            selected = set(event_ids)
+            if not selected.issubset({e['id'] for e in events if e.get('status')=='candidate'}):
+                raise ValueError('Некоторые события не принадлежат выбранной сессии или недоступны.')
         candidates = []
-        for event in self.events(session_id):
-            if float(event.get('score') or 0) < min_score or event.get('status') != 'candidate':
+        for event in events:
+            if event.get('status') != 'candidate' or (selected is not None and event['id'] not in selected):
+                continue
+            if selected is None and event.get('kind') != 'manual_marker' and float(event.get('score') or 0) < min_score:
                 continue
             start_live = max(0.0, float(event['start_sec']) - extra_handle_seconds)
             if event.get('kind') == 'manual_marker':

@@ -67,7 +67,8 @@ Item {
     Dialog{id:replaceDialog;title:"Заменить реплики из SRT?";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel;onAccepted:importFile.open()}
     FileDialog{id:importFile;title:"Импорт SRT";nameFilters:["Субтитры (*.srt)"];onAccepted:{let rows=backend.importSrt(selectedFile,root.duration);if(rows.length){root.cues=rows;root.dirty=true}}}
     FileDialog{id:saveFile;title:"Экспорт SRT";fileMode:FileDialog.SaveFile;defaultSuffix:"srt";nameFilters:["Субтитры (*.srt)"];onAccepted:backend.exportSrt(selectedFile,root.cues)}
-    MediaPlayer{id:player;source:root.loaded?(root.cleanAvailable?backend.exportCleanUrl(root.exportId):backend.mediaUrl(root.exportId,true)):"";audioOutput:AudioOutput{};videoOutput:video}
+    MediaPlayer{id:player;source:root.loaded?(root.cleanAvailable?backend.exportCleanUrl(root.exportId):backend.mediaUrl(root.exportId,true)):"";audioOutput:AudioOutput{}
+        videoOutput:video}
     // Adapter reuses the same caption preview as the timeline, without changing its project.
     QtObject{id:previewTimeline;property var subtitles:({design:root.design,cues:root.cues});property real cursor:player.position/1000;property string captionAnchor:"export";function timingSignature(){return "export"}}
     ColumnLayout{
