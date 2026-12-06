@@ -4,7 +4,7 @@ import math
 import re
 from .story_quality import story_profile, meaningful_tokens
 
-REVISION=1
+REVISION=2
 _RAGE=re.compile(r'\b(?:заебал\w*|достал\w*|бесит|ненавижу|тильт\w*|какого (?:хрена|ч[её]рта|хуя)|нахуй (?:ты|вы)|ты (?:совсем|серь[её]зно)|what the (?:fuck|hell)|are you kidding|fucking ridiculous|i hate this|tilted)\b',re.I)
 _CONFLICT=re.compile(r'\b(?:не согласен|не согласна|ты не прав\w*|вы не прав\w*|ты вр[её]шь|не ври|давай спорить|это неправда|я тебе (?:говорил|сказал)|нет[,\s]+послушай|не перебивай|ты (?:вообще )?понимаешь|i disagree|you(?: are|.re) wrong|that.s not true|let me finish|listen to me)\b',re.I)
 _EXPRESS=re.compile(r'\b(?:ахаха\w*|хахаха\w*|офиг\w*|охрен\w*|ебать|нихуя|жесть|не может быть|да ладно|серь[её]зно|не ожидал\w*|вот это|боже мой|невероят\w*|no way|oh my god|holy shit|unbelievable|insane|let.s go|wow)\b',re.I)
@@ -36,12 +36,29 @@ def evidence(text,duration,density,audio,visual,persistence=0.,visual_persistenc
     return {k:round(v,3) for k,v in {'rage':rage,'conflict':conflict,'expression':expression,
         'monologue':mono,'linked_speech':linked,'substantive_speech':speech,'action':action,
         'audio_peak':audio,'visual_peak':visual,'visual_persistence':visual_persistence,'activity_persistence':persistence}.items()}
-def scores(base,f,text):
+def scores(base,f,text,conversation=None):
     base=unit(base);emotion=max(f['rage'],f['conflict'],f['expression'])
     narrative=max(f['monologue'],f['linked_speech'],f['substantive_speech']);action=f['action']
     short=max(base,.77*emotion+.15*max(narrative,action)+.08*base,.82*narrative+.18*base,.80*action+.20*base)
     # Long edits value action OR speech, with a bonus for both.
     long=max(.83*base,.83*action+.17*base,.85*narrative+.15*base)+.15*min(action,narrative)
+    # A lightweight transcript classifier contributes a small, explainable
+    # boost to coherent dialogue/monologue; it never replaces audio/video evidence.
+    if isinstance(conversation,dict):
+        kind=str(conversation.get('kind') or '')
+        conv=unit(float(conversation.get('score') or 0)/100.)
+        if kind=='monologue':
+            short=max(short,.86*short+.14*conv);long=max(long,.88*long+.12*conv)
+        elif kind=='dialogue':
+            short=max(short,.90*short+.10*conv);long=max(long,.92*long+.08*conv)
+        elif kind=='mixed':
+            short=max(short,.92*short+.08*conv);long=max(long,.90*long+.10*conv)
+        elif kind=='game_call' and action>=.35:
+            short=max(short,.95*short+.05*conv);long=max(long,.97*long+.03*conv)
+        elif kind=='reaction' and emotion>=.35:
+            short=max(short,.94*short+.06*conv)
+        elif kind=='filler' and emotion<.4 and action<.4:
+            short*=.78;long*=.78
     p=story_profile(text)
     if p['ad_hint'] or p['technical_hint']:short=min(short,.08);long=min(long,.08)
     elif p['repetitive_hint'] and emotion<.55 and action<.5:short*=.7;long*=.7
@@ -51,7 +68,7 @@ def attach(c):
     if (sig.get('selection') or {}).get('revision')==REVISION:return c
     text=str(c.get('transcript') or '');base=unit(float(c.get('score',0))/100.)
     f=evidence(text,float(c['end'])-float(c['start']),sig.get('speech',0),sig.get('audio',0),sig.get('visual',0),sig.get('activity_persistence',0),sig.get('visual_persistence',0))
-    short,long=scores(base,f,text)
+    short,long=scores(base,f,text,sig.get('conversation'))
     if sig.get('visual_available') and f['visual_peak']<.18 and max(f['substantive_speech'],f['linked_speech'],f['monologue'])<.30:
         long=round(long*.65,1)  # audio peak alone is weak evidence when frames were actually sampled
     sig['selection']={'revision':REVISION,'base_score':round(100*base,1),'short_score':short,'long_score':long,'flags':f}

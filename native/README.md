@@ -1,4 +1,4 @@
-# Clipper Native — 0.50.0 alpha 8.0
+# Clipper Native — 0.50.0 alpha 8.1
 
 Restores production source/output cards, duration presets, job filters, results actions, editor media browser and tool tabs, expanded timeline controls, source in/out trim, real highlight browser, drag-to-track and a full AI component dashboard. Native loopback HTTP bypasses system proxies and records diagnostics. Restores global adjustment/effects tracks with static masks, including native draft preview and existing FFmpeg export. Full feature parity and exact mask-keyframe preview are not claimed.
 
@@ -121,3 +121,6 @@ Fixed QML JS flatMap incompatibility found in successful 7.23 CI logs. Added act
 
 ## Alpha 8.0 — vendor-isolated GPU acceleration
 Windows display-class hardware IDs select the adapter without launching NVIDIA/Radeon control panels or vendor utilities. Auto mode prefers AMD when a Radeon adapter is present and probes only `h264_amf`; if AMF fails it falls back to CPU and does not probe NVENC. NVENC is used only when NVIDIA is the selected adapter (or explicitly selected by the user). Intel QSV remains separate. Long-form D3D11VA probing is pinned by FFmpeg `vendor_id`, never to the system-default adapter. Registry detection and CI tests do not replace validation on physical AMD/NVIDIA hardware.
+
+## Alpha 8.1 — mixed editorial analysis
+Default local moment analysis now uses the event-anchored episode engine with transcript-only dialogue/monologue classification combined with audio and low-resolution visual activity. Balanced first-pass Whisper uses beam-size 1; full-quality ASR remains selectable with `fast_asr=false`. Qwen remains optional and is restricted to a source-wide shortlist of 12 candidates by default (hard cap 24), batched four candidates per request. This iteration changes source and analysis logic only; the normal Windows package job is skipped for `[source-only]` commits. No full application build or distributable is produced.

@@ -6,10 +6,18 @@ entire VOD and long quiet discussions, rather than just selecting loud peaks.
 from __future__ import annotations
 import math
 
+DEFAULT_SEMANTIC_BUDGET=12
+MAX_SEMANTIC_BUDGET=24
 
-def semantic_shortlist(scenes: list[dict], duration: float, budget: int = 120,
+def normalize_semantic_budget(value=None):
+    try:requested=DEFAULT_SEMANTIC_BUDGET if value is None else int(value)
+    except (TypeError,ValueError,OverflowError):requested=DEFAULT_SEMANTIC_BUDGET
+    return max(8,min(MAX_SEMANTIC_BUDGET,requested))
+
+
+def semantic_shortlist(scenes: list[dict], duration: float, budget: int = DEFAULT_SEMANTIC_BUDGET,
                        bins: int = 12, monologue_fraction: float = .25) -> list[dict]:
-    if not 8 <= budget <= 500: raise ValueError('LLM budget must be 8..500')
+    budget=normalize_semantic_budget(budget)
     if not math.isfinite(duration) or duration <= 0: raise ValueError('Invalid duration')
     valid=[]
     for scene in scenes:

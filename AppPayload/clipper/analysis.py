@@ -24,11 +24,14 @@ from .supervision import launch,process_options,read_blocks
 
 # Keywords are hints, not claims of intent or semantics.
 HOOKS = {
+    # Conversational fillers ("кстати", "короче", "я думаю") are deliberately
+    # excluded: they are not evidence that a moment is interesting.
     'ru': ('ахах', 'смешно', 'прикол', 'впервые', 'невероят', 'представля', 'случил',
-           'никогда', 'ужас', 'безум', 'внезап', 'кстати', 'короче', 'прикин', 'офиг',
-           'выиграл', 'побед', 'не ожидал', 'знаете что', 'я думаю', 'серьёзно', 'реально'),
+           'никогда', 'ужас', 'безум', 'внезап', 'прикин', 'офиг', 'выиграл', 'побед',
+           'не ожидал', 'не может быть', 'да ладно', 'серьёзно', 'реально'),
     'en': ('laugh', 'funny', 'never', 'insane', 'unbelievable', 'imagine', 'no way',
-           'story', 'happened', 'what if', 'seriously', 'actually', 'clutch', 'crazy', 'amazing')
+           'story', 'happened', 'what if', 'seriously', 'clutch', 'crazy', 'amazing',
+           'oh my god', 'let us go')
 }
 
 
@@ -144,7 +147,7 @@ def transcribe(video: Path, model_name: str, language: str, is_cancelled, progre
     return tuple(run_local_stage('whisper',options,cancelled=is_cancelled,progress=progress,status=status))
 
 
-CANDIDATE_REVISION = 2
+CANDIDATE_REVISION = 3
 
 
 def _audio_events(levels: list[float]) -> list[tuple[float, float]]:
@@ -313,9 +316,9 @@ def rerank_ollama(candidates: list[dict], model: str, is_cancelled, endpoint='ht
     # Keep batches small enough for a modest local model. No silently re-labelling as judged.
     output=[]
     unavailable=False
-    for offset in range(0,len(candidates),3):
+    for offset in range(0,len(candidates),4):
         if is_cancelled(): raise InterruptedError('Анализ отменён')
-        chunk=candidates[offset:offset+3]
+        chunk=candidates[offset:offset+4]
         if unavailable and cache is None:
             output.extend([{**c,'semantic_status':'unavailable'} for c in chunk]);continue
         label=f'Оценка сцен {offset+1}–{offset+len(chunk)}/{len(candidates)}'

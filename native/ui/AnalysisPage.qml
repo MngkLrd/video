@@ -28,6 +28,7 @@ Item {
         }else if(tool===1){
             if(!source.local_path){status.text="Для этого анализа нужен локальный файл.";return}
             if(minLen.value>maxLen.value){status.text="Минимум превышает максимум.";return}
+            Object.assign(o,{episode_revision:4,analysis_profile:"balanced",fast_asr:true,llm_candidate_budget:12})
             o.backend=["audio","speech","ollama","visual","multimodal"][localMethod.currentIndex];backend.analysisJob("analyze",o)
         }else if(tool===2){
             Object.assign(o,{method:monoMethod.currentIndex?"silero":"transcript",min_seconds:monoLen.value,density:density.value/100,max_pause:pause.value})
@@ -73,11 +74,13 @@ Item {
                         Label{visible:root.tool===0;text:"Режим поиска"}
                         StudioCombo{id:method;visible:root.tool===0;Layout.fillWidth:true;model:["Radar · звук","Deep Scan · речь"]}
                         RowLayout{visible:root.tool===0;Layout.fillWidth:true;StudioField{id:rangeA;text:"0";Layout.fillWidth:true;placeholderText:"Начало, сек."}StudioField{id:rangeB;Layout.fillWidth:true;placeholderText:"Конец, сек."}}
-                        StudioCombo{id:localMethod;visible:root.tool===1;Layout.fillWidth:true;model:["Звук","Речь","Whisper + Qwen","Кадры","Звук и кадры"];currentIndex:1}
+                        StudioCombo{id:localMethod;visible:root.tool===1;Layout.fillWidth:true;model:["Звук","Речь","Whisper + Qwen · 12 кандидатов","Кадры","Смешанный: звук + речь + видео"];currentIndex:4} 
+                        Label{visible:root.tool===1&&localMethod.currentIndex===4;Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Комбинирует речь, звуковую активность и движение в кадре. Работает без Qwen."}
+                        Label{visible:root.tool===1&&localMethod.currentIndex===2;Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Qwen проверяет только до 12 лучших кандидатов, а не весь VOD и не каждый шортс."}
                         StudioCombo{id:monoMethod;visible:root.tool===2;Layout.fillWidth:true;model:["Расшифровка Whisper","Silero VAD"]}
                         RowLayout{Layout.fillWidth:true;Label{text:"Whisper"}StudioCombo{id:whisper;Layout.fillWidth:true;model:["tiny","base","small","medium"];currentIndex:1}}
                         RowLayout{Layout.fillWidth:true;Label{text:"Язык"}StudioCombo{id:language;Layout.fillWidth:true;model:["auto","ru","en","uk","de","es","fr"]}}
-                        StudioField{id:modelName;visible:root.tool===1||root.tool===3;Layout.fillWidth:true;text:"qwen2.5:7b";placeholderText:"Модель Ollama"}
+                        StudioField{id:modelName;visible:(root.tool===1&&localMethod.currentIndex===2)||root.tool===3;Layout.fillWidth:true;text:"qwen2.5:7b";placeholderText:"Модель Ollama"}
                         RowLayout{visible:root.tool===1;Label{text:"Длина, с"}SpinBox{id:minLen;from:3;to:600;value:15;editable:true}SpinBox{id:maxLen;from:3;to:600;value:90;editable:true}}
                         RowLayout{visible:root.tool===1;Label{text:"Лимит кандидатов"}SpinBox{id:limit;from:1;to:200;value:40;editable:true}}
                         RowLayout{visible:root.tool===2;Label{text:"Монолог, сек."}SpinBox{id:monoLen;from:10;to:3600;value:120;editable:true}}

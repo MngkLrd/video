@@ -38,7 +38,7 @@ from .timeline import validate_timeline, timeline_total, concat_manifest, xfade_
 from .fast_scan import resolve_twitch_stream, scan_pcm_source
 from .audio_worker import scan_pcm_source_isolated
 from .supervision import launch,process_options,file_lines
-from .editorial import semantic_shortlist, attach_neighbor_context
+from .editorial import semantic_shortlist, attach_neighbor_context, normalize_semantic_budget
 from .segment_cache import merged_ranges, covering_range
 from .timing import verify_join_decoding
 from .progressive import progressive_snapshot
@@ -1524,7 +1524,7 @@ class JobManager:
         """
         source=self.repo.get('sources',job['source_id'])
         opts=json.loads(job['options'])
-        episode_mode=opts.get('episode_revision') in (2, EPISODE_REVISION)
+        episode_mode=opts.get('episode_revision') in (2, 3, EPISODE_REVISION)
         digest_mode=opts.get('long_mode')=='digest'
         scan_genre=opts.get('genre',source['genre'])
         if scan_genre not in GENRES:raise ValueError('Недопустимый профиль контента.')
@@ -1945,7 +1945,7 @@ class JobManager:
             conversation=opts.get('long_mode')=='conversation'
             if semantic and not (conversation or digest_mode):
                 model=opts.get('ollama_model','qwen2.5:3b')
-                budget=int(opts.get('llm_candidate_budget',120))
+                budget=normalize_semantic_budget(opts.get('llm_candidate_budget'))
                 shortlist=semantic_shortlist(all_scenes,source['duration'],budget=budget)
                 self.repo.update_job(job['id'],progress=71,
                     message=f'LLM: {len(shortlist)} сцен из {total_candidates} после глобальной фильтрации')
@@ -3240,6 +3240,14 @@ class JobManager:
             self.repo.update_source(source['id'],duration=metadata['duration'])
             source=self.repo.get('sources',source['id'])
         opts=json.loads(job['options'])
+        # 8.1 defaults to the event-anchored engine and balanced, fast first-pass ASR.
+        # Full-quality Whisper remains selectable by passing fast_asr=False.
+        opts.setdefault('episode_revision',EPISODE_REVISION)
+        opts.setdefault('analysis_profile','balanced')
+        opts.setdefault('fast_asr',opts.get('analysis_profile')!='quality')
+        opts.setdefault('llm_candidate_budget',12)
+        if opts.get('analysis_profile') not in {'balanced','quality'}:raise ValueError('Неизвестный профиль анализа.')
+        fast_asr=bool(opts.get('fast_asr'))
         digest_mode=opts.get('long_mode')=='digest'
         backend=opts.get('backend','speech')
         if backend not in {'audio','speech','ollama','visual','multimodal','vision_ollama'}: raise ValueError('Недопустимый режим анализа.')
@@ -3291,8 +3299,8 @@ class JobManager:
         raw_range={'range':[start,end]}
         audio_key=features.key('local_audio_levels',identity,{**raw_range,'algorithm':'rms8k-v1'})
         stream_key=features.key('local_pcm_asr',speech_identity,{**raw_range,'language':language,'chunk':180 if digest_mode else 120,
-                    'startup':15,'fast_asr':digest_mode or opts.get('requested_analysis')=='auto','digest':digest_mode,'algorithm':'pcm-v1'})
-        text_key=features.key('local_asr_segments',speech_identity,{**raw_range,'language':language,'limited_pcm':limited,'fast':False,'algorithm':'asr-v1'})
+                    'startup':15,'fast_asr':fast_asr,'digest':digest_mode,'algorithm':'pcm-v2'})
+        text_key=features.key('local_asr_segments',speech_identity,{**raw_range,'language':language,'limited_pcm':limited,'fast':fast_asr,'algorithm':'asr-v2'})
         def visual_feature(every,keyframes,compute):
             key=features.key('local_visual_frames',identity,{**raw_range,'interval':every,'keyframes':bool(keyframes),'algorithm':'gray96-v1'})
             cached=features.get(key)
@@ -3308,13 +3316,14 @@ class JobManager:
                        'mtime_ns':stat.st_mtime_ns,'duration':meta['duration'],'backend':backend,
                        'genre':opts.get('genre',source['genre']),'whisper':model,'language':language,
                        'interval':interval,'range':[start,end],'sparse':sparse,'minimum':minimum,'maximum':maximum,'limit':limit,
+                       'analysis_profile':opts.get('analysis_profile'),'fast_asr':fast_asr,
                        'existing_text_hash':hashlib.sha256(json.dumps(existing_words,ensure_ascii=False).encode()).hexdigest() if existing_words else ''}
             if needs_speech:signature['whisper_identity']=speech_id
             if identity:signature['file_identity']=identity
             if digest_mode:signature['digest_audio_revision']=1
             if opts.get('sparse_with_audio'):signature['sparse_with_audio']=True
             if opts.get('hybrid_visual'):signature['hybrid_visual']=True
-            if stream_asr:signature['pcm_stream_revision']=1;signature['fast_asr']=opts.get('requested_analysis')=='auto'
+            if stream_asr:signature['pcm_stream_revision']=2;signature['fast_asr']=fast_asr
             key=hashlib.sha256(json.dumps(signature,sort_keys=True).encode()).hexdigest()[:20]
             scan_path=self.repo.root/'local_episode_cache'/f'{source["id"]}_{key}.json'
             pcm_path=scan_path.with_suffix('.pcm.json')
@@ -3375,7 +3384,7 @@ class JobManager:
                         genre=opts.get('genre',source['genre']),min_seconds=minimum,max_seconds=maximum,
                         on_process=self._register_fast_process,stall_timeout=40,startup_timeout=30,
                         startup_chunk_seconds=15,prefetch_seconds=120,build_scenes=False,
-                        fast_asr=digest_mode or opts.get('requested_analysis')=='auto',digest_audio=digest_mode,
+                        fast_asr=fast_asr,digest_audio=digest_mode,
                         on_status=lambda msg:self.repo.update_job(job['id'],message=msg))
                 if cursor<end-.25:raise RuntimeError('Локальный аудиоанализ прервался; сохранённые блоки доступны при повторном запуске.')
                 if raw is None and not cancelled():features.put(stream_key,{'words':absolute_words,'levels':levels,'digest_stats':digest_stats})
@@ -3412,7 +3421,8 @@ class JobManager:
                 def recognise(path):
                     return transcribe(path,model,language,cancelled,
                         lambda sec:update(progress=min(84,56+int(28*sec/max(1,length))),
-                                          message=f'Распознано до {int(sec)} сек от начала отрезка'))
+                                          message=f'Распознано до {int(sec)} сек от начала отрезка'),
+                        fast=fast_asr)
                 raw_text=features.get(text_key)
                 if isinstance(raw_text,dict) and isinstance(raw_text.get('words'),list):
                     words,detected=raw_text['words'],raw_text.get('detected',language)
@@ -3429,7 +3439,7 @@ class JobManager:
                 if raw_text is None and not cancelled():features.put(text_key,{'words':words,'detected':detected})
             if cancelled():raise Cancelled()
             update(progress=85,message='Объединение речи, звука и видеосигналов')
-            builder=episode_candidates if opts.get('episode_revision') in (2, EPISODE_REVISION) else create_candidates
+            builder=episode_candidates if opts.get('episode_revision') in (2, 3, EPISODE_REVISION) else create_candidates
             if digest_mode:
                 from .stream_digest import build_units
                 candidates=[{**c,'signals':{'conversation':c['conversation']}} for c in build_units(words,0,length)[0]]
@@ -3451,7 +3461,7 @@ class JobManager:
         if (backend=='ollama' or (opts.get('review_ollama',False) and (needs_speech or existing_words))) and candidates:
             update(progress=89,message='Оценка текста через локальную Ollama')
             if episode_mode:
-                candidates=semantic_shortlist(candidates,source['duration'],budget=int(opts.get('llm_candidate_budget',200)))
+                candidates=semantic_shortlist(candidates,source['duration'],budget=normalize_semantic_budget(opts.get('llm_candidate_budget')))
             candidates=self._semantic_rank(attach_neighbor_context(candidates,words) if episode_mode else candidates,opts.get('ollama_model','qwen2.5:3b'),event,opts.get('editorial_brief',''),long_form=bool(opts.get('production') and opts.get('include_long') and not opts.get('short_count')))
             result_mode='ollama_reviewed' if all(c.get('mode')=='ollama_reviewed' for c in candidates) else 'mixed_review'
         if backend=='vision_ollama' and candidates:

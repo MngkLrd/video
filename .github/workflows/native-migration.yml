@@ -10,8 +10,22 @@ on:
 permissions:
   contents: read
 jobs:
+  source-check:
+    if: github.ref == 'refs/heads/migration' && contains(github.event.head_commit.message, '[source-only]')
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Python syntax check (source only)
+        shell: pwsh
+        run: |
+          python -m compileall -q AppPayload/clipper
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Focused editorial regression gate (source only)
+        shell: pwsh
+        run: python native/tests/test_editorial_gate.py
   compile:
-    if: github.ref == 'refs/heads/migration'
+    if: github.ref == 'refs/heads/migration' && !contains(github.event.head_commit.message, '[source-only]')
     runs-on: windows-2022
     timeout-minutes: 45
     steps:
@@ -72,7 +86,7 @@ jobs:
           Get-ChildItem $screens
       - uses: actions/upload-artifact@v4
         with:
-          name: Clipper-Native-Alpha8.0-screenshots
+          name: Clipper-Native-Alpha8.1-screenshots
           path: native/build/screenshots/*.png
           if-no-files-found: error
           retention-days: 7
@@ -86,7 +100,7 @@ jobs:
       - name: Publish complete Native Windows ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: Clipper_Native_0.50.0-alpha.8.0_Windows_x64
+          name: Clipper_Native_0.50.0-alpha.8.1_Windows_x64
           path: native/build/package/
           compression-level: 1
           if-no-files-found: error

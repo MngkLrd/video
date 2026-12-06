@@ -14,8 +14,9 @@ from .analysis import _audio_events, _visual_events, _interesting_text, seconds_
 from .story_quality import story_profile, same_story, meaningful_tokens, model_topic, approved_story
 
 from .editorial_signals import attach, ranked, score_for, related_speech, evidence as editorial_evidence
+from .conversation_semantics import classify_heuristic, LABELS as CONVERSATION_LABELS
 
-REVISION = 3
+REVISION = 4
 
 
 def _bounds(row, duration):
@@ -91,6 +92,8 @@ def episode_candidates(duration, levels, words, genre="mixed", minimum=3, maximu
             if end-start<=maximum:a,b=max(0,start),min(duration,end)
         included=nearby_speech(a,b)
         text=" ".join(r["text"] for r in included)[:3600]
+        # Transcript-only classification is cheap and never claims speaker identity.
+        conversation=classify_heuristic(included) if included else None
         lexical,hits=_interesting_text(text)
         tokens=re.findall(r"\w+",text.casefold())
         diversity=len(set(tokens))/max(1,len(tokens))
@@ -108,6 +111,16 @@ def episode_candidates(duration, levels, words, genre="mixed", minimum=3, maximu
             complete=1. if text.rstrip().endswith((".", "!", "?", "…")) else .6
             story=.50*lexical+.19*density+.15*min(1.,len(tokens)/38)+.1*diversity+.06*complete
             if len(tokens)>=14 and diversity<.22:story*=.55
+            if conversation:
+                conv_kind=conversation.get("kind")
+                conv_score=max(0.,min(1.,float(conversation.get("score",0))/100.))
+                if conv_kind in {"dialogue","monologue","mixed"}:
+                    # Preserve quiet, coherent speech even when no loud/visual peak exists.
+                    story=min(1.,.88*story+.12*conv_score)
+                elif conv_kind=="game_call" and genre=="gaming" and max(audio,vis)>=.18:
+                    story=min(1.,.94*story+.06*conv_score)
+                elif conv_kind=="reaction" and max(audio,vis)>=.18:
+                    story=min(1.,story+.025)
             if genre=="talk":score=.76*story+.24*action
             elif genre=="gaming":score=.32*story+.68*action
             else:score=.59*story+.41*action
@@ -117,7 +130,7 @@ def episode_candidates(duration, levels, words, genre="mixed", minimum=3, maximu
         # technical breaks or sponsored messages even if they are loud.
         profile=story_profile(text)
         if profile['ad_hint'] or profile['technical_hint']:score*=.18
-        elif profile['repetitive_hint']:score*=.50
+        elif profile['repetitive_hint'] or (conversation and conversation.get("kind")=="filler" and action<.40):score*=.50
         else:
             if profile['hook_hint'] and profile['payoff_hint']:score=min(1.,score+.13)
             elif profile['payoff_hint'] and profile['complete_hint']:score=min(1.,score+.06)
@@ -130,12 +143,17 @@ def episode_candidates(duration, levels, words, genre="mixed", minimum=3, maximu
         if joint>=.17:evidence.append("совпадение сигналов")
         if profile["hook_hint"] and profile["payoff_hint"]:evidence.append("признаки завязки и результата")
         if profile["ad_hint"] or profile["technical_hint"]:evidence.append("признаки рекламы или паузы")
-        title="Речевой эпизод" if kind=="speech" else "Активный эпизод"
+        if conversation and conversation.get("kind") in {"dialogue","monologue","mixed","game_call"} and conversation.get("score",0)>=55:
+            evidence.append(str(conversation.get("reason") or "")[:120])
+        title=(CONVERSATION_LABELS.get(conversation.get("kind")) if conversation and
+               conversation.get("kind") in {"dialogue","monologue","game_call","reaction","mixed"} else
+               ("Речевой эпизод" if kind=="speech" else "Активный эпизод"))
         signals={"audio":round(audio,3),"visual":round(vis,3),"speech":round(density,3),
                  "text":round(lexical,3),"event_revision":REVISION,
                  "anchor_offset":round(anchor-a,3),"event_in":round(max(a,min(anchor,event_a))-a,3),
                  "event_out":round(min(b,max(anchor,event_b))-a,3),
                  "speech_context":bool(text),"story_profile":profile,
+                 "conversation":conversation or {},
                  "visual_available":bool(visual),
                  "activity_persistence":round(persistence,3),
                  "visual_persistence":round(min(1.,sum(e[2]>=.14 for e in around)/3.),3)}

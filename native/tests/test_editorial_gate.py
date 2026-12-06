@@ -4,6 +4,8 @@ import unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'AppPayload'))
 from clipper.editorial_signals import attach,score_for
+from clipper.conversation_semantics import classify_heuristic
+from clipper.editorial import normalize_semantic_budget,semantic_shortlist
 from clipper.episode_engine import episode_candidates, select_shorts, build_episode_plan
 from clipper.stream_digest import select_digest
 
@@ -12,6 +14,40 @@ def candidate(a,b,text,audio=0.,visual=0.,speech=0.,score=15.):
         'signals':{'audio':audio,'visual':visual,'speech':speech,'visual_persistence':1. if visual else 0.}})
 
 class EditorialGate(unittest.TestCase):
+    def test_short_flags_and_quiet_monologue(self):    def test_conversation_classifier_and_quiet_speech_candidates(self):
+        dialogue=[
+            {"start":1.0,"end":3.0,"text":"Почему ты решил изменить стратегию?"},
+            {"start":3.2,"end":6.0,"text":"Потому что команда потеряла контроль на карте."},
+            {"start":6.2,"end":8.0,"text":"Но разве нельзя было сохранить преимущество?"},
+            {"start":8.2,"end":11.0,"text":"Да, если бы мы не отдали центральную позицию."},
+            {"start":11.2,"end":14.0,"text":"Тогда результат был бы совершенно другим."},
+        ]
+        monologue=[
+            {"start":1.0,"end":4.0,"text":"Сначала мы обсуждали причины решения."},
+            {"start":4.2,"end":7.5,"text":"Потому что команда изменила стратегию после первой ошибки."},
+            {"start":7.7,"end":11.0,"text":"Например, раньше мы тратили слишком много времени на лишние действия."},
+            {"start":11.2,"end":14.5,"text":"В результате пришлось пересмотреть распределение ресурсов."},
+            {"start":14.7,"end":18.0,"text":"Поэтому сейчас мы сохраняем главное преимущество и действуем спокойнее."},
+        ]
+        self.assertEqual(classify_heuristic(dialogue)["kind"],"dialogue")
+        self.assertEqual(classify_heuristic(monologue)["kind"],"monologue")
+        for rows,expected in ((dialogue,"dialogue"),(monologue,"monologue")):
+            found=episode_candidates(30,[-60.]*30,rows,"talk",3,90,20)
+            self.assertTrue(found)
+            selected=next((c for c in found if (c.get("signals") or {}).get("conversation",{}).get("kind")==expected),None)
+            self.assertIsNotNone(selected)
+            self.assertIn("Диалог" if expected=="dialogue" else "Монолог",selected["title"])
+        filler=[{"start":i*1.6,"end":i*1.6+1.0,"text":"Ну да, ну да."} for i in range(8)]
+        self.assertEqual(classify_heuristic(filler)["kind"],"filler")
+
+    def test_qwen_budget_is_bounded_and_shortlist_covers_source(self):
+        self.assertEqual(normalize_semantic_budget(None),12)
+        self.assertEqual(normalize_semantic_budget(200),24)
+        self.assertEqual(normalize_semantic_budget(3),8)
+        self.assertEqual(normalize_semantic_budget("bad"),12)
+        scenes=[{"start":i*30.,"end":i*30.+12.,"score":float(20+i),"transcript":f"scene {i}","signals":{"speech":.5}} for i in range(30)]
+        self.assertLessEqual(len(semantic_shortlist(scenes,900.)),12)
+
     def test_short_flags_and_quiet_monologue(self):
         rage=candidate(10,25,'Какого хрена! Ты не прав, не перебивай меня. Ты серьезно?',audio=.8,speech=.6)
         mono=candidate(40,85,'Сначала мы обсуждали причины решения. Потому что команда изменила стратегию, пришлось пересмотреть распределение ресурсов. Например, при нехватке времени мы сохранили главное преимущество. Поэтому результат оказался лучше первоначального плана.',speech=.85)
