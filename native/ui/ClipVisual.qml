@@ -1,4 +1,5 @@
 import QtQuick
+import "PreviewMath.js" as PreviewMath
 
 Item{
     id:root
@@ -10,16 +11,33 @@ Item{
     property bool active:false
     property bool showWaveform:true
     property bool showThumbnail:true
+    property real viewportLeft:0
+    property real viewportRight:width
+    readonly property real paintLeft:Math.max(0,Math.min(width,viewportLeft))
+    readonly property real paintRight:Math.max(paintLeft,Math.min(width,viewportRight))
+    property var tiles:[]
+    function updateTiles(){let next=active&&video&&showThumbnail&&width>35?PreviewMath.visibleTiles(width,paintLeft,paintRight,fromSeconds,toSeconds,84,24):[];if(JSON.stringify(next)!==JSON.stringify(tiles))tiles=next}
+    function scheduleTiles(){if(!active||!video||!showThumbnail){tiles=[];tileTimer.stop()}else tileTimer.restart()}
+    Timer{id:tileTimer;interval:140;repeat:false;onTriggered:root.updateTiles()}
+    onPaintLeftChanged:{scheduleTiles();wave.requestPaint()}
+    onPaintRightChanged:{scheduleTiles();wave.requestPaint()}
+    onWidthChanged:scheduleTiles()
+    onFromSecondsChanged:scheduleTiles()
+    onToSecondsChanged:scheduleTiles()
+    onShowThumbnailChanged:scheduleTiles()
+    onVideoChanged:scheduleTiles()
     readonly property var waveData:backend.waveforms[sourceId]||({})
     function requestWave(){if(active&&showWaveform&&audio&&sourceId)backend.loadWaveform(sourceId)}
-    onActiveChanged:requestWave()
+    onActiveChanged:{requestWave();scheduleTiles()}
     onShowWaveformChanged:requestWave()
-    onSourceIdChanged:requestWave()
-    Component.onCompleted:requestWave()
-    Image{anchors.left:parent.left;anchors.top:parent.top;anchors.bottom:parent.bottom;width:Math.min(parent.width,72);visible:root.active&&root.video&&root.showThumbnail&&parent.width>35;source:visible?backend.thumbnailUrl(root.sourceId):"";fillMode:Image.PreserveAspectCrop;asynchronous:true;cache:true;opacity:.65}
+    onSourceIdChanged:{requestWave();tiles=[];scheduleTiles()}
+    Component.onCompleted:{requestWave();scheduleTiles()}
+    Repeater{model:root.tiles
+        delegate:Image{required property var modelData;x:modelData.x;width:modelData.w;height:root.height;visible:root.active&&root.showThumbnail;source:visible?backend.thumbnailUrlAt(root.sourceId,modelData.t):"";sourceSize.width:Math.min(160,Math.max(1,Math.ceil(width)));sourceSize.height:Math.min(90,Math.max(1,Math.ceil(height)));fillMode:Image.PreserveAspectCrop;asynchronous:true;cache:true;opacity:.68}
+    }
     Canvas{
         id:wave
-        anchors.left:parent.left;anchors.right:parent.right;anchors.bottom:parent.bottom;height:root.video?parent.height*.48:parent.height*.70
+        x:root.paintLeft;width:Math.min(4096,Math.max(0,root.paintRight-root.paintLeft));anchors.bottom:parent.bottom;height:root.video?parent.height*.48:parent.height*.70
         visible:root.active&&root.audio&&root.showWaveform
         onWidthChanged:requestPaint()
         onHeightChanged:requestPaint()
@@ -31,8 +49,8 @@ Item{
             let count=Math.min(900,Math.max(1,Math.floor(width/2))),step=width/count
             ctx.fillStyle=root.video?"#b5d7fa":"#b3eed3"
             for(let i=0;i<count;i++){
-                let a=Math.floor((root.fromSeconds+(root.toSeconds-root.fromSeconds)*i/count)/duration*bins.length)
-                let b=Math.ceil((root.fromSeconds+(root.toSeconds-root.fromSeconds)*(i+1)/count)/duration*bins.length)
+                let a=Math.floor((root.fromSeconds+(root.toSeconds-root.fromSeconds)*(x+i*step)/Math.max(1,root.width))/duration*bins.length)
+                let b=Math.ceil((root.fromSeconds+(root.toSeconds-root.fromSeconds)*(x+(i+1)*step)/Math.max(1,root.width))/duration*bins.length)
                 let peak=0;for(let j=Math.max(0,a);j<Math.min(bins.length,Math.max(a+1,b));j++)peak=Math.max(peak,Number(bins[j])||0)
                 let h=Math.max(1,Math.min(height,peak*height));ctx.fillRect(i*step,(height-h)/2,Math.max(1,step-1),h)
             }

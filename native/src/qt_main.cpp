@@ -472,6 +472,7 @@ public:
     }
     Q_INVOKABLE void decideMoment(const QString&source,const QString&kind,const QString&id,const QString&decision){if(validId(source)&&validId(id))mutate("/api/review/decision",{{"source_id",source},{"kind",kind},{"item_id",id},{"decision",decision}});}
     Q_INVOKABLE QUrl thumbnailUrl(const QString&id)const{return validId(id)&&!base_.isEmpty()?base_.resolved(QUrl("/api/sources/"+id+"/thumbnail")):QUrl();}
+    Q_INVOKABLE QUrl thumbnailUrlAt(const QString&id,double seconds)const{return validId(id)&&!base_.isEmpty()&&std::isfinite(seconds)&&seconds>=0?base_.resolved(QUrl("/api/sources/"+id+"/thumbnail?t="+QString::number(seconds,'f',1))):QUrl();}
     Q_INVOKABLE QUrl highlightFrame(const QString&id)const{return validId(id)&&!base_.isEmpty()?base_.resolved(QUrl("/api/highlights/"+id+"/frame")):QUrl();}
     Q_INVOKABLE void loadMoments(const QString &source){
         momentsSource_=source;moments_.clear();emit momentsChanged();

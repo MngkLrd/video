@@ -32,3 +32,9 @@ scenarios.forEach((s,i)=>assert.deepStrictEqual(stable(JSON.parse(JSON.stringify
 assert.strictEqual(ctx.maskAt({x:0,y:0,w:1,h:1,keyframes:[{t:0,x:0,y:0,w:1,h:1},{t:2,x:1,y:0,w:1,h:1}]},1).x,.5);
 assert.deepStrictEqual(JSON.parse(JSON.stringify(ctx.trackPeaks({a:{track:'v',left:.3,right:.2},b:{track:'v',left:.5,right:.9}}))),{v:[.8,1]});
 console.log('Native transition parity and peak/mask checks passed');
+
+const tiles=ctx.visibleTiles(2000000,1500000,1501200,0,100000,84,24);
+assert(tiles.length>0&&tiles.length<=24&&tiles[0].x<=1500000&&tiles.at(-1).x+tiles.at(-1).w>=1501200);
+assert(tiles.every(t=>t.t>=0&&t.t<=100000&&t.w>0));
+assert.deepStrictEqual(JSON.parse(JSON.stringify(ctx.visibleTiles(100,120,150,0,10,84,24))),[]);
+console.log('Viewport thumbnail bounds passed');

@@ -655,7 +655,9 @@ Rectangle {
                                         fromSeconds:clipBox.modelData.source_in;toSeconds:clipBox.modelData.source_out
                                         video:row.modelData.type==="video"
                                         audio:row.modelData.type!=="effects"&&!!(root.source(sourceId)||{}).audio
-                                        active:root.visualActive&&clipBox.x+clipBox.width>=scroll.contentItem.contentX-100&&clipBox.x<=scroll.contentItem.contentX+scroll.availableWidth+100
+                                        active:root.visualActive&&125+clipBox.x+clipBox.width>=scroll.contentItem.contentX-84&&125+clipBox.x<=scroll.contentItem.contentX+scroll.availableWidth+84&&row.y+row.height>=scroll.contentItem.contentY&&row.y<=scroll.contentItem.contentY+scroll.availableHeight
+                                        viewportLeft:scroll.contentItem.contentX-125-clipBox.x-84
+                                        viewportRight:scroll.contentItem.contentX+scroll.availableWidth-125-clipBox.x+84
                                         showWaveform:root.showWaveforms
                                         showThumbnail:root.showThumbnails
                                     }

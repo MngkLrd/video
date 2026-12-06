@@ -1,4 +1,4 @@
-# Clipper Native — 0.50.0 alpha 7.23
+# Clipper Native — 0.50.0 alpha 7.24
 
 Restores production source/output cards, duration presets, job filters, results actions, editor media browser and tool tabs, expanded timeline controls, source in/out trim, real highlight browser, drag-to-track and a full AI component dashboard. Native loopback HTTP bypasses system proxies and records diagnostics. Restores global adjustment/effects tracks with static masks, including native draft preview and existing FFmpeg export. Full feature parity and exact mask-keyframe preview are not claimed.
 
@@ -112,3 +112,6 @@ Recovery preview signature now includes playback delay and manual offset, uses d
 
 ## Alpha 7.23 — batch routing and range preview
 Library source and export context menus open Batch Creator with selected source. Dedicated batch import uses published result, retaining already burned captions/censorship, never emits editorImported or modifies the open project. Existing clean-master editor behavior remains unchanged. Added server-calculated segment preview and parameter invalidation, duration/resolution information and guarded selection after async import. Unknown-duration VOD still requires metadata/download before plan preview. Original output files are not modified. Real Windows interaction validation pending.
+
+## Alpha 7.24 — viewport-aware timeline filmstrip
+Time-indexed source frame tiles, capped at 24 per visible clip, stable clip-relative grid with debounced scrolling/zoom, horizontal and vertical culling; bounded waveform canvas maps the visible pixels to original source samples. Existing two-decoder thumbnail semaphore and disk cache reused; cache trimmed periodically to approximately 2048 JPGs. These are sampled real thumbnails, not one image for every video frame. No measured speedup or real GPU validation yet. Node gate checks very long clip and viewport bounds.

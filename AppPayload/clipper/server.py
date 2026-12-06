@@ -45,6 +45,8 @@ class Application:
         self.browser_capture = BrowserCaptureManager(self.repo.root, APP_ROOT / 'browser_extension' / 'live_scout')
         self._waveform_cache: dict[tuple, dict] = {}
         self._thumbnail_lock = threading.BoundedSemaphore(2)
+        self._thumbnail_cache_lock = threading.Lock()
+        self._thumbnail_writes = 0
         self.components = ComponentManager(self.repo.root)
         self._component_revision = 0
 
@@ -610,6 +612,14 @@ def make_handler(app: Application):
                             frame=frame_jpeg(local,seconds,lambda:False)
                             temp=cache/(key+'.'+str(threading.get_ident())+'.partial')
                             temp.write_bytes(frame);temp.replace(target)
+                            with app._thumbnail_cache_lock:
+                                app._thumbnail_writes += 1
+                                if app._thumbnail_writes % 64 == 1:
+                                    try:
+                                        files=sorted(cache.glob('*.jpg'),key=lambda p:p.stat().st_mtime_ns)
+                                        for old in files[:-2048]:
+                                            if old != target:old.unlink(missing_ok=True)
+                                    except OSError:pass
                 return self._send_bytes(target.read_bytes(),'image/jpeg',cache_control='private, max-age=300')
             except (ValueError,OSError,RuntimeError,subprocess.SubprocessError):
                 return self._error('Миниатюра недоступна.',404)

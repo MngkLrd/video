@@ -124,3 +124,18 @@ function clipboardPlacement(tracks,clipboard,cursor,fps,newIds,activeTrack,sourc
     }
     return {tracks:out,ids:ids}
 }
+
+function visibleTiles(width,left,right,from,to,tileWidth,maxTiles){
+    if(![width,left,right,from,to,tileWidth,maxTiles].every(Number.isFinite)||width<=0||right<=left||to<=from||tileWidth<=0||maxTiles<1)return []
+    left=Math.max(0,left);right=Math.min(width,right);if(right<=left)return []
+    // Stable grid relative to the clip, never allocate based on the full duration.
+    let stride=tileWidth*Math.max(1,Math.ceil((right-left)/(tileWidth*Math.max(1,maxTiles-1))))
+    let first=Math.floor(left/stride),last=Math.min(Math.ceil(right/stride),first+maxTiles),rows=[]
+    for(let i=first;i<last;i++){
+        let x=i*stride,w=Math.min(stride,width-x)
+        if(w<=0)continue
+        let seconds=from+(to-from)*(x+w/2)/width
+        rows.push({x:x,w:w,t:Math.round(Math.min(to,Math.max(from,seconds))*10)/10})
+    }
+    return rows
+}
