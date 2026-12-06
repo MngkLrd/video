@@ -1042,7 +1042,6 @@ ApplicationWindow {
                 ProgressBar{Layout.fillWidth:true;visible:jobCard.active;from:0;to:100;value:Math.max(0,win.taskPercent(jobCard.modelData.progress));indeterminate:win.taskPercent(jobCard.modelData.progress)<0}
                 Hint{Layout.fillWidth:true;visible:!!(jobCard.modelData.message||jobCard.modelData.error);text:jobCard.modelData.error||jobCard.modelData.message||""}
                 Hint{Layout.fillWidth:true;visible:!!((jobCard.modelData.production_result||{}).encoders||[]).length;text:"Кодирование: "+((jobCard.modelData.production_result||{}).encoders||[]).map(x=>({h264_nvenc:"NVIDIA NVENC",h264_amf:"AMD AMF",h264_qsv:"Intel Quick Sync",libx264:"CPU / x264"})[x]||x).join(" + ")}
-                Hint{Layout.fillWidth:true;visible:!!(jobCard.modelData.production_result||{}).encoder_fallback;text:"Аппаратный fallback: "+((jobCard.modelData.production_result||{}).encoder_fallback||"")}
                 Hint{Layout.fillWidth:true;visible:!!(jobCard.modelData.production_result||{}).encoder_fallback;text:(jobCard.modelData.production_result||{}).encoder_fallback||""}
                 Hint{Layout.fillWidth:true;visible:Number.isFinite((jobCard.modelData.production_result||{}).phase_seconds?.total);text:"Время обработки: "+win.timecode(Number((jobCard.modelData.production_result||{}).phase_seconds?.total||0)*1000)}
                 Hint{Layout.fillWidth:true;visible:text!=="";text:win.statsText(jobCard.modelData)}
