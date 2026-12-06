@@ -105,6 +105,8 @@ class Backend final : public QObject {
     Q_PROPERTY(QVariantMap dependencies READ dependencies NOTIFY componentsChanged)
     Q_PROPERTY(QVariantMap browserStatus READ browserStatus NOTIFY componentsChanged)
     Q_PROPERTY(QVariantList moments READ moments NOTIFY momentsChanged)
+    Q_PROPERTY(QVariantList reviewItems READ reviewItems NOTIFY reviewChanged)
+    Q_PROPERTY(QVariantMap directorPlan READ directorPlan NOTIFY reviewChanged)
     Q_PROPERTY(QVariantList captionFonts READ captionFonts NOTIFY captionCatalogChanged)
     Q_PROPERTY(QVariantList captionPresets READ captionPresets NOTIFY captionCatalogChanged)
     Q_PROPERTY(QVariantMap settings READ settings NOTIFY settingsChanged)
@@ -378,6 +380,24 @@ public:
     QVariantMap dependencies() const { return dependencies_; }
     QVariantMap browserStatus() const { return browserStatus_; }
     QVariantList moments() const {return moments_;}
+    QVariantList reviewItems() const{return reviewItems_;}
+    QVariantMap directorPlan() const{return directorPlan_;}
+    Q_INVOKABLE void addVod(const QString &url){mutate("/api/sources/vod",{{"url",url},{"genre","auto"}},true);}
+    Q_INVOKABLE void analysisJob(const QString &kind,const QVariantMap &options){
+        static const QStringList allowed{"vod-info","download","remote-auto","analyze","monologues","director","refine-candidates","quick-export","highlight","section","batch"};
+        if(!allowed.contains(kind)||!validId(options.value("source_id").toString()))return;
+        mutate("/api/jobs/"+kind,QJsonObject::fromVariantMap(options));
+    }
+    Q_INVOKABLE void refreshReview(const QString &id){
+        if(!connected_||!validId(id))return;
+        if(reviewSource_!=id){reviewSource_=id;reviewItems_.clear();directorPlan_.clear();emit reviewChanged();}
+        if(reviewPolling_)return;reviewPolling_=true;
+        request("/api/review?source_id="+id,{},false,[this,id](const QJsonObject&o,const QString&e){reviewPolling_=false;if(id!=reviewSource_)return;if(!e.isEmpty()){setNotice(e);return;}reviewItems_=o.value("items").toArray().toVariantList();emit reviewChanged();});
+        request("/api/director/plan?source_id="+id,{},false,[this,id](const QJsonObject&o,const QString&e){if(id!=reviewSource_||!e.isEmpty())return;directorPlan_=o.value("latest").toObject().value("plan").toObject().toVariantMap();emit reviewChanged();});
+    }
+    Q_INVOKABLE void decideMoment(const QString&source,const QString&kind,const QString&id,const QString&decision){if(validId(source)&&validId(id))mutate("/api/review/decision",{{"source_id",source},{"kind",kind},{"item_id",id},{"decision",decision}});}
+    Q_INVOKABLE QUrl thumbnailUrl(const QString&id)const{return validId(id)&&!base_.isEmpty()?base_.resolved(QUrl("/api/sources/"+id+"/thumbnail")):QUrl();}
+    Q_INVOKABLE QUrl highlightFrame(const QString&id)const{return validId(id)&&!base_.isEmpty()?base_.resolved(QUrl("/api/highlights/"+id+"/frame")):QUrl();}
     Q_INVOKABLE void loadMoments(const QString &source){
         momentsSource_=source;moments_.clear();emit momentsChanged();
         if(!connected_||!validId(source))return;
@@ -510,6 +530,7 @@ signals:
     void cameraFailed(QString token,QString error);
     void componentsChanged();
     void momentsChanged();
+    void reviewChanged();
     void shortsSaved(QVariantList ids);
     void busyChanged();
     void noticeChanged();
@@ -548,7 +569,7 @@ private:
         request(path, body, true, [this, importing, path, body](const QJsonObject &o, const QString &error) {
             busy_ = false; emit busyChanged();
             setNotice(error.isEmpty() ? QStringLiteral("Готово. Данные обновлены.") : error);
-            if (error.isEmpty() && importing) { const auto source = o.value("source").toObject(); emit imported(source.value("id").toString()); if (path != "/api/sources/local") emit editorImported(source.toVariantMap(), o.toVariantMap()); }
+            if (error.isEmpty() && importing) { const auto source = o.value("source").toObject(); emit imported(source.value("id").toString()); if (path != "/api/sources/local" && path != "/api/sources/vod") emit editorImported(source.toVariantMap(), o.toVariantMap()); }
             if (error.isEmpty() && path == "/api/library/save-shorts") {
                 QVariantList ids; const auto saved = o.value("saved").toArray(); const auto errors = o.value("errors").toArray();
                 for (const auto &v : saved) { const auto original = v.toObject().value("original").toString(); if (original.startsWith("saved:")) ids.append(original.mid(6)); }
@@ -556,6 +577,7 @@ private:
                 setNotice(QString("Сохранено: %1. Ошибок: %2. %3").arg(saved.size()).arg(errors.size()).arg(errors.isEmpty() ? QString() : errors.first().toObject().value("error").toString()));
             }
             if (path == "/api/components/install") refreshComponents();
+            if(path=="/api/review/decision"&&error.isEmpty())refreshReview(body.value("source_id").toString());
             if (error.isEmpty() && path == "/api/production/start") saveProductionPreferences(body.toVariantMap());
             refresh();
         });
@@ -588,7 +610,7 @@ private:
     QTimer poll_, componentPoll_;
     QVariantList sources_, jobs_, exports_, savedIds_;
     QVariantMap components_,dependencies_,browserStatus_;
-    QVariantList moments_;QString momentsSource_;
+    QVariantList moments_,reviewItems_;QString momentsSource_,reviewSource_;QVariantMap directorPlan_;bool reviewPolling_=false;
     bool componentsPolling_=false,aiPolling_=false;
     bool connected_=false, busy_=false, polling_=false;
     QString notice_ = "Подключение к движку…";

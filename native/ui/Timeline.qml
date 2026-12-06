@@ -27,8 +27,14 @@ Rectangle {
     property real pixelsPerSecond: 20
     property string aspect: "9:16"
     property string projectQuality:"balanced"
-    property var autoTransitions:({enabled:false,type:"fade",seconds:.35})
+    property string projectFps:"30"
+    readonly property var fpsLabels:["23.976","24","25","29.97","30","50","59.94","60"]
+    readonly property real fpsValue:projectFps==="23.976"?24000/1001:projectFps==="29.97"?30000/1001:projectFps==="59.94"?60000/1001:Number(projectFps)
+    readonly property bool emptyProject:tracks.every(t=>!t.clips.length)&&!(subtitles.cues||[]).length&&!censorRanges.length
+    property var autoTransitions:({enabled:false,preset:"fade",seconds:.35})
+    function normalizedAuto(v){v=v||{};return {enabled:!!v.enabled,preset:v.preset||v.type||"fade",seconds:v.seconds||.35}}
     function clearProject(){checkpoint();tracks=tracks.map(t=>Object.assign({},t,{clips:[]}));selected="";cursor=0;subtitles={cues:[]};censorRanges=[];captionAnchor="";censorAnchor="";message="Шкала очищена. Ctrl+Z отменяет действие."}
+    function markAutomaticTransitions(){checkpoint();let ts=clone(tracks);for(let tr of ts)if(tr.type==="video"&&!tr.locked)for(let clip of tr.clips)if(!clip.transition||clip.transition==="cut")clip.transition_auto=true;tracks=ts}
     function applyTransitions(){if(!selection||selection.track.type!=="video"||selection.track.locked)return;checkpoint();let ts=clone(tracks),tr=ts.find(x=>x.id===selection.track.id);for(let clip of tr.clips){clip.transition=selection.clip.transition||"fade";clip.transition_seconds=selection.clip.transition_seconds||.35;clip.transition_auto=false}tracks=ts}
     function renameTrack(id,name){if(name.trim())patchTrack(id,{name:name.trim().slice(0,80)})}
     property bool snap: true
@@ -78,6 +84,8 @@ Rectangle {
     onAspectChanged:if(draftLoaded&&!recoveryPending)draftTimer.restart()
     onSnapChanged:if(draftLoaded&&!recoveryPending)draftTimer.restart()
     onProjectQualityChanged:if(draftLoaded&&!recoveryPending)draftTimer.restart()
+    onProjectFpsChanged:if(draftLoaded&&!recoveryPending)draftTimer.restart()
+    onAutoTransitionsChanged:if(draftLoaded&&!recoveryPending)draftTimer.restart()
     Component.onDestruction:if(draftLoaded&&!recoveryPending)persistDraft()
     property string captionAnchor: sidecarAnchor
     property string censorAnchor: sidecarAnchor
@@ -182,10 +190,10 @@ Rectangle {
     function uid(prefix) { return prefix + "-" + Date.now().toString(36) + "-" + (++serial) }
     readonly property string timingCache: JSON.stringify(tracks.filter(t=>t.type!=="effects").map(t=>[t.id,t.clips.map(c=>[c.id,c.source_id,c.timeline_start,c.source_in,c.source_out])]))
     function timingSignature() { return timingCache }
-    function snapshot() { return JSON.stringify({tracks:tracks,aspect:aspect,snap:snap,subtitles:subtitles,censor_ranges:censorRanges,sidecar_anchor:sidecarAnchor,caption_anchor:captionAnchor,censor_anchor:censorAnchor,quality:projectQuality,auto_transitions:autoTransitions}) }
+    function snapshot() { return JSON.stringify({tracks:tracks,aspect:aspect,snap:snap,subtitles:subtitles,censor_ranges:censorRanges,sidecar_anchor:sidecarAnchor,caption_anchor:captionAnchor,censor_anchor:censorAnchor,quality:projectQuality,fps:projectFps,auto_transitions:autoTransitions}) }
     function restore(s) {
-        let p=JSON.parse(s); tracks=p.tracks; aspect=p.aspect; snap=p.snap;projectQuality=["fast","balanced","high"].includes(p.quality)?p.quality:"balanced"
-        autoTransitions=p.auto_transitions||{enabled:false,type:"fade",seconds:.35};subtitles=p.subtitles || {cues:[]}; censorRanges=p.censor_ranges || []; sidecarAnchor=p.sidecar_anchor||"";captionAnchor=p.caption_anchor||sidecarAnchor;censorAnchor=p.censor_anchor||sidecarAnchor
+        let p=JSON.parse(s);projectFps=fpsLabels.includes(String(p.fps))?String(p.fps):"30"; tracks=p.tracks; aspect=p.aspect; snap=p.snap;projectQuality=["fast","balanced","high"].includes(p.quality)?p.quality:"balanced"
+        autoTransitions=normalizedAuto(p.auto_transitions);subtitles=p.subtitles || {cues:[]}; censorRanges=p.censor_ranges || []; sidecarAnchor=p.sidecar_anchor||"";captionAnchor=p.caption_anchor||sidecarAnchor;censorAnchor=p.censor_anchor||sidecarAnchor
         if (!tracks.some(t=>t.id===activeTrack)) activeTrack=tracks[0].id
         if (!selection) selected=""
         dirty=true
@@ -200,9 +208,9 @@ Rectangle {
         undoStack=undoStack.concat([snapshot()]); let s=redoStack[redoStack.length-1]; redoStack=redoStack.slice(0,-1); restore(s)
     }
     function source(id) { return backend.sources.find(s=>s.id===id) || null }
-    function frame(v) { return Math.max(0,Math.round(v*30)/30) }
+    function frame(v) { return Math.max(0,Math.round(v*fpsValue)/fpsValue) }
     function sourceFrame(c,v) {
-        let s=source(c.source_id), fps=s ? (s.fps_num||30)/(s.fps_den||1) : 30
+        let s=source(c.source_id), fps=s ? (s.fps_num||30)/(s.fps_den||1) : fpsValue
         return Math.max(0,Math.round(v*fps)/fps)
     }
     function endOf(c) { return c.timeline_start + c.source_out - c.source_in }
@@ -226,7 +234,7 @@ Rectangle {
     }
     function addGlobalMask(){
         let at=frame(cursor),last=tracks.filter(t=>t.type==="video").reduce((n,t)=>t.clips.reduce((a,c)=>Math.max(a,endOf(c)),n),0)
-        let length=Math.min(5,last-at);if(length<1/30||tracks.reduce((n,t)=>n+t.clips.length,0)>=600){message="Поставьте курсор внутри видеопроекта.";return}
+        let length=Math.min(5,last-at);if(length<1/fpsValue||tracks.reduce((n,t)=>n+t.clips.length,0)>=600){message="Поставьте курсор внутри видеопроекта.";return}
         let copy=clone(tracks),c={id:uid("effect"),source_id:"",title:"Общая маска",source_in:0,source_out:frame(length),timeline_start:at,audio_enabled:false,masks:[{id:uid("mask"),effect:"blur",shape:"rect",x:.25,y:.25,w:.25,h:.25,feather:.02,strength:18,color:"#111111",opacity:1,enabled:true,keyframes:[]}]}
         let target=copy.find(t=>t.type==="effects"&&t.id===activeTrack&&!t.locked&&fits(t,c)&&t.clips.length<300)||copy.find(t=>t.type==="effects"&&!t.locked&&fits(t,c)&&t.clips.length<300)
         if(!target){if(copy.filter(t=>t.type==="effects").length>=8){message="Нет свободной дорожки эффектов.";return}target={id:uid("effects"),type:"effects",name:"Эффекты "+(copy.filter(t=>t.type==="effects").length+1),clips:[]};copy.push(target)}
@@ -236,7 +244,7 @@ Rectangle {
         if(!s||!s.local_path||!(s.duration>0)||!Number.isFinite(a)||!Number.isFinite(b)){message="Нужен локальный материал.";return}
         if(["saved_short","saved_short_unpinned"].includes(s.kind)){message="Сначала добавьте сохранённый Shorts целиком для восстановления субтитров и цензуры.";return}
         a=Math.max(0,a);b=Math.min(b,s.duration)
-        if(b-a<1/30||tracks.reduce((n,t)=>n+t.clips.length,0)>=600){message="Неверные границы отрезка.";return}
+        if(b-a<1/fpsValue||tracks.reduce((n,t)=>n+t.clips.length,0)>=600){message="Неверные границы отрезка.";return}
         let kind=preferAudio||s.kind==="editor_audio"?"audio":"video"
         if(kind==="audio"&&!s.audio){message="В источнике нет звука.";return}
         let copy=clone(tracks),t=targetId?copy.find(x=>x.id===targetId&&x.type===kind&&!x.locked):copy.find(x=>x.id===activeTrack&&x.type===kind&&!x.locked)||copy.find(x=>x.type===kind&&!x.locked)
@@ -260,7 +268,7 @@ Rectangle {
         if(t.clips.length>=300) {message="Лимит 300 клипов на дорожке.";return}
         let start=frame(cursor), c={id:uid("clip"),source_id:s.id,title:s.name,source_in:0,source_out:Math.min(s.kind==="editor_image"?5:14400,s.duration),timeline_start:start,audio_enabled:!!s.audio}
         c.source_out=Math.min(s.duration,sourceFrame(c,c.source_out))
-        if(!fits(t,c)) { c.timeline_start=frame(t.clips.reduce((v,x)=>Math.max(v,endOf(x)),0)+1/30) }
+        if(!fits(t,c)) { c.timeline_start=frame(t.clips.reduce((v,x)=>Math.max(v,endOf(x)),0)+1/fpsValue) }
         if(!fits(t,c)) {message="Материал не помещается на дорожке.";return}
         let edit=pendingSidecars[s.id]
         if(edit && kind==="audio" && (edit.censor_ranges||[]).length) {message="Сначала откройте мастер как видео, чтобы сохранить интервалы цензуры.";return}
@@ -282,7 +290,7 @@ Rectangle {
         let s=source(c.source_id); if(!s&&t.type!=="effects") {message="Исходник не найден.";return}
         let newClip=Object.assign({},c,{timeline_start:frame(start),source_in:t.type==="effects"?0:sourceFrame(c,from),source_out:t.type==="effects"?frame(to-from):Math.min(s.duration,sourceFrame(c,to))})
         if(c.audio_envelope){let e=clone(c.audio_envelope);if(newClip.source_in!==c.source_in)e.fade_in=0;if(newClip.source_out!==c.source_out)e.fade_out=0;newClip.audio_envelope=e}
-        if(newClip.source_out-newClip.source_in<1/30-0.0001 || !fits(dest,newClip)) {message="Границы клипа или пересечение дорожки недопустимы.";return}
+        if(newClip.source_out-newClip.source_in<1/fpsValue-0.0001 || !fits(dest,newClip)) {message="Границы клипа или пересечение дорожки недопустимы.";return}
         if(JSON.stringify(c)===JSON.stringify(newClip)&&t.id===dest.id)return
         checkpoint();t.clips=t.clips.filter(x=>x.id!==cid);dest.clips.push(newClip)
         tracks=copy;selected=cid;activeTrack=dest.id;message=""
@@ -301,7 +309,7 @@ Rectangle {
         if(!selection||selection.track.locked)return
         let c=selection.clip,offset=cursor-c.timeline_start
         let cut=sourceFrame(c,c.source_in+offset)
-        if(cut-c.source_in<1/30||c.source_out-cut<1/30){message="Поставьте курсор внутри клипа.";return}
+        if(cut-c.source_in<1/fpsValue||c.source_out-cut<1/fpsValue){message="Поставьте курсор внутри клипа.";return}
         let left=Object.assign({},c,{source_out:cut}), right=Object.assign({},c,{id:uid("clip"),source_in:cut,timeline_start:frame(c.timeline_start+cut-c.source_in)})
         if(selection.track.type==="effects"){right.source_in=0;right.source_out=c.source_out-cut;left.source_in=0}
         if(c.audio_envelope){left.audio_envelope=Object.assign({},c.audio_envelope,{fade_out:0,fade_in:Math.min(c.audio_envelope.fade_in||0,cut-c.source_in)});right.audio_envelope=Object.assign({},c.audio_envelope,{fade_in:0,fade_out:Math.min(c.audio_envelope.fade_out||0,c.source_out-cut)})}
@@ -327,7 +335,7 @@ Rectangle {
     }
     function project() {
         let ts=clone(tracks);for(let tr of ts)if(tr.type==="effects")for(let c of tr.clips)c.duration=c.source_out-c.source_in
-        return {version:2,fps:"30",aspect:aspect,framing:"contain",snap:snap,quality:projectQuality,tracks:ts,subtitles:subtitles,censor_ranges:censorRanges,auto_transitions:autoTransitions}
+        return {version:2,fps:projectFps,aspect:aspect,framing:"contain",snap:snap,quality:projectQuality,tracks:ts,subtitles:subtitles,censor_ranges:censorRanges,auto_transitions:autoTransitions}
     }
     function openProject(url) {
         try {
@@ -343,7 +351,7 @@ Rectangle {
                     clipIds.add(c.id)
                 }
             }
-            checkpoint(); tracks=ts;projectQuality=["fast","balanced","high"].includes(p.project.quality)?p.project.quality:"balanced";aspect=["9:16","16:9","1:1"].includes(p.project.aspect)?p.project.aspect:"9:16";snap=p.project.snap!==false
+            checkpoint(); projectFps=fpsLabels.includes(String(p.project.fps))?String(p.project.fps):"30";autoTransitions=normalizedAuto(p.project.auto_transitions);tracks=ts;projectQuality=["fast","balanced","high"].includes(p.project.quality)?p.project.quality:"balanced";aspect=["9:16","16:9","1:1"].includes(p.project.aspect)?p.project.aspect:"9:16";snap=p.project.snap!==false
             subtitles=p.project.subtitles||{cues:[]};if(!Array.isArray(subtitles.cues))subtitles={cues:[]};censorRanges=Array.isArray(p.project.censor_ranges)?p.project.censor_ranges:[];sidecarAnchor=p.sidecar_anchor||"";captionAnchor=p.caption_anchor||sidecarAnchor;censorAnchor=p.censor_anchor||sidecarAnchor;selected="";activeTrack=tracks[0].id;cursor=0;dirty=false
             message=tracks.some(t=>t.type!=="effects"&&t.clips.some(c=>!source(c.source_id)))?"Некоторые исходники отсутствуют в текущей медиатеке.":"Проект открыт."
         } catch(e){message=String(e)}
@@ -353,9 +361,9 @@ Rectangle {
     FileDialog { id: mediaDialog; title:"Импорт в монтаж"; nameFilters:["Медиа (*.mp4 *.mkv *.mov *.webm *.wav *.mp3 *.m4a *.aac *.flac *.ogg *.png *.jpg *.jpeg *.webp)","Все файлы (*)"]; onAccepted:backend.importEditor(selectedFile) }
     Dialog{id:clearProjectDialog;title:"Очистить монтажную шкалу?";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel;onAccepted:root.clearProject();Label{text:"Исходники сохранятся. Действие можно отменить."}}
     Dialog{id:projectOptions;title:"Настройки проекта";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel
-        onOpened:{autoEnabled.checked=!!root.autoTransitions.enabled;autoType.currentIndex=Math.max(0,["fade","dissolve","dip_black","dip_white"].indexOf(root.autoTransitions.type));autoMs.value=Math.round((root.autoTransitions.seconds||.35)*1000)}
-        onAccepted:{root.checkpoint();root.autoTransitions={enabled:autoEnabled.checked,type:["fade","dissolve","dip_black","dip_white"][autoType.currentIndex],seconds:autoMs.value/1000}}
-        ColumnLayout{width:350;CheckBox{id:autoEnabled;text:"Автоматические переходы"}StudioCombo{id:autoType;Layout.fillWidth:true;model:["Появление","Растворение","Через чёрный","Через белый"]}RowLayout{Label{text:"Длительность, мс"}SpinBox{id:autoMs;from:100;to:1500;stepSize:50;editable:true}}Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Автоматические переходы рассчитываются при экспорте."}}
+        onOpened:{fpsChoice.currentIndex=Math.max(0,root.fpsLabels.indexOf(root.projectFps));autoEnabled.checked=!!root.autoTransitions.enabled;autoType.currentIndex=Math.max(0,["fade","dissolve","dip_black","dip_white"].indexOf(root.autoTransitions.preset));autoMs.value=Math.round((root.autoTransitions.seconds||.35)*1000)}
+        onAccepted:{root.checkpoint();if(root.emptyProject)root.projectFps=fpsChoice.currentText;root.autoTransitions={enabled:autoEnabled.checked,preset:["fade","dissolve","dip_black","dip_white"][autoType.currentIndex],seconds:autoMs.value/1000}}
+        ColumnLayout{width:350;Label{text:"Частота кадров проекта"}StudioCombo{id:fpsChoice;Layout.fillWidth:true;model:root.fpsLabels;enabled:root.emptyProject}Label{visible:!root.emptyProject;Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"FPS меняется до добавления клипов, чтобы сохранить таймкоды существующего монтажа."}CheckBox{id:autoEnabled;text:"Автоматические переходы"}StudioCombo{id:autoType;Layout.fillWidth:true;model:["Появление","Растворение","Через чёрный","Через белый"]}RowLayout{Label{text:"Длительность, мс"}SpinBox{id:autoMs;from:100;to:1500;stepSize:50;editable:true}}Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Автоматические переходы рассчитываются при экспорте."}StudioButton{text:"Назначить авто на склейки без эффекта";onClicked:root.markAutomaticTransitions()}}
     }
     Dialog { id: confirmOpen; title:"Открыть другой проект?"; modal:true; standardButtons:Dialog.Ok|Dialog.Cancel; onAccepted:loadDialog.open(); Label{text:"Несохранённые изменения останутся только в истории."} }
     Dialog {
@@ -434,7 +442,7 @@ Rectangle {
             Label{text:root.tracks.length+" дорожки · "+root.duration.toFixed(1)+" с";color:"#a1a9b5"}
         }
         Flow {
-            Layout.fillWidth:true;implicitHeight:childrenRect.height;spacing:4
+            Layout.fillWidth:true;Layout.preferredHeight:implicitHeight;spacing:4
             StudioButton {text:"+ Видео";onClicked:root.addTrack("video")}
             StudioButton {text:"+ Аудио";onClicked:root.addTrack("audio")}
             StudioButton {text:"+ Эффекты";onClicked:root.addTrack("effects")}

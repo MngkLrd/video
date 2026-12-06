@@ -30,6 +30,7 @@ ApplicationWindow {
     property var navHistory:[0]
     property int navIndex:0
     property bool batchMode:false
+    property int analysisTool:0
     property int productionFilter: 0
     property bool rangeExpanded: false
     property bool editorMediaVisible: true
@@ -195,8 +196,8 @@ ApplicationWindow {
         page=0;sourceMode.currentIndex=1;output.currentIndex=0
         let shorts=productionOptions();sourceMode.currentIndex=0;output.currentIndex=1;longMode.currentIndex=1
         let longOptions=productionOptions();page=2;chooseTool(2);let sound=inspectorMode===1;chooseTool(5);let captionsOk=inspectorMode===2;chooseTool(0)
-        page=4;let aiOk=page===4;page=0
-        return shorts.output==="shorts"&&longOptions.output==="long"&&longOptions.long_mode==="digest"&&sound&&captionsOk&&aiOk
+        page=4;let aiOk=page===4;page=7;let toolsOk=page===7;page=0
+        return shorts.output==="shorts"&&longOptions.output==="long"&&longOptions.long_mode==="digest"&&sound&&captionsOk&&aiOk&&toolsOk
     }
     function navigate(p) {
         if (p !== 2) { player.pause(); composition.stop(); backend.stopDsp() }
@@ -215,7 +216,7 @@ ApplicationWindow {
         previewTitle = name
         previewExport = output
         sourceIn=0;sourceOut=0
-        page = 2
+        batchMode=false; navigate(2)
     }
     function timecode(value) {
         let s = Math.max(0, Math.floor(value / 1000))
@@ -303,6 +304,7 @@ ApplicationWindow {
                     onClicked: win.navigate(index)
                 }
             }
+            ActionButton{text:"Инструменты";onClicked:toolsMenu.open();Menu{id:toolsMenu;MenuItem{text:"Ручной поиск Twitch";onTriggered:{win.analysisTool=0;win.navigate(7)}}MenuItem{text:"Анализ моментов";onTriggered:{win.analysisTool=1;win.navigate(7)}}MenuItem{text:"Монологи и отбор";onTriggered:{win.analysisTool=2;win.navigate(7)}}MenuItem{text:"AI Director";onTriggered:{win.analysisTool=3;win.navigate(7)}}MenuItem{text:"Пакетная нарезка";onTriggered:{win.batchMode=true;win.navigate(2)}}}}
             Item { Layout.fillWidth: true }
             Rectangle {
                 width: 8; height: 8; radius: 4
@@ -809,6 +811,7 @@ ApplicationWindow {
         }
         LiveScout { active:win.page===5 }
         SettingsPage { active:win.page===6 }
+        AnalysisPage{active:win.page===7;tool:win.analysisTool;onToolChanged:win.analysisTool=tool;onOpenMoment:function(id,name,a,b,add){win.batchMode=false;win.showPreview(id,name,false);win.pendingSeek=a*1000;win.sourceIn=a;win.sourceOut=b;if(add)editorTimeline.addSegment(editorTimeline.source(id),a,b)}}
     }
     component JobRow: Rectangle {
         required property var modelData
