@@ -28,6 +28,7 @@ Item {
     onEntryChanged:sync()
     onClockChanged:sync()
     onRunningChanged:sync()
+    Connections{target:root.timeline;function onCensorRangesChanged(){root.sync()}function onCensorAnchorChanged(){root.sync()}}
     Component.onCompleted:{ready=true;sync()}
     Component.onDestruction:if(entry&&timeline)timeline.removeAudioVoice(entry.clip.id)
 }

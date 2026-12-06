@@ -92,3 +92,15 @@ function groupPlacement(tracks,ids,delta,fps,duplicate,newIds){
     }
     return {tracks:out,ids:assigned}
 }
+
+function censorBounds(center,duration,length){
+    if(!Number.isFinite(center)||!Number.isFinite(duration)||duration<.025||!Number.isFinite(length)||length<.025)return null
+    let span=Math.min(duration,length),start=Math.max(0,Math.min(duration-span,center-span/2))
+    return {start:Math.round(start*1000)/1000,end:Math.min(duration,Math.round((start+span)*1000)/1000)}
+}
+function editedCensor(ranges,index,row,duration){
+    if(!row||!Number.isFinite(row.start)||!Number.isFinite(row.end)||row.start<0||row.end>duration+.00001||row.end-row.start<.025||index>=ranges.length||index< -1||index<0&&ranges.length>=20000)return null
+    let out=ranges.slice()
+    if(index<0)out.push(row);else out[index]=row
+    return out.sort((a,b)=>a.start-b.start||a.end-b.end)
+}

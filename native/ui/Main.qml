@@ -17,7 +17,7 @@ ApplicationWindow {
     height: 900
     minimumWidth: 960
     minimumHeight: 640
-    title: "Clipper · Native 0.50.0 alpha 7.18"
+    title: "Clipper · Native 0.50.0 alpha 7.19"
     color: (backend.lightTheme ? "#e9edf3" : "#15171b")
     palette.window: (backend.lightTheme ? "#e9edf3" : "#15171b")
     palette.windowText: (backend.lightTheme ? "#202a39" : "#e5e8ed")
@@ -277,7 +277,8 @@ ApplicationWindow {
         let statsOk=statsText({production_result:{phase_seconds:{analysis:61}}})==="Анализ: 1:01"&&sourceKind({kind:"vod"})==="Twitch VOD"&&resultShortage({status:"completed",options:{production:true,production_output:"shorts",short_count:3,include_long:false}},[{kind:"short"}])
         let oldCollapse=backend.uiPreferences.collapsed_production||[];backend.saveUiPreferences({collapsed_production:["123456abcdef","invalid"]});let persistOk=(backend.uiPreferences.collapsed_production||[]).length===1;backend.saveUiPreferences({collapsed_production:oldCollapse})
         let testTracks=[{id:"v",clips:[{id:"a",timeline_start:0,source_in:0,source_out:2},{id:"b",timeline_start:2,source_in:0,source_out:2},{id:"c",timeline_start:8,source_in:0,source_out:2}]}];let moved=PreviewMath.groupPlacement(testTracks,["a","b"],3,30,false,[]);let groupOk=!!moved&&moved.tracks[0].clips.find(c=>c.id==="a").timeline_start===3&&!PreviewMath.groupPlacement(testTracks,["a","b"],5,30,false,[])&&!!PreviewMath.groupPlacement(testTracks,["a","b"],4,30,true,["d","e"])&&testTracks[0].clips[0].timeline_start===0
-        return groupOk&&statsOk&&persistOk&&timelineUiOk&&manifestOk&&activityOk&&libraryOk&&editorRouteOk&&lightOk&&shorts.output==="shorts"&&longOptions.output==="long"&&longOptions.long_mode==="digest"&&sound&&captionsOk&&aiOk&&toolsOk&&subtitlesOk&&liveOk
+        let cb=PreviewMath.censorBounds(1,2,.2),ce=PreviewMath.censorBounds(2,2,.2);let censorOk=cb.start===.9&&cb.end===1.1&&ce.start===1.8&&ce.end===2&&!!PreviewMath.editedCensor([], -1,cb,2)&&!PreviewMath.editedCensor([], -1,{start:1,end:3},2)
+        return censorOk&&groupOk&&statsOk&&persistOk&&timelineUiOk&&manifestOk&&activityOk&&libraryOk&&editorRouteOk&&lightOk&&shorts.output==="shorts"&&longOptions.output==="long"&&longOptions.long_mode==="digest"&&sound&&captionsOk&&aiOk&&toolsOk&&subtitlesOk&&liveOk
     }
     function navigate(p) {
         if (p !== 2) { player.pause(); composition.stop(); backend.stopDsp() }
@@ -341,7 +342,7 @@ ApplicationWindow {
     }
     Dialog{id:exportInfo;title:"Сведения о результате";modal:true;standardButtons:Dialog.Ok;ColumnLayout{width:420;Label{Layout.fillWidth:true;font.bold:true;wrapMode:Text.WordWrap;text:win.libraryMenuExport.title||win.libraryMenuExport.name||""}Hint{Layout.fillWidth:true;text:win.resultMeta(win.libraryMenuExport)}TextArea{Layout.fillWidth:true;readOnly:true;selectByMouse:true;wrapMode:TextEdit.WrapAnywhere;text:win.libraryMenuExport.path||"Путь недоступен"}}}
     ProductionPlan {id:planDialog}
-    Dialog{id:keysDialog;title:"Горячие клавиши";modal:true;standardButtons:Dialog.Ok;Label{width:350;wrapMode:Text.WordWrap;text:"Ctrl+O — импорт\nCtrl+S — сохранить проект\nCtrl+Z / Ctrl+Y — отмена / повтор\nCtrl+D — дублировать выделение\nCtrl+A — выделить все клипы\nCtrl+клик — добавить / снять выделение\nShift+клик — диапазон на дорожке\nDelete — удалить выделение\nEsc — снять выделение\nAlt+Left / Alt+Right — навигация\n← / → — кадр\nI / O — границы исходника\nПробел — воспроизведение\nCtrl+колесо — масштаб шкалы"}}
+    Dialog{id:keysDialog;title:"Горячие клавиши";modal:true;standardButtons:Dialog.Ok;Label{width:350;wrapMode:Text.WordWrap;text:"Ctrl+O — импорт\nCtrl+S — сохранить проект\nCtrl+Z / Ctrl+Y — отмена / повтор\nCtrl+D — дублировать выделение\nCtrl+A — выделить все клипы\nCtrl+клик — добавить / снять выделение\nShift+клик — диапазон на дорожке\nDelete — удалить выделение\nCtrl+B — добавить цензуру 0,2 с\nEsc — снять выделение\nAlt+Left / Alt+Right — навигация\n← / → — кадр\nI / O — границы исходника\nПробел — воспроизведение\nCtrl+колесо — масштаб шкалы"}}
     Shortcut{sequence:"Ctrl+O";enabled:backend.connected&&!backend.busy;onActivated:win.page===2?editorTimeline.openImport():fileDialog.open()}
     Shortcut{sequence:"Left";enabled:win.editorKeysAllowed();onActivated:win.stepMonitor(-1)}
     Shortcut{sequence:"Right";enabled:win.editorKeysAllowed();onActivated:win.stepMonitor(1)}
@@ -932,6 +933,7 @@ ApplicationWindow {
                     visible:!win.batchMode
                     Layout.fillWidth: true; Layout.preferredHeight: win.timelineExpanded?win.height-220:Math.max(230,win.height*win.timelineRatio); Layout.minimumHeight: 220; Layout.fillHeight:win.timelineExpanded
                     onPauseRequested:{player.pause();composition.stop();backend.stopDsp()}
+                    onCensorPreviewRequested:{player.pause();win.compositionMode=true}
                     onPreviewRequested: function(sourceId, name, seconds) {
                         if(win.compositionMode || !sourceId) { composition.stop(); return }
                         if (win.previewId !== sourceId || win.previewExport) {
@@ -1084,6 +1086,6 @@ ApplicationWindow {
     footer: Rectangle {
         height: 26; color: (backend.lightTheme ? "#f6f8fc" : "#1d2025")
         Hint { anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 18; text: backend.notice; width: parent.width - 160; elide: Text.ElideRight; wrapMode: Text.NoWrap }
-        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"0.50.0 Alpha 7.18"}
+        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"0.50.0 Alpha 7.19"}
     }
 }

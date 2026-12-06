@@ -129,7 +129,7 @@ ScrollView {
         }
         RowLayout{
             Label{text:"Цензура звука ("+root.timeline.censorRanges.length+")";font.bold:true;Layout.fillWidth:true}
-            StudioButton {text:"+ 0,2 с";enabled:root.timeline.duration>.025;onClicked:root.timeline.addCensor()}
+            StudioButton {text:"+ 0,2 с";enabled:root.timeline.censorEditable;onClicked:root.timeline.addCensor()}
             StudioButton {text:"Очистить";onClicked:root.timeline.clearCensor()}
         }
         ListView{

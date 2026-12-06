@@ -1,4 +1,4 @@
-# Clipper Native — 0.50.0 alpha 7.18
+# Clipper Native — 0.50.0 alpha 7.19
 
 Restores production source/output cards, duration presets, job filters, results actions, editor media browser and tool tabs, expanded timeline controls, source in/out trim, real highlight browser, drag-to-track and a full AI component dashboard. Native loopback HTTP bypasses system proxies and records diagnostics. Restores global adjustment/effects tracks with static masks, including native draft preview and existing FFmpeg export. Full feature parity and exact mask-keyframe preview are not claimed.
 
@@ -97,3 +97,6 @@ Ctrl-click toggle, Shift-click range on one track, Ctrl+A, Delete, Escape, group
 
 ## Alpha 7.18 — manual visual feedback
 Removed production width cap and reduced margins, reserved scrollbar space in production and inspector ScrollViews, integrated custom window controls and system move/resize into the themed header, embedded the existing blue C mark into both Windows EXEs and Qt window. Promoted webcam auto detection and manual blue frame to main controls, added explicit detection reset and frame-time selection. Existing sampled webcam layout detection is retained, not new continuous motion tracking. Frameless maximize, DPI, taskbar icon and actual camera selection require physical Windows testing. CI builds icon resources; main unchanged.
+
+## Alpha 7.19 — dedicated censorship effects lane
+Derived timeline lane appears whenever censor_ranges contains imported or manually added intervals. + Пик and Ctrl+B insert centered 0.2s mute; range move, exact timing edit and deletion are undoable. Existing clean master sidecar, draft serialization and FFmpeg volume-mute pipeline remain authoritative; no duplicate project track or new audible tone. Lane disappears when last interval is deleted. Invalidated timing blocks add/move until corrected; deletion remains possible. Preview uses composition audio and refreshes on censor changes. Smoke tests bounded ranges. Real playback/edit validation pending.

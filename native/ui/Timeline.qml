@@ -31,8 +31,8 @@ Rectangle {
     readonly property bool canGroupEdit:selectedRows.length>0&&selectedRows.length===selectionIds.length&&selectedRows.every(r=>!r.track.locked)&&!recoveryPending
     property bool keyboardAllowed:false
     onSelectedChanged:if(!groupIds.includes(selected))groupIds=[]
-    function selectOnly(id){groupIds=[];selected=id||"";selectionAnchor=selected}
-    function selectGroup(ids,primary){groupIds=Array.from(new Set(ids));selected=groupIds.includes(primary)?primary:(groupIds[groupIds.length-1]||"");if(!selected)groupIds=[]}
+    function selectOnly(id){selectedCensor=-1;groupIds=[];selected=id||"";selectionAnchor=selected}
+    function selectGroup(ids,primary){selectedCensor=-1;groupIds=Array.from(new Set(ids));selected=groupIds.includes(primary)?primary:(groupIds[groupIds.length-1]||"");if(!selected)groupIds=[]}
     function selectClip(tid,id,modifiers){
         let tr=tracks.find(t=>t.id===tid);if(!tr)return;activeTrack=tid
         if(modifiers&Qt.ShiftModifier){
@@ -108,6 +108,17 @@ Rectangle {
     property var pendingSidecars: ({})
     property var subtitles: ({cues:[]})
     property var censorRanges: []
+    property int selectedCensor:-1
+    readonly property bool censorLaneVisible:censorRanges.length>0
+    readonly property bool censorEditable:!recoveryPending&&duration>=.025&&(!censorRanges.length||censorAnchor===timingSignature())
+    signal censorPreviewRequested()
+    function selectCensor(i){if(i<0||i>=censorRanges.length)return;selectOnly("");selectedCensor=i;pauseRequested();cursor=frame(Math.min(duration,censorRanges[i].start));censorPreviewRequested()}
+    function editCensor(i,row){if(!censorEditable)return;let next=PreviewMath.editedCensor(censorRanges,i,row,duration);if(!next){message="Проверьте границы интервала.";return}
+        pauseRequested();checkpoint();censorRanges=next;censorAnchor=timingSignature();selectOnly("");selectedCensor=next.indexOf(row);censorPreviewRequested();message="Интервал цензуры обновлён."
+    }
+    function editCensorDialog(i){if(!censorEditable||i<0||i>=censorRanges.length)return;selectCensor(i);censorDialog.targetIndex=i;censorDialog.anchor=snapshot();censorStart.text=censorRanges[i].start.toFixed(3);censorEnd.text=censorRanges[i].end.toFixed(3);censorDialog.open()}
+    function deleteSelection(){if(selectedCensor>=0&&selectedCensor<censorRanges.length){removeCensor(selectedCensor);return}removeSelected()}
+
     property string sidecarAnchor: ""
     property bool draftLoaded:false
     property string savedDraft:""
@@ -144,7 +155,7 @@ Rectangle {
     Timer {id:draftTimer;interval:650;repeat:false;onTriggered:root.persistDraft()}
     onTracksChanged:if(draftLoaded&&!recoveryPending)draftTimer.restart()
     onSubtitlesChanged:if(draftLoaded&&!recoveryPending)draftTimer.restart()
-    onCensorRangesChanged:if(draftLoaded&&!recoveryPending)draftTimer.restart()
+    onCensorRangesChanged:{selectedCensor=-1;if(draftLoaded&&!recoveryPending)draftTimer.restart()}
     onAspectChanged:if(draftLoaded&&!recoveryPending)draftTimer.restart()
     onSnapChanged:if(draftLoaded&&!recoveryPending)draftTimer.restart()
     onProjectQualityChanged:if(draftLoaded&&!recoveryPending)draftTimer.restart()
@@ -191,7 +202,7 @@ Rectangle {
     }
     function deleteCue(index) {let cues=clone(subtitles.cues||[]);cues.splice(index,1);checkpoint();subtitles=Object.assign({},subtitles,{cues:cues})}
     function clearCaptions(){checkpoint();subtitles=Object.assign({},subtitles,{cues:[]});captionAnchor=timingSignature()}
-    function clearCensor(){checkpoint();censorRanges=[];censorAnchor=timingSignature()}
+    function clearCensor(){if(!censorRanges.length)return;pauseRequested();checkpoint();censorRanges=[];censorAnchor=timingSignature()}
     function requestSpeech(action,model) {
         if(speechToken||!backend.connected)return
         let t=tracks.find(x=>x.type==="video"&&x.clips.length);if(!t){speechStatus="Добавьте видео.";return}
@@ -207,12 +218,11 @@ Rectangle {
         else if(!["queued","running"].includes(j.status)){speechStatus=j.error||j.message||"Распознавание остановлено.";speechJob="";speechToken=""}
     }
     function addCensor() {
-        if(duration<.025)return
-        if(censorRanges.length&&censorAnchor!==timingSignature()){message="Сначала обновите интервалы цензуры.";return}
-        let a=Math.max(0,Math.min(duration-.025,cursor-.1)),b=Math.min(duration,a+.2)
-        checkpoint();censorRanges=censorRanges.concat([{start:a,end:b}]);censorAnchor=timingSignature()
+        if(!censorEditable){message="Сначала обновите интервалы цензуры или добавьте видео.";return}
+        let row=PreviewMath.censorBounds(cursor,duration,.2)
+        if(row)editCensor(-1,row)
     }
-    function removeCensor(i) {checkpoint();let a=clone(censorRanges);a.splice(i,1);censorRanges=a}
+    function removeCensor(i) {if(i<0||i>=censorRanges.length||recoveryPending)return;pauseRequested();checkpoint();let a=clone(censorRanges);a.splice(i,1);censorRanges=a;if(!a.length)censorAnchor=timingSignature()}
     function beginRecording() {
         if(backend.recording||backend.busy||recordAnchor)return
         let t=tracks.find(x=>x.id===activeTrack&&x.type==="audio"&&!x.locked)
@@ -353,7 +363,7 @@ Rectangle {
         if(edit && kind==="video" && c.timeline_start===0 && tracks.reduce((n,x)=>n+x.clips.length,0)===1) {
             subtitles={cues:edit.cues||[],design:edit.caption_design||{},censor_text:!!edit.caption_censor}
             censorRanges=edit.censor_ranges||[]; sidecarAnchor=timingSignature();captionAnchor=sidecarAnchor;censorAnchor=sidecarAnchor
-            if(subtitles.cues.length||censorRanges.length) message="Субтитры и цензура исходного мастера сохранены в проекте; редактирование будет позже."
+            if(subtitles.cues.length||censorRanges.length) message="Субтитры и интервалы цензуры исходного мастера доступны для редактирования."
         }
         previewRequested(s.id,s.name,0)
     }
@@ -438,6 +448,10 @@ Rectangle {
         MenuItem{text:"Переименовать";onTriggered:renameTrackDialog.open()}
         MenuItem{text:"Удалить пустую дорожку";enabled:root.tracks.length>1&&root.tracks.some(t=>t.id===root.menuTrack&&!t.locked&&!t.clips.length);onTriggered:root.removeEmptyTrack(root.menuTrack)}
     }
+    Dialog{id:censorDialog;title:"Интервал запикивания";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel;property int targetIndex:-1;property string anchor:"";onAccepted:if(anchor===root.snapshot())root.editCensor(targetIndex,{start:Number(censorStart.text),end:Number(censorEnd.text)})
+        ColumnLayout{width:280;Label{text:"Начало, сек."}StudioField{id:censorStart;Layout.fillWidth:true;validator:DoubleValidator{bottom:0;top:14400;decimals:3;locale:"C"}}Label{text:"Конец, сек."}StudioField{id:censorEnd;Layout.fillWidth:true;validator:DoubleValidator{bottom:0;top:14400;decimals:3;locale:"C"}}}
+    }
+    Menu{id:censorMenu;MenuItem{text:"Изменить границы";enabled:root.censorEditable&&root.selectedCensor>=0;onTriggered:root.editCensorDialog(root.selectedCensor)}MenuItem{text:"Удалить интервал";enabled:root.selectedCensor>=0;onTriggered:root.removeCensor(root.selectedCensor)}}
     Menu{id:clipMenu
         MenuItem{text:"Разделить по курсору";enabled:root.selectionIds.length===1&&root.canGroupEdit;onTriggered:root.splitSelected()}
         MenuItem{text:root.selectionIds.length>1?"Дублировать группу":"Дублировать";enabled:root.canGroupEdit;onTriggered:root.duplicateSelected()}
@@ -516,8 +530,9 @@ Rectangle {
     Shortcut { sequences:[StandardKey.Redo]; enabled:root.visible&&root.redoStack.length>0; onActivated:root.redo() }
     Shortcut { sequence:"Ctrl+D"; enabled:root.visible&&root.keyboardAllowed&&root.canGroupEdit; onActivated:root.duplicateSelected() }
     Shortcut { sequence:"Ctrl+A"; enabled:root.visible&&root.keyboardAllowed; onActivated:root.selectAll() }
-    Shortcut { sequence:"Delete"; enabled:root.visible&&root.keyboardAllowed&&root.canGroupEdit; onActivated:root.removeSelected() }
-    Shortcut { sequence:"Escape"; enabled:root.visible&&root.keyboardAllowed&&root.selectionIds.length>0; onActivated:root.selectOnly("") }
+    Shortcut { sequence:"Delete"; enabled:root.visible&&root.keyboardAllowed&&(root.canGroupEdit||root.selectedCensor>=0); onActivated:root.deleteSelection() }
+    Shortcut { sequence:"Ctrl+B"; enabled:root.visible&&root.keyboardAllowed&&root.censorEditable; onActivated:root.addCensor() }
+    Shortcut { sequence:"Escape"; enabled:root.visible&&root.keyboardAllowed&&(root.selectionIds.length>0||root.selectedCensor>=0); onActivated:root.selectOnly("") }
     Shortcut { sequence:StandardKey.Save; enabled:root.visible; onActivated:saveDialog.open() }
     ColumnLayout {
         anchors.fill:parent; anchors.margins:8; spacing:6
@@ -544,6 +559,7 @@ Rectangle {
             StudioButton {text:"Удалить";help:"Удалить выделенные клипы · Delete";enabled:root.canGroupEdit;onClicked:root.removeSelected()}
             StudioButton {text:"Дубль";help:"Дублировать выделение · Ctrl+D";enabled:root.canGroupEdit;onClicked:root.duplicateSelected()}
             StudioButton {text:"Извлечь звук";enabled:root.selectionIds.length===1&&root.canGroupEdit&&root.selection.track.type==="video";onClicked:root.extractAudio()}
+            StudioButton{text:"+ Пик";glyph:"audio";help:"Приглушить 0,2 с вокруг курсора · Ctrl+B";enabled:root.censorEditable;onClicked:root.addCensor()}
             StudioButton{text:"Все";help:"Выделить все клипы · Ctrl+A";enabled:!root.emptyProject;onClicked:root.selectAll()}
             CheckBox{text:"Привязка";checked:root.snap;onClicked:{root.checkpoint();root.snap=checked}}
             StudioCombo {width:74;model:["9:16","16:9","1:1"];currentIndex:model.indexOf(root.aspect);onActivated:{root.checkpoint();root.aspect=currentText}}
@@ -559,7 +575,7 @@ Rectangle {
             id: scroll
             Layout.fillWidth:true;Layout.fillHeight:true;clip:true
             contentWidth: Math.max(availableWidth,125+(Math.max(root.duration+5,30))*root.pixelsPerSecond)
-            contentHeight: 27+root.tracks.length*48
+            contentHeight: 27+(root.tracks.length+(root.censorLaneVisible?1:0))*48
             WheelHandler{target:null;acceptedModifiers:Qt.ControlModifier;onWheel:event=>{root.zoomAt(root.pixelsPerSecond*(event.angleDelta.y>0?1.18:1/1.18),point.position.x);event.accepted=true}}
             Item {
                 id:timelineCanvas
@@ -657,6 +673,33 @@ Rectangle {
                         }
                     }
                 }
+                Item{id:censorLane;visible:root.censorLaneVisible;x:0;y:27+root.tracks.length*48;width:parent.width;height:46
+                    Rectangle{width:123;height:46;radius:4;color:backend.lightTheme?"#fae8db":"#47332f"
+                        Column{anchors.fill:parent;anchors.margins:4;spacing:0
+                            Label{text:"Цензура · "+root.censorRanges.length;font.pixelSize:11;font.bold:true}
+                            StudioButton{text:"+ Пик";glyph:"audio";height:23;width:105;enabled:root.censorEditable;help:"Приглушение 0,2 с · Ctrl+B";onClicked:root.addCensor()}
+                        }
+                    }
+                    Rectangle{id:censorBody;x:125;width:parent.width-125;height:46;radius:3;color:backend.lightTheme?"#fff3e8":"#2c2526";clip:true
+                        MouseArea{anchors.fill:parent;onClicked:mouse=>{root.forceActiveFocus();root.selectOnly("");root.pauseRequested();root.cursor=root.frame(Math.min(root.duration,Math.max(0,mouse.x/root.pixelsPerSecond)));root.censorPreviewRequested()}}
+                        Repeater{model:root.censorRanges
+                            delegate:Rectangle{id:span;required property var modelData;required property int index
+                                property real dragOffset:0
+                                x:modelData.start*root.pixelsPerSecond+dragOffset;y:5;height:36;width:Math.max(6,(modelData.end-modelData.start)*root.pixelsPerSecond);radius:3
+                                color:root.censorEditable?"#bd7947":"#806b5e";border.color:root.selectedCensor===index?"#fff4e8":"#e8b17b";border.width:root.selectedCensor===index?2:1
+                                Label{anchors.centerIn:parent;visible:span.width>34;text:"Пик";font.pixelSize:10;color:"white"}
+                                MouseArea{id:spanMouse;anchors.fill:parent;hoverEnabled:true;acceptedButtons:Qt.LeftButton|Qt.RightButton;cursorShape:root.censorEditable?Qt.OpenHandCursor:Qt.ArrowCursor;property real origin:0
+                                    onPressed:mouse=>{root.forceActiveFocus();root.selectCensor(span.index);origin=mapToItem(censorBody,mouse.x,mouse.y).x;if(mouse.button===Qt.RightButton)censorMenu.popup()}
+                                    onPositionChanged:mouse=>{if(pressed&&pressedButtons===Qt.LeftButton&&root.censorEditable)span.dragOffset=Math.max(-span.modelData.start*root.pixelsPerSecond,Math.min((root.duration-span.modelData.end)*root.pixelsPerSecond,mapToItem(censorBody,mouse.x,mouse.y).x-origin))}
+                                    onReleased:mouse=>{let dx=span.dragOffset;span.dragOffset=0;if(mouse.button===Qt.LeftButton&&Math.abs(dx)>2){let length=span.modelData.end-span.modelData.start,center=(span.modelData.start+span.modelData.end)/2+dx/root.pixelsPerSecond;root.editCensor(span.index,PreviewMath.censorBounds(center,root.duration,length))}}
+                                    onCanceled:span.dragOffset=0
+                                    onDoubleClicked:mouse=>{if(mouse.button===Qt.LeftButton)root.editCensorDialog(span.index)}
+                                }
+                                ToolTip.visible:spanMouse.containsMouse&&!spanMouse.pressed;ToolTip.delay:350;ToolTip.text:span.modelData.start.toFixed(3)+"–"+span.modelData.end.toFixed(3)+" с · Двойной клик: границы"
+                            }
+                        }
+                    }
+                }
                 Rectangle{x:125+root.cursor*root.pixelsPerSecond;y:0;width:1;height:parent.height;color:backend.lightTheme?"#2864af":"#e9f4f4";z:10;Rectangle{anchors.horizontalCenter:parent.horizontalCenter;width:9;height:8;radius:2;color:parent.color}}
             }
         }
@@ -672,6 +715,10 @@ Rectangle {
             StudioButton {text:"Извлечь звук";enabled:root.selectionIds.length===1&&root.canGroupEdit&&root.selection.track.type==="video";onClicked:root.extractAudio()}
             StudioButton {text:"Выше";onClicked:root.moveSelected(-1)}
             StudioButton {text:"Ниже";onClicked:root.moveSelected(1)}
+        }
+        RowLayout{Layout.fillWidth:true;visible:root.selectedCensor>=0&&root.selectedCensor<root.censorRanges.length
+            Label{Layout.fillWidth:true;text:root.selectedCensor>=0&&root.censorRanges[root.selectedCensor]?"Цензура: "+root.censorRanges[root.selectedCensor].start.toFixed(3)+"–"+root.censorRanges[root.selectedCensor].end.toFixed(3)+" с":""}
+            StudioButton{text:"Границы";enabled:root.censorEditable;onClicked:root.editCensorDialog(root.selectedCensor)}StudioButton{text:"Удалить";onClicked:root.removeCensor(root.selectedCensor)}
         }
         RowLayout{Layout.fillWidth:true;visible:root.selectionIds.length>1
             Label{Layout.fillWidth:true;text:"Выделено: "+root.selectionIds.length+(root.canGroupEdit?" · Перетащите группу по времени":" · Есть заблокированные дорожки")}
