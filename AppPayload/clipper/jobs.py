@@ -3284,7 +3284,7 @@ class JobManager:
         vision_limit=opts.get('vision_limit',10)
         if type(vision_limit) is not int or not 1<=vision_limit<=30:
             raise ValueError('ИИ-проверок должно быть 1–30.')
-        episode_mode=opts.get('episode_revision') in (2, EPISODE_REVISION)
+        episode_mode=opts.get('episode_revision') in (2, 3, EPISODE_REVISION)
         existing_words=[]
         if opts.get('transcript_mode')=='existing' or (opts.get('short_subtitles') and not needs_speech):
             from .production import local_text

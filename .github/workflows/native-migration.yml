@@ -23,7 +23,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Focused editorial regression gate (source only)
         shell: pwsh
-        run: python native/tests/test_editorial_gate.py
+        run: |
+          python native/tests/test_editorial_gate.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node native/tests/preview_parity.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
   compile:
     if: github.ref == 'refs/heads/migration' && !contains(github.event.head_commit.message, '[source-only]')
     runs-on: windows-2022

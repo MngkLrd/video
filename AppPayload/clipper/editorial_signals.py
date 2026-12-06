@@ -46,7 +46,8 @@ def scores(base,f,text,conversation=None):
     # boost to coherent dialogue/monologue; it never replaces audio/video evidence.
     if isinstance(conversation,dict):
         kind=str(conversation.get('kind') or '')
-        conv=unit(float(conversation.get('score') or 0)/100.)
+        try:conv=unit(float(conversation.get('score') or 0)/100.)
+        except (TypeError,ValueError,OverflowError):conv=0.
         if kind=='monologue':
             short=max(short,.86*short+.14*conv);long=max(long,.88*long+.12*conv)
         elif kind=='dialogue':

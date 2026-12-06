@@ -14,7 +14,7 @@ def candidate(a,b,text,audio=0.,visual=0.,speech=0.,score=15.):
         'signals':{'audio':audio,'visual':visual,'speech':speech,'visual_persistence':1. if visual else 0.}})
 
 class EditorialGate(unittest.TestCase):
-    def test_short_flags_and_quiet_monologue(self):    def test_conversation_classifier_and_quiet_speech_candidates(self):
+    def test_conversation_classifier_and_quiet_speech_candidates(self):
         dialogue=[
             {"start":1.0,"end":3.0,"text":"Почему ты решил изменить стратегию?"},
             {"start":3.2,"end":6.0,"text":"Потому что команда потеряла контроль на карте."},

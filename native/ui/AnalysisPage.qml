@@ -28,7 +28,7 @@ Item {
         }else if(tool===1){
             if(!source.local_path){status.text="Для этого анализа нужен локальный файл.";return}
             if(minLen.value>maxLen.value){status.text="Минимум превышает максимум.";return}
-            Object.assign(o,{episode_revision:4,analysis_profile:"balanced",fast_asr:true,llm_candidate_budget:12})
+            Object.assign(o,{episode_revision:4,analysis_profile:qualityAsr.checked?"quality":"balanced",fast_asr:!qualityAsr.checked,llm_candidate_budget:12})
             o.backend=["audio","speech","ollama","visual","multimodal"][localMethod.currentIndex];backend.analysisJob("analyze",o)
         }else if(tool===2){
             Object.assign(o,{method:monoMethod.currentIndex?"silero":"transcript",min_seconds:monoLen.value,density:density.value/100,max_pause:pause.value})
@@ -77,6 +77,7 @@ Item {
                         StudioCombo{id:localMethod;visible:root.tool===1;Layout.fillWidth:true;model:["Звук","Речь","Whisper + Qwen · 12 кандидатов","Кадры","Смешанный: звук + речь + видео"];currentIndex:4} 
                         Label{visible:root.tool===1&&localMethod.currentIndex===4;Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Комбинирует речь, звуковую активность и движение в кадре. Работает без Qwen."}
                         Label{visible:root.tool===1&&localMethod.currentIndex===2;Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Qwen проверяет только до 12 лучших кандидатов, а не весь VOD и не каждый шортс."}
+                        CheckBox{id:qualityAsr;visible:root.tool===1&&(localMethod.currentIndex===1||localMethod.currentIndex===2||localMethod.currentIndex===4);text:"Максимальная точность Whisper (медленнее)";checked:false}
                         StudioCombo{id:monoMethod;visible:root.tool===2;Layout.fillWidth:true;model:["Расшифровка Whisper","Silero VAD"]}
                         RowLayout{Layout.fillWidth:true;Label{text:"Whisper"}StudioCombo{id:whisper;Layout.fillWidth:true;model:["tiny","base","small","medium"];currentIndex:1}}
                         RowLayout{Layout.fillWidth:true;Label{text:"Язык"}StudioCombo{id:language;Layout.fillWidth:true;model:["auto","ru","en","uk","de","es","fr"]}}
