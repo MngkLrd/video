@@ -9,6 +9,11 @@ Rectangle {
     radius: 8
     border.color: "#343941"
     signal previewRequested(string sourceId, string name, real seconds)
+    readonly property bool canExport:backend.connected&&!backend.busy&&!backend.recording&&!exportToken&&!sidecarsStale&&tracks.some(t=>t.type==="video"&&t.clips.length)
+    function openImport(){if(backend.connected&&!backend.busy)mediaDialog.open()}
+    function openSaved(){if(dirty)confirmOpen.open();else loadDialog.open()}
+    function saveCurrent(){saveDialog.open()}
+    function openExport(){if(canExport)exportDialog.open()}
     property var tracks: [
         {id:"video-1", type:"video", name:"Видео 1", clips:[]},
         {id:"audio-1", type:"audio", name:"Аудио 1", clips:[]}
@@ -401,11 +406,15 @@ Rectangle {
             Button{text:"Разрез";enabled:!!root.selection;onClicked:root.splitSelected()}
             Button{text:"Удалить";enabled:!!root.selection;onClicked:root.removeSelected()}
             Button{text:"Дубль";enabled:!!root.selection;onClicked:root.duplicateSelected()}
-            CheckBox{text:"Snap";checked:root.snap;onClicked:{root.checkpoint();root.snap=checked}}
+            Button{text:"Извлечь звук";enabled:!!root.selection&&root.selection.track.type==="video";onClicked:root.extractAudio()}
+            CheckBox{text:"Привязка";checked:root.snap;onClicked:{root.checkpoint();root.snap=checked}}
             ComboBox{model:["9:16","16:9","1:1"];currentIndex:model.indexOf(root.aspect);onActivated:{root.checkpoint();root.aspect=currentText}}
             Item{Layout.fillWidth:true}
             Label{text:root.cursor.toFixed(2)+" с"}
-            Slider{from:2;to:160;value:root.pixelsPerSecond;Layout.preferredWidth:100;onMoved:root.pixelsPerSecond=value}
+            Button{text:"−";onClicked:root.pixelsPerSecond=Math.max(2,root.pixelsPerSecond/1.3)}
+            Button{text:"Вписать";onClicked:root.pixelsPerSecond=Math.max(2,Math.min(160,(scroll.availableWidth-130)/Math.max(30,root.duration+2)))}
+            Button{text:"+";onClicked:root.pixelsPerSecond=Math.min(160,root.pixelsPerSecond*1.3)}
+            Slider{from:2;to:160;value:root.pixelsPerSecond;Layout.preferredWidth:90;onMoved:root.pixelsPerSecond=value}
         }
         ScrollView {
             id: scroll
@@ -449,6 +458,7 @@ Rectangle {
                         Rectangle {
                             id: lane
                             x:125;width:parent.width-125;height:46;color:"#20242b";radius:3
+                            Label{anchors.left:parent.left;anchors.leftMargin:8;anchors.verticalCenter:parent.verticalCenter;visible:row.modelData.clips.length===0;text:"Выберите материал и добавьте на дорожку";font.pixelSize:11;color:"#8994a4"}
                             MouseArea{anchors.fill:parent;onClicked:mouse=>{root.activeTrack=row.modelData.id;root.seek(mouse.x/root.pixelsPerSecond)}}
                             Repeater {
                                 model:row.modelData.clips

@@ -56,7 +56,7 @@ Rectangle {
                 Button{text:"Данные и логи";enabled:backend.connected;onClicked:backend.openFolder("data","")}
             }
             Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Нативный редактор использует отдельный локальный черновик. Старый WebView-редактор не изменён. Последние параметры AI-нарезки сохраняются отдельно от глобальных настроек.";color:"#a1a9b5"}
-            Label{text:"Clipper Native · 0.50.0 Alpha 7.1";color:"#a1a9b5"}
+            Label{text:"Clipper Native · 0.50.0 Alpha 7.2";color:"#a1a9b5"}
         }
     }
 }

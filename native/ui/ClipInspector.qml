@@ -5,6 +5,7 @@ import QtQuick.Layouts
 Rectangle {
     id:root
     required property var timeline
+    property int section:0
     readonly property var selection:timeline.selection
     readonly property var clipData:selection?selection.clip:({})
     readonly property bool video:!!selection&&selection.track.type==="video"
@@ -22,11 +23,11 @@ Rectangle {
         anchors.fill:parent;anchors.margins:10;clip:true;contentWidth:availableWidth
         ColumnLayout {
             width:parent.width;spacing:7
-            Label{text:root.video?"Видео · настройки":"Аудио";font.bold:true;font.pixelSize:16}
+            Label{text:root.video?(root.section===1?"Вебкамера":root.section===2?"Маски":"Видео · настройки"):"Выберите клип";font.bold:true;font.pixelSize:16}
             Label{text:root.clipData.title||"";Layout.fillWidth:true;elide:Text.ElideRight}
-            Label{visible:!root.video;text:"Аудиомикшер появится в Alpha 5.";wrapMode:Text.WordWrap;Layout.fillWidth:true;color:"#a1a9b5"}
+            Label{visible:!root.video;text:"Выберите видеоклип на монтажной шкале. Для аудиомикшера откройте инструмент «Звук».";wrapMode:Text.WordWrap;Layout.fillWidth:true;color:"#a1a9b5"}
             GridLayout {
-                visible:root.video;enabled:root.editable;columns:2;Layout.fillWidth:true
+                visible:root.video&&root.section===0;enabled:root.editable;columns:2;Layout.fillWidth:true
                 Caption{text:"Масштаб, %"}
                 NumberField{from:10;to:400;value:Math.round(root.val("scale",1)*100);onValueModified:root.patch({scale:value/100})}
                 Caption{text:"Позиция X, %"}
@@ -43,10 +44,10 @@ Rectangle {
                 Caption{text:"Переход, мс"}
                 NumberField{from:100;to:1500;stepSize:50;value:Math.round(root.val("transition_seconds",.35)*1000);onValueModified:root.patch({transition_seconds:value/1000})}
             }
-            Label{visible:root.video;text:"Вебкамера";font.bold:true}
-            CheckBox{visible:root.video;enabled:root.editable;text:"Включить вебку";checked:!!(root.clipData.webcam||{}).enabled;onClicked:root.setWebcam({enabled:checked})}
+            Label{visible:root.video&&root.section===1;text:"Вебкамера";font.bold:true}
+            CheckBox{visible:root.video&&root.section===1;enabled:root.editable;text:"Включить вебку";checked:!!(root.clipData.webcam||{}).enabled;onClicked:root.setWebcam({enabled:checked})}
             GridLayout {
-                visible:root.video&&!!(root.clipData.webcam||{}).enabled;enabled:root.editable;columns:2;Layout.fillWidth:true
+                visible:root.video&&root.section===1&&!!(root.clipData.webcam||{}).enabled;enabled:root.editable;columns:2;Layout.fillWidth:true
                 property var cam:root.clipData.webcam||{}
                 property var rect:cam.crop||{x:0,y:0,w:.25,h:.25}
                 id:web
@@ -65,12 +66,12 @@ Rectangle {
                 CheckBox{text:"Скрыть исходную вебку";Layout.columnSpan:2;checked:web.cam.mask_original!==false;onClicked:root.setWebcam({mask_original:checked})}
             }
             RowLayout {
-                visible:root.video;Layout.fillWidth:true
+                visible:root.video&&root.section===2;Layout.fillWidth:true
                 Label{text:"Маски";font.bold:true;Layout.fillWidth:true}
                 Button{text:"+ Маска";enabled:root.editable&&(root.clipData.masks||[]).length<16;onClicked:root.addMask()}
             }
             Repeater {
-                model:root.video?(root.clipData.masks||[]):[]
+                model:root.video&&root.section===2?(root.clipData.masks||[]):[]
                 delegate:ColumnLayout {
                     id:mask
                     required property var modelData

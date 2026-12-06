@@ -79,7 +79,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let address = rx.recv_timeout(Duration::from_secs(20))
         .map_err(|e| format!("Backend not ready: {e}; {}", data.join("native-backend.log").display()))?;
     let mut ui_command=Command::new(host);
-    ui_command.arg("--backend").arg(address).env("CLIPPER_NATIVE_DATA_DIR",&data);
+    ui_command.arg("--backend").arg(address).env("CLIPPER_NATIVE_DATA_DIR",&data).env("CLIPPER_QT_LOG",env::var_os("CLIPPER_QT_LOG").unwrap_or_else(||data.join("native-ui.log").into_os_string()));
     if env::args().any(|a| a=="--package-smoke") {ui_command.arg("--connected-smoke");}
     let mut ui=ui_command.spawn()?;
     loop {

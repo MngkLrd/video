@@ -7,6 +7,7 @@
 #include <QQmlContext>
 #include <QQuickStyle>
 #include <QNetworkAccessManager>
+#include <QNetworkProxy>
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QJsonDocument>
@@ -101,6 +102,8 @@ class Backend final : public QObject {
     Q_PROPERTY(QVariantList exports READ exports NOTIFY stateChanged)
     Q_PROPERTY(QVariantList savedIds READ savedIds NOTIFY stateChanged)
     Q_PROPERTY(QVariantMap components READ components NOTIFY componentsChanged)
+    Q_PROPERTY(QVariantMap dependencies READ dependencies NOTIFY componentsChanged)
+    Q_PROPERTY(QVariantMap browserStatus READ browserStatus NOTIFY componentsChanged)
     Q_PROPERTY(QVariantList captionFonts READ captionFonts NOTIFY captionCatalogChanged)
     Q_PROPERTY(QVariantList captionPresets READ captionPresets NOTIFY captionCatalogChanged)
     Q_PROPERTY(QVariantMap settings READ settings NOTIFY settingsChanged)
@@ -120,6 +123,7 @@ class Backend final : public QObject {
     Q_PROPERTY(QString notice READ notice NOTIFY noticeChanged)
 public:
     explicit Backend(QUrl base, QObject *parent = nullptr) : QObject(parent), base_(base), net_(this) {
+        net_.setProxy(QNetworkProxy(QNetworkProxy::NoProxy));
         dspPlayer_.setAudioOutput(&dspOutput_);
         connect(&dspPlayer_,&QMediaPlayer::playbackStateChanged,this,[this]{emit dspChanged();});
         connect(&dspPlayer_,&QMediaPlayer::errorOccurred,this,[this](QMediaPlayer::Error,const QString&e){setNotice(e);emit dspChanged();});
@@ -370,6 +374,8 @@ public:
     QVariantList exports() const { return exports_; }
     QVariantList savedIds() const { return savedIds_; }
     QVariantMap components() const { return components_; }
+    QVariantMap dependencies() const { return dependencies_; }
+    QVariantMap browserStatus() const { return browserStatus_; }
     bool connected() const { return connected_; }
     bool busy() const { return busy_; }
     QString notice() const { return notice_; }
@@ -382,15 +388,22 @@ public:
         polling_ = true;
         request("/api/jobs/status", {}, false, [this](const QJsonObject &o, const QString &error) {
             polling_ = false;
-            if (!error.isEmpty()) { connected_ = false; if (!busy_) setNotice(error); emit stateChanged(); return; }
+            if (!error.isEmpty()) { connected_ = false; if (!busy_) setNotice("Нет связи с локальным движком: "+error); qWarning().noquote()<<"Loopback status:"<<error; emit stateChanged(); return; }
             const auto s = o.value("sources").toArray().toVariantList();
             const auto j = o.value("jobs").toArray().toVariantList();
             const auto e = o.value("exports").toArray().toVariantList();
             const auto pinned = o.value("saved_export_ids").toArray().toVariantList();
             const bool changed = !connected_ || s != sources_ || j != jobs_ || e != exports_ || pinned != savedIds_;
+            if(!connected_&&!busy_)setNotice("Движок подключён.");
             connected_ = true; sources_ = s; jobs_ = j; exports_ = e; savedIds_ = pinned;
             if (changed) emit stateChanged();
         });
+    }
+    Q_INVOKABLE void refreshAi(){
+        refreshComponents();
+        if(base_.isEmpty()||aiPolling_)return;
+        aiPolling_=true;
+        request("/api/state",{},false,[this](const QJsonObject&o,const QString&e){aiPolling_=false;if(!e.isEmpty()){qWarning().noquote()<<"AI state:"<<e;return;}dependencies_=o.value("dependencies").toObject().toVariantMap();browserStatus_=o.value("browser_capture").toObject().toVariantMap();emit componentsChanged();});
     }
     Q_INVOKABLE void refreshComponents() {
         if (componentsPolling_ || base_.isEmpty()) return;
@@ -564,8 +577,8 @@ private:
     QNetworkAccessManager net_;
     QTimer poll_, componentPoll_;
     QVariantList sources_, jobs_, exports_, savedIds_;
-    QVariantMap components_;
-    bool componentsPolling_=false;
+    QVariantMap components_,dependencies_,browserStatus_;
+    bool componentsPolling_=false,aiPolling_=false;
     bool connected_=false, busy_=false, polling_=false;
     QString notice_ = "Подключение к движку…";
 };
@@ -579,12 +592,15 @@ int main(int argc, char **argv) {
     if(fontId>=0){
         const auto families=QFontDatabase::applicationFontFamilies(fontId);
         if(!families.isEmpty()){
-            QFont f=app.font();f.setFamily(families.first());app.setFont(f);
+            QFont f=app.font();
+            if(qEnvironmentVariable("QT_QPA_PLATFORM")=="offscreen"||!QFontDatabase::families().contains("Segoe UI"))f.setFamily(families.first());else f.setFamily("Segoe UI");
+            f.setWeight(QFont::Normal);app.setFont(f);
             if(!QFontMetrics(f).inFontUcs4(0x0410))qWarning("Packaged font lacks Cyrillic glyph");
         }
     }
     qmlRegisterType<NativeAudioVoice>("Clipper.Native",1,0,"NativeAudioVoice");
-    QQuickStyle::setStyle("Fusion");
+    QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::NoProxy));
+    QQuickStyle::setStyle("Basic");
     QCommandLineParser parser;
     parser.addHelpOption();
     parser.addOption({"backend","Loopback engine address","url"});
@@ -623,7 +639,10 @@ int main(int argc, char **argv) {
             });
         });
     } else if (smoke) QTimer::singleShot(500, &app, &QCoreApplication::quit);
-    if(parser.isSet("connected-smoke")) QTimer::singleShot(6000,&app,[&app,&backend,fontId]{app.exit(backend.connected()&&fontId>=0?0:5);});
+    if(parser.isSet("connected-smoke")) {
+        QTimer::singleShot(2500,&app,[&backend]{backend.refreshAi();});
+        QTimer::singleShot(9000,&app,[&app,&backend,fontId]{app.exit(backend.connected()&&fontId>=0&&backend.dependencies().value("ffmpeg").toBool()?0:5);});
+    }
     return app.exec();
 }
 #include "qt_main.moc"
