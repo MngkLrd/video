@@ -1,5 +1,63 @@
 # Протокол надёжных итераций GPT
 
+# AI FAST PATH — NORMATIVE
+
+Read this block first. It is the default execution contract. Read the detailed sections below only for recovery, safety edge cases, or when a rule is unclear. Do not re-parse the full document for routine iterations.
+
+```yaml
+scope:
+  repo: MngkLrd/video
+  write_branch: migration
+  never_write: [main, other_branches]
+
+iteration:
+  1: read AGENTS.md and task-relevant files once
+  2: retain findings in context; do not reread unchanged files
+  3: define scope, acceptance criteria, and minimal checks
+  4: implement the complete logical change in one pass
+  5: run targeted local checks
+  6: review the final diff and changed files once; fix issues before commit
+  7: create exactly_one_commit_per_logical_iteration
+  8: push only to migration
+
+ci:
+  trigger: use automatic push workflow; manual run only if none is triggered
+  confirm_run: at_most_once
+  if_status_is: [queued, in_progress, build_job_started]
+  then:
+    - report exact status, run URL, branch, commit SHA
+    - stop work and end the response
+  after_handoff: forbidden
+  forbidden_after_handoff:
+    - poll or recheck the same CI
+    - inspect jobs, steps, or logs
+    - download artifacts or inspect screenshots
+    - verify ZIP/package
+    - run extra tests
+    - create follow-up commits
+  resume_only_after: user_reports_result_or_requests_continuation
+  if_already_finished_on_first_check: report_status_and_URL_only; do_not_diagnose_without_request
+  if_no_run_exists: report_no_run; do_not_poll_or_fake_success
+
+safety:
+  - never blindly retry a write after timeout or disconnect
+  - inspect branch SHA and target state once before deciding whether a write happened
+  - never duplicate an active build or workflow
+  - no intermediate/progress commits
+  - no repeated identical tool calls
+  - no full-repo audit for a local change
+  - if blocked or state is ambiguous, stop and report the last confirmed state
+
+response:
+  after_ci_handoff: [change_summary, commit_SHA, exact_CI_status, run_URL]
+  do_not_claim_build_success_without_evidence: true
+```
+
+**Rule:** one read pass → one implementation pass → one diff review → one commit → one CI handoff → stop. The user checks the build result.
+
+---
+
+
 **Проект:** Twitch AI Clipper / Clipper Native  
 **Репозиторий:** MngkLrd/video  
 **Область действия:** только ветка migration, линейка Native 0.50.x  
