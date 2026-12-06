@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-Dialog {
+StudioDialog {
     id:root
     title:"План AI-нарезки";modal:true;standardButtons:Dialog.Close
     width:Math.min(800,parent?parent.width-50:800)

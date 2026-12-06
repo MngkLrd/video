@@ -62,7 +62,7 @@ class MainScreenContracts(unittest.TestCase):
         spinbox = (UI / "StudioSpinBox.qml").read_text(encoding="utf-8")
         cmake = (ROOT / "native" / "CMakeLists.txt").read_text(encoding="utf-8")
         self.assertIn("function explain(value)", style)
-        self.assertIn("property string help:StudioStyle.explain(text)", button.replace(" ", ""))
+        self.assertIn("propertystringhelp:StudioStyle.explain(text)", button.replace(" ", ""))
         self.assertIn("ToolTip.visible:hovered&&help.length>0", combo.replace(" ", ""))
         self.assertIn("ToolTip.visible:hovered&&help.length>0", field.replace(" ", ""))
         self.assertIn("ToolTip.visible:hovered&&help.length>0", checkbox.replace(" ", ""))
