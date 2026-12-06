@@ -26,6 +26,23 @@ Rectangle {
     property string activeTrack: "video-1"
     property real cursor: 0
     property real pixelsPerSecond: 20
+    function zoomAt(next,anchor){
+        let flick=scroll.contentItem
+        let old=pixelsPerSecond
+        let at=Math.max(0,(flick.contentX+anchor-125)/old)
+        pixelsPerSecond=Math.max(2,Math.min(160,next))
+        Qt.callLater(()=>{flick.contentX=Math.max(0,Math.min(Math.max(0,scroll.contentWidth-scroll.availableWidth),125+at*pixelsPerSecond-anchor))})
+    }
+    function rulerTime(s){let n=Math.max(0,Math.floor(s));let h=Math.floor(n/3600),m=Math.floor(n/60)%60;return (h?h+":"+String(m).padStart(2,"0"):String(Math.floor(n/60)))+":"+String(n%60).padStart(2,"0")}
+    function destinationTrack(y,kind){let i=Math.floor((y-27)/48);let target=tracks[i];return target&&target.type===kind&&!target.locked?target.id:""}
+    function trimClip(tid,cid,edge,delta){
+        let tr=tracks.find(x=>x.id===tid),c=tr&&tr.clips.find(x=>x.id===cid);if(!c||tr.locked)return
+        let src=source(c.source_id),minimum=1/fpsValue
+        if(tr.type==="effects"){if(edge==="left"){let change=Math.max(-c.timeline_start,Math.min(c.source_out-minimum,delta));updateClip(tid,cid,c.timeline_start+change,0,c.source_out-change)}else updateClip(tid,cid,c.timeline_start,0,Math.max(minimum,c.source_out+delta));return}
+        if(!src)return
+        if(edge==="left"){let a=sourceFrame(c,Math.max(0,Math.min(c.source_out-minimum,c.source_in+Math.max(delta,-c.timeline_start))));updateClip(tid,cid,c.timeline_start+a-c.source_in,a,c.source_out)}
+        else {let b=sourceFrame(c,Math.max(c.source_in+minimum,Math.min(src.duration,c.source_out+delta)));updateClip(tid,cid,c.timeline_start,c.source_in,b)}
+    }
     property string aspect: "9:16"
     property string projectQuality:"balanced"
     property string projectFps:"30"
@@ -344,7 +361,7 @@ Rectangle {
         checkpoint();let copy=clone(tracks),t=copy.find(x=>x.id===id);t[key]=!t[key];tracks=copy
     }
     function seek(v) {
-        cursor=frame(Math.min(14400,Math.max(0,v)))
+        pauseRequested();cursor=frame(Math.min(14400,Math.max(0,v)))
         let t=tracks.find(x=>x.id===activeTrack),c=t?t.clips.find(x=>cursor>=x.timeline_start&&cursor<endOf(x)):null
         if(c) {selected=c.id;previewRequested(c.source_id,c.title,c.source_in+cursor-c.timeline_start)}
     }
@@ -497,7 +514,9 @@ Rectangle {
             Layout.fillWidth:true;Layout.fillHeight:true;clip:true
             contentWidth: Math.max(availableWidth,125+(Math.max(root.duration+5,30))*root.pixelsPerSecond)
             contentHeight: 27+root.tracks.length*48
+            WheelHandler{target:null;acceptedModifiers:Qt.ControlModifier;onWheel:event=>{root.zoomAt(root.pixelsPerSecond*(event.angleDelta.y>0?1.18:1/1.18),point.position.x);event.accepted=true}}
             Item {
+                id:timelineCanvas
                 width:scroll.contentWidth;height:scroll.contentHeight
                 Rectangle {
                     x:125;width:parent.width-125;height:25;color:(backend.lightTheme ? "#edf1f7" : "#242930")
@@ -506,10 +525,10 @@ Rectangle {
                         delegate:Label {
                             required property int index
                             property int step:root.pixelsPerSecond<8?30:root.pixelsPerSecond<25?5:1
-                            x:index*step*root.pixelsPerSecond+2;y:3;text:(index*step)+"с";font.pixelSize:11;color:(backend.lightTheme ? "#627088" : "#9fa8b5")
+                            x:index*step*root.pixelsPerSecond+2;y:3;text:root.rulerTime(index*step);font.pixelSize:11;color:(backend.lightTheme ? "#627088" : "#9fa8b5")
                         }
                     }
-                    MouseArea{anchors.fill:parent;onClicked:mouse=>root.seek(mouse.x/root.pixelsPerSecond)}
+                    MouseArea{anchors.fill:parent;onPressed:mouse=>root.seek(mouse.x/root.pixelsPerSecond);onPositionChanged:mouse=>{if(pressed)root.seek(mouse.x/root.pixelsPerSecond)}}
                 }
                 Repeater {
                     model:root.tracks
@@ -544,8 +563,10 @@ Rectangle {
                                     id:clipBox
                                     required property var modelData
                                     property real offset:0
-                                    x:modelData.timeline_start*root.pixelsPerSecond+offset
-                                    width:Math.max(3,(modelData.source_out-modelData.source_in)*root.pixelsPerSecond)
+                                    property real trimLeft:0
+                                    property real trimRight:0
+                                    x:modelData.timeline_start*root.pixelsPerSecond+offset+trimLeft
+                                    width:Math.max(3,(modelData.source_out-modelData.source_in)*root.pixelsPerSecond-trimLeft+trimRight)
                                     height:40;y:3;radius:4;clip:true
                                     color:row.modelData.type==="audio"?"#35644e":row.modelData.type==="effects"?"#6a507b":"#345d94"
                                     border.color:root.selected===modelData.id?"#e8ffff":"#6da4a5";border.width:root.selected===modelData.id?2:1
@@ -563,22 +584,31 @@ Rectangle {
                                     MouseArea {
                                         anchors.fill:parent;acceptedButtons:Qt.LeftButton;enabled:!row.modelData.locked;cursorShape:Qt.OpenHandCursor
                                         property real startGlobal:0
-                                        onPressed:mouse=>{root.selected=clipBox.modelData.id;root.activeTrack=row.modelData.id;startGlobal=mapToItem(lane,mouse.x,mouse.y).x-clipBox.offset}
+                                        property real startY:0
+                                        onPressed:mouse=>{root.pauseRequested();root.selected=clipBox.modelData.id;root.activeTrack=row.modelData.id;startGlobal=mapToItem(lane,mouse.x,mouse.y).x-clipBox.offset;startY=mapToItem(timelineCanvas,mouse.x,mouse.y).y}
                                         onPositionChanged:mouse=>{if(pressed)clipBox.offset=mapToItem(lane,mouse.x,mouse.y).x-startGlobal}
                                         onReleased:mouse=>{
                                             let c=clipBox.modelData,dx=clipBox.offset;clipBox.offset=0
-                                            if(Math.abs(dx)>2)root.updateClip(row.modelData.id,c.id,root.snapTime(c.timeline_start+dx/root.pixelsPerSecond,c.id),c.source_in,c.source_out)
+                                            let y=mapToItem(timelineCanvas,mouse.x,mouse.y).y,dy=y-startY,target=root.destinationTrack(y,row.modelData.type)
+                                            if(Math.abs(dx)>2||Math.abs(dy)>12){if(target)root.updateClip(row.modelData.id,c.id,root.snapTime(c.timeline_start+dx/root.pixelsPerSecond,c.id),c.source_in,c.source_out,target);else root.message="Выберите незаблокированную дорожку того же типа."}
                                             else {root.cursor=c.timeline_start;root.previewRequested(c.source_id,c.title,c.source_in)}
                                         }
                                         onCanceled:clipBox.offset=0
                                     }
                                     MouseArea{anchors.fill:parent;acceptedButtons:Qt.RightButton;onClicked:{root.selected=clipBox.modelData.id;root.activeTrack=row.modelData.id;clipMenu.popup()}}
+                                    Repeater{model:["left","right"];delegate:Rectangle{id:edgeHandle;required property string modelData;visible:clipBox.width>=16&&!row.modelData.locked;width:6;height:clipBox.height;x:modelData==="left"?0:clipBox.width-width;color:edgeDrag.containsMouse||edgeDrag.pressed?"#e8ffff":"#ffffff55";z:4
+                                        MouseArea{id:edgeDrag;anchors.fill:parent;hoverEnabled:true;cursorShape:Qt.SizeHorCursor;property real origin:0;onPressed:mouse=>{root.pauseRequested();root.selected=clipBox.modelData.id;root.activeTrack=row.modelData.id;origin=mapToItem(lane,mouse.x,mouse.y).x}
+                                            onPositionChanged:mouse=>{if(!pressed)return;let d=mapToItem(lane,mouse.x,mouse.y).x-origin;if(edgeHandle.modelData==="left")clipBox.trimLeft=Math.min((clipBox.modelData.source_out-clipBox.modelData.source_in)*root.pixelsPerSecond-4,d);else clipBox.trimRight=Math.max(4-(clipBox.modelData.source_out-clipBox.modelData.source_in)*root.pixelsPerSecond,d)}
+                                            onReleased:{let d=(edgeHandle.modelData==="left"?clipBox.trimLeft:clipBox.trimRight)/root.pixelsPerSecond;clipBox.trimLeft=0;clipBox.trimRight=0;if(Math.abs(d)>0.001)root.trimClip(row.modelData.id,clipBox.modelData.id,edgeHandle.modelData,d)}
+                                            onCanceled:{clipBox.trimLeft=0;clipBox.trimRight=0}
+                                        }
+                                    }}
                                 }
                             }
                         }
                     }
                 }
-                Rectangle{x:125+root.cursor*root.pixelsPerSecond;y:0;width:1;height:parent.height;color:backend.lightTheme?"#2864af":"#e9f4f4";z:10}
+                Rectangle{x:125+root.cursor*root.pixelsPerSecond;y:0;width:1;height:parent.height;color:backend.lightTheme?"#2864af":"#e9f4f4";z:10;Rectangle{anchors.horizontalCenter:parent.horizontalCenter;width:9;height:8;radius:2;color:parent.color}}
             }
         }
         RowLayout {
