@@ -48,9 +48,9 @@ class MainScreenContracts(unittest.TestCase):
         self.assertIn("propertyboolrequestInFlight:false", compact)
         self.assertIn("propertybooldialogOpened:false", compact)
         self.assertIn("if(!dialogOpened||!token||!requestPending||requestSent||requestInFlight)return", compact)
-        self.assertIn('requestPending=false;requestSent=true;requestInFlight=true;postRequestToken=token', compact)
-        self.assertIn('functiononCameraQueued(t,id){if(t===root.postRequestToken){root.requestInFlight=false;root.postRequestToken="";}', compact)
-        self.assertIn("if(t!==root.token||!root.dialogOpened){backend.cancelCamera(id);", compact)
+        self.assertIn('requestPending=falserequestSent=truerequestInFlight=truepostRequestToken=token', compact)
+        self.assertIn('functiononCameraQueued(t,id){if(t===root.postRequestToken){root.requestInFlight=falseroot.postRequestToken=""}', compact)
+        self.assertIn("if(t!==root.token||!root.dialogOpened){backend.cancelCamera(id)", compact)
         self.assertIn("if(root.dialogOpened&&root.requestPending)Qt.callLater(function(){root.requestFrame()})", compact)
         closed = compact.split("onClosed:{", 1)[1].split("onAccepted:", 1)[0]
         self.assertNotIn("requestInFlight=false", closed)
