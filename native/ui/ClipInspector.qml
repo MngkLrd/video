@@ -11,7 +11,7 @@ Rectangle {
     readonly property bool video:!!selection&&selection.track.type==="video"
     readonly property bool maskable:!!selection&&["video","effects"].includes(selection.track.type)
     readonly property bool editable:maskable&&!selection.track.locked
-    color:"#202329";radius:8;border.color:"#343941"
+    color:(backend.lightTheme ? "#ffffff" : "#202329");radius:8;border.color:(backend.lightTheme ? "#c6cfdd" : "#343941")
     function patch(p){if(editable)timeline.patchClip(clipData.id,p)}
     function val(key,fallback){return clipData[key]===undefined?fallback:clipData[key]}
     function setWebcam(p){patch({webcam:Object.assign({enabled:true,crop:{x:0,y:0,w:.25,h:.25},position:"top-right",size:.28,mask_original:true},clipData.webcam||{},p)})}
@@ -20,14 +20,14 @@ Rectangle {
     function addKey(i){let ms=timeline.clone(clipData.masks||[]),m=ms[i];if(!m)return;let at=Math.max(0,Math.min(timeline.endOf(clipData)-clipData.timeline_start,timeline.cursor-clipData.timeline_start)),keys=m.keyframes||[];if(keys.length>=200)return;keys=keys.filter(k=>Math.abs(k.t-at)>.017);keys.push({t:timeline.frame(at),x:m.x,y:m.y,w:m.w,h:m.h});keys.sort((a,b)=>a.t-b.t);m.keyframes=keys;patch({masks:ms})}
     function removeMask(i){let ms=timeline.clone(clipData.masks||[]);if(selection&&selection.track.type==="effects"&&ms.length===1){timeline.message="Удалите клип эффекта целиком.";return}ms.splice(i,1);patch({masks:ms})}
     component NumberField: SpinBox { editable:true; Layout.fillWidth:true }
-    component Caption: Label {font.pixelSize:12;color:"#a1a9b5"}
+    component Caption: Label {font.pixelSize:12;color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
     ScrollView {
         anchors.fill:parent;anchors.margins:10;clip:true;contentWidth:availableWidth
         ColumnLayout {
             width:parent.width;spacing:7
             Label{text:root.maskable?(root.section===1?"Вебкамера":root.section===2?"Маски":"Видео · настройки"):"Выберите клип";font.bold:true;font.pixelSize:16}
             Label{text:root.clipData.title||"";Layout.fillWidth:true;elide:Text.ElideRight}
-            Label{visible:!root.maskable;text:"Выберите видеоклип на монтажной шкале. Для аудиомикшера откройте инструмент «Звук».";wrapMode:Text.WordWrap;Layout.fillWidth:true;color:"#a1a9b5"}
+            Label{visible:!root.maskable;text:"Выберите видеоклип на монтажной шкале. Для аудиомикшера откройте инструмент «Звук».";wrapMode:Text.WordWrap;Layout.fillWidth:true;color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
             GridLayout {
                 visible:root.video&&root.section===0;enabled:root.editable;columns:2;Layout.fillWidth:true
                 Caption{text:"Название клипа"}

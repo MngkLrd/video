@@ -63,7 +63,7 @@ Item {
         RowLayout{
             Layout.fillWidth:true;Layout.fillHeight:true;spacing:12
             Rectangle{
-                Layout.preferredWidth:390;Layout.minimumWidth:300;Layout.fillHeight:true;color:"#20242b";radius:6;border.color:"#343b45"
+                Layout.preferredWidth:390;Layout.minimumWidth:300;Layout.fillHeight:true;color:(backend.lightTheme ? "#ffffff" : "#20242b");radius:6;border.color:(backend.lightTheme ? "#c6cfdd" : "#343b45")
                 ScrollView{
                     anchors.fill:parent;anchors.margins:12;clip:true;contentWidth:availableWidth
                     ColumnLayout{
@@ -88,7 +88,7 @@ Item {
                         CheckBox{id:approved;visible:root.tool===3;text:"Только одобренные"}
                         CheckBox{id:semantic;visible:root.tool===3;text:"Проверка Qwen"}
                         StudioButton{Layout.fillWidth:true;text:root.tool===3?"Сформировать план":root.tool===2?"Найти монологи":"Найти моменты";enabled:root.ready;onClicked:root.submit()}
-                        Label{id:status;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:"#a1a9b5";text:backend.notice}
+                        Label{id:status;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:(backend.lightTheme ? "#4a566a" : "#a1a9b5");text:backend.notice}
                         StudioButton{visible:root.tool===0;Layout.fillWidth:true;text:"Проверить выбранные ("+root.picked.length+")";enabled:root.ready&&root.picked.length>0;onClicked:backend.analysisJob("refine-candidates",{source_id:root.source.id,candidate_ids:root.picked,whisper_model:whisper.currentText,language:language.currentText})}
                         StudioButton{visible:root.tool===0;Layout.fillWidth:true;text:"Экспорт выбранных Shorts";enabled:root.ready&&root.picked.length>0;onClicked:{
                             let clips=root.rows.filter(v=>root.picked.includes(v.id)).map(v=>({id:v.id,start:v.start,end:v.end,title:v.title}))
@@ -99,7 +99,7 @@ Item {
                 }
             }
             Rectangle{
-                Layout.fillWidth:true;Layout.fillHeight:true;color:"#20242b";radius:6;border.color:"#343b45"
+                Layout.fillWidth:true;Layout.fillHeight:true;color:(backend.lightTheme ? "#ffffff" : "#20242b");radius:6;border.color:(backend.lightTheme ? "#c6cfdd" : "#343b45")
                 ColumnLayout{
                     anchors.fill:parent;anchors.margins:12;spacing:8
                     RowLayout{Layout.fillWidth:true;Label{Layout.fillWidth:true;font.bold:true;text:root.tool===3?"Монтажный план":"Найденные эпизоды · "+root.rows.length}StudioCombo{id:decisionFilter;visible:root.tool===2;model:["Все","Непроверенные","Одобренные","Отклонённые"]}}
@@ -109,13 +109,13 @@ Item {
                         delegate:Rectangle{
                             id:tile
                             required property var modelData
-                            width:ListView.view.width;implicitHeight:body.implicitHeight+16;height:implicitHeight;radius:5;color:"#282e37"
+                            width:ListView.view.width;implicitHeight:body.implicitHeight+16;height:implicitHeight;radius:5;color:(backend.lightTheme ? "#edf1f7" : "#282e37")
                             ColumnLayout{
                                 id:body
                                 anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top;anchors.margins:8;spacing:4
                                 RowLayout{Layout.fillWidth:true;CheckBox{visible:root.tool===0;checked:root.picked.includes(tile.modelData.id);onClicked:root.toggle(tile.modelData.id,checked)}
                                     Image{visible:root.tool!==3&&tile.modelData.kind==="highlight";Layout.preferredWidth:100;Layout.preferredHeight:56;source:visible?backend.highlightFrame(tile.modelData.id):"";fillMode:Image.PreserveAspectFit;asynchronous:true}
-                                    ColumnLayout{Layout.fillWidth:true;Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;font.bold:true;text:tile.modelData.title||(tile.modelData.kind==="monologue"?"Речевой эпизод":"Момент")}Label{text:Number(tile.modelData.start||0).toFixed(1)+" – "+Number(tile.modelData.end||0).toFixed(1)+" с"+(tile.modelData.score!==undefined?" · "+Math.round(tile.modelData.score)+"/100":"");color:"#a1a9b5"}}
+                                    ColumnLayout{Layout.fillWidth:true;Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;font.bold:true;text:tile.modelData.title||(tile.modelData.kind==="monologue"?"Речевой эпизод":"Момент")}Label{text:Number(tile.modelData.start||0).toFixed(1)+" – "+Number(tile.modelData.end||0).toFixed(1)+" с"+(tile.modelData.score!==undefined?" · "+Math.round(tile.modelData.score)+"/100":"");color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}}
                                 }
                                 Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;maximumLineCount:4;elide:Text.ElideRight;text:tile.modelData.transcript||tile.modelData.reason||"";visible:text!==""}
                                 RowLayout{

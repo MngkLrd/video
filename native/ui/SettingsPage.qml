@@ -6,7 +6,8 @@ import QtQuick.Dialogs
 Rectangle {
     id:root
     property bool active:false
-    color:"#202329";radius:12;border.color:"#343941"
+    signal resetLayoutRequested()
+    color:(backend.lightTheme ? "#ffffff" : "#202329");radius:12;border.color:(backend.lightTheme ? "#c6cfdd" : "#343941")
     function apply(){
         let p=backend.settings;if(!p.output_dir)return
         folder.text=p.output_dir
@@ -24,6 +25,9 @@ Rectangle {
         ColumnLayout{
             width:Math.min(parent.width,800);spacing:12
             Label{text:"Настройки";font.pixelSize:23;font.bold:true}
+            Label{text:"Интерфейс";font.bold:true;font.pixelSize:17}
+            RowLayout{Layout.fillWidth:true;Label{text:"Тема оформления";Layout.fillWidth:true}StudioCombo{model:["Тёмная","Светлая"];currentIndex:backend.lightTheme?1:0;onActivated:backend.saveUiPreferences({theme:currentIndex?"light":"dark"})}}
+            StudioButton{text:"Сбросить размеры панелей";onClicked:root.resetLayoutRequested()}
             Label{text:"Экспорт";font.bold:true;font.pixelSize:17}
             RowLayout{
                 Layout.fillWidth:true
@@ -55,8 +59,8 @@ Rectangle {
                 Button{text:"Импорт";enabled:backend.connected;onClicked:backend.openFolder("imports","")}
                 Button{text:"Данные и логи";enabled:backend.connected;onClicked:backend.openFolder("data","")}
             }
-            Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Нативный редактор использует отдельный локальный черновик. Старый WebView-редактор не изменён. Последние параметры AI-нарезки сохраняются отдельно от глобальных настроек.";color:"#a1a9b5"}
-            Label{text:"Clipper Native · 0.50.0 Alpha 7.6";color:"#a1a9b5"}
+            Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Нативный редактор использует отдельный локальный черновик. Старый WebView-редактор не изменён. Последние параметры AI-нарезки сохраняются отдельно от глобальных настроек.";color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
+            Label{text:"Clipper Native · 0.50.0 Alpha 7.7";color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
         }
     }
 }

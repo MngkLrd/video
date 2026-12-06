@@ -61,3 +61,6 @@ Fix Subtitle Studio QML inline AudioOutput syntax. Restore Live Scout health and
 
 ## Alpha 7.6
 Native preview transition scheduler follows the FFmpeg renderer's automatic eligibility, exact FPS quantisation, outgoing held frames and dip fades. Shared pure JS mask interpolation and summed per-track peak estimates, monotonic playback clock, frame stepping and source FPS seek targets. CI compares three transition scenarios directly against Python project_transitions. Still draft Qt decoding: not frame-accurate on all codecs, mask feather/ellipse and DSP are not exact live, real hardware performance not measured.
+
+## Alpha 7.7
+Restored light/dark workspace themes using the original 0.41.3 CSS light palette; primary pages and shared controls respond to the theme. Media, subtitles and effect colors remain independent of UI theme. Native-only JSON preferences persist theme and panel visibility/size atomically. Reset layout in Settings. CI captures production/editor/AI in both themes. Full visual equivalence and real media preview are not claimed.

@@ -6,9 +6,9 @@ import QtQuick.Dialogs
 
 Rectangle {
     id: root
-    color: "#171a1f"
+    color: (backend.lightTheme ? "#e9edf3" : "#171a1f")
     radius: 8
-    border.color: "#343941"
+    border.color: (backend.lightTheme ? "#c6cfdd" : "#343941")
     signal previewRequested(string sourceId, string name, real seconds)
     readonly property bool canExport:backend.connected&&!backend.busy&&!backend.recording&&!exportToken&&!sidecarsStale&&tracks.some(t=>t.type==="video"&&t.clips.length)
     function openImport(){if(backend.connected&&!backend.busy)mediaDialog.open()}
@@ -461,7 +461,7 @@ Rectangle {
             StudioCombo {id:media;Layout.fillWidth:true;model:backend.sources.filter(s=>s.local_path&&s.duration>0);textRole:"name";valueRole:"id"}
             StudioButton {text:"+ Видео";enabled:!!media.currentValue;onClicked:root.addSource(root.source(media.currentValue),false)}
             StudioButton {text:"+ Звук";enabled:!!media.currentValue;onClicked:root.addSource(root.source(media.currentValue),true)}
-            Label{text:root.tracks.length+" дорожки · "+root.duration.toFixed(1)+" с";color:"#a1a9b5"}
+            Label{text:root.tracks.length+" дорожки · "+root.duration.toFixed(1)+" с";color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
         }
         Flow {
             Layout.fillWidth:true;Layout.preferredHeight:implicitHeight;spacing:4
@@ -493,13 +493,13 @@ Rectangle {
             Item {
                 width:scroll.contentWidth;height:scroll.contentHeight
                 Rectangle {
-                    x:125;width:parent.width-125;height:25;color:"#242930"
+                    x:125;width:parent.width-125;height:25;color:(backend.lightTheme ? "#edf1f7" : "#242930")
                     Repeater {
                         model:Math.min(2000,Math.ceil(parent.width/(root.pixelsPerSecond*(root.pixelsPerSecond<8?30:root.pixelsPerSecond<25?5:1))))
                         delegate:Label {
                             required property int index
                             property int step:root.pixelsPerSecond<8?30:root.pixelsPerSecond<25?5:1
-                            x:index*step*root.pixelsPerSecond+2;y:3;text:(index*step)+"с";font.pixelSize:11;color:"#9fa8b5"
+                            x:index*step*root.pixelsPerSecond+2;y:3;text:(index*step)+"с";font.pixelSize:11;color:(backend.lightTheme ? "#627088" : "#9fa8b5")
                         }
                     }
                     MouseArea{anchors.fill:parent;onClicked:mouse=>root.seek(mouse.x/root.pixelsPerSecond)}
@@ -512,7 +512,7 @@ Rectangle {
                         required property var modelData
                         x:0;y:27+index*48;width:parent.width;height:46
                         Rectangle {
-                            width:123;height:46;color:root.activeTrack===row.modelData.id?"#34424a":"#252a31";radius:4
+                            width:123;height:46;color:root.activeTrack===row.modelData.id?(backend.lightTheme ? "#dce8fa" : "#34424a"):(backend.lightTheme ? "#edf1f7" : "#252a31");radius:4
                             MouseArea{anchors.fill:parent;acceptedButtons:Qt.LeftButton|Qt.RightButton;onClicked:mouse=>{root.activeTrack=row.modelData.id;if(mouse.button===Qt.RightButton){root.menuTrack=row.modelData.id;trackMenu.popup()}}}
                             Column {
                                 anchors.fill:parent;anchors.margins:4
@@ -527,8 +527,8 @@ Rectangle {
                         }
                         Rectangle {
                             id: lane
-                            x:125;width:parent.width-125;height:46;color:"#20242b";radius:3
-                            Label{anchors.left:parent.left;anchors.leftMargin:8;anchors.verticalCenter:parent.verticalCenter;visible:row.modelData.clips.length===0;text:row.modelData.type==="effects"?"Добавьте общую маску":"Выберите материал и добавьте на дорожку";font.pixelSize:11;color:"#8994a4"}
+                            x:125;width:parent.width-125;height:46;color:(backend.lightTheme ? "#ffffff" : "#20242b");radius:3
+                            Label{anchors.left:parent.left;anchors.leftMargin:8;anchors.verticalCenter:parent.verticalCenter;visible:row.modelData.clips.length===0;text:row.modelData.type==="effects"?"Добавьте общую маску":"Выберите материал и добавьте на дорожку";font.pixelSize:11;color:(backend.lightTheme ? "#627088" : "#8994a4")}
                             DropArea{anchors.fill:parent;enabled:!row.modelData.locked&&row.modelData.type!=="effects";onDropped:function(drop){let id=drop.getDataAsString("application/x-clipper-source-id");let s=root.source(id);if(!s)return;root.addSegment(s,0,Math.min(s.duration,s.kind==="editor_image"?5:14400),row.modelData.type==="audio",root.snapTime(drop.x/root.pixelsPerSecond,""),row.modelData.id);drop.acceptProposedAction()}}
                             MouseArea{anchors.fill:parent;onClicked:mouse=>{root.activeTrack=row.modelData.id;root.seek(mouse.x/root.pixelsPerSecond)}}
                             Repeater {
@@ -552,7 +552,7 @@ Rectangle {
                                         showWaveform:root.showWaveforms
                                         showThumbnail:root.showThumbnails
                                     }
-                                    Label{anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top;anchors.margins:4;text:clipBox.modelData.title||"Клип";elide:Text.ElideRight;font.pixelSize:11;style:Text.Outline;styleColor:"#1b2736"}
+                                    Label{anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top;anchors.margins:4;text:clipBox.modelData.title||"Клип";elide:Text.ElideRight;font.pixelSize:11;color:"#ffffff";style:Text.Outline;styleColor:"#1b2736"}
                                     MouseArea {
                                         anchors.fill:parent;acceptedButtons:Qt.LeftButton;enabled:!row.modelData.locked;cursorShape:Qt.OpenHandCursor
                                         property real startGlobal:0
@@ -571,7 +571,7 @@ Rectangle {
                         }
                     }
                 }
-                Rectangle{x:125+root.cursor*root.pixelsPerSecond;y:0;width:1;height:parent.height;color:"#e9f4f4";z:10}
+                Rectangle{x:125+root.cursor*root.pixelsPerSecond;y:0;width:1;height:parent.height;color:backend.lightTheme?"#2864af":"#e9f4f4";z:10}
             }
         }
         RowLayout {
@@ -589,7 +589,7 @@ Rectangle {
         }
         RowLayout {
             Layout.fillWidth:true
-            Label{Layout.fillWidth:true;text:root.sidecarsStale?"Таймкоды субтитров/цензуры устарели. Отмените правки или удалите эти данные из проекта.":root.message||"Черновой предпросмотр; точные DSP и эффекты при экспорте.";font.pixelSize:11;color:root.sidecarsStale?"#e8b17b":"#a1a9b5";elide:Text.ElideRight}
+            Label{Layout.fillWidth:true;text:root.sidecarsStale?"Таймкоды субтитров/цензуры устарели. Отмените правки или удалите эти данные из проекта.":root.message||"Черновой предпросмотр; точные DSP и эффекты при экспорте.";font.pixelSize:11;color:root.sidecarsStale?(backend.lightTheme ? "#87500c" : "#e8b17b"):(backend.lightTheme ? "#4a566a" : "#a1a9b5");elide:Text.ElideRight}
             StudioButton {visible:root.sidecarsStale;text:"Убрать субтитры/цензуру";onClicked:clearSidecars.open()}
         }
     }

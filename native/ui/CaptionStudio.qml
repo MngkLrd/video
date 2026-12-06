@@ -60,7 +60,7 @@ ScrollView {
             StudioButton {text:"Распознать";enabled:backend.connected&&!root.timeline.speechToken&&root.timeline.duration>0;onClicked:root.timeline.requestSpeech("captions",whisper.currentText)}
             StudioButton {text:"Автоцензура";enabled:backend.connected&&!root.timeline.speechToken&&root.timeline.duration>0;onClicked:root.timeline.requestSpeech("censor",whisper.currentText)}
         }
-        Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:root.timeline.speechStatus||"Whisper анализирует аудиомикс проекта.";color:"#a1a9b5"}
+        Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:root.timeline.speechStatus||"Whisper анализирует аудиомикс проекта.";color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
         StudioButton {text:"Отменить анализ";visible:!!root.timeline.speechJob;onClicked:backend.cancel(root.timeline.speechJob)}
         RowLayout{
             StudioButton {text:"Импорт SRT";enabled:root.timeline.duration>0;onClicked:(root.timeline.subtitles.cues||[]).length?replaceSrt.open():srtImport.open()}
@@ -111,7 +111,7 @@ ScrollView {
                 width:ListView.view.width
                 ColumnLayout{
                     Layout.fillWidth:true
-                    Label{text:modelData.start.toFixed(2)+"–"+modelData.end.toFixed(2)+" с";font.pixelSize:11;color:"#a1a9b5"}
+                    Label{text:modelData.start.toFixed(2)+"–"+modelData.end.toFixed(2)+" с";font.pixelSize:11;color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
                     Label{text:modelData.text;Layout.fillWidth:true;elide:Text.ElideRight}
                 }
                 StudioButton {text:"Правка";onClicked:root.edit(index)}

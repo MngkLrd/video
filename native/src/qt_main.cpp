@@ -135,10 +135,13 @@ class Backend final : public QObject {
     Q_PROPERTY(bool dspBusy READ dspBusy NOTIFY dspChanged)
     Q_PROPERTY(bool dspPlaying READ dspPlaying NOTIFY dspChanged)
     Q_PROPERTY(bool connected READ connected NOTIFY stateChanged)
+    Q_PROPERTY(QVariantMap uiPreferences READ uiPreferences NOTIFY uiPreferencesChanged)
+    Q_PROPERTY(bool lightTheme READ lightTheme NOTIFY uiPreferencesChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
     Q_PROPERTY(QString notice READ notice NOTIFY noticeChanged)
 public:
     explicit Backend(QUrl base, QObject *parent = nullptr) : QObject(parent), base_(base), net_(this) {
+        loadUiPreferences();
         net_.setProxy(QNetworkProxy(QNetworkProxy::NoProxy));
         dspPlayer_.setAudioOutput(&dspOutput_);
         connect(&dspPlayer_,&QMediaPlayer::playbackStateChanged,this,[this]{emit dspChanged();});
@@ -574,6 +577,17 @@ public:
     Q_INVOKABLE void unpin(const QString &id) {
         mutate("/api/library/unpin", {{"source_id",id},{"confirmed",true}});
     }
+    QVariantMap uiPreferences()const{return uiPreferences_;}
+    bool lightTheme()const{return uiPreferences_.value("theme").toString()=="light";}
+    Q_INVOKABLE void saveUiPreferences(const QVariantMap&patch){
+        auto next=uiPreferences_;for(auto it=patch.cbegin();it!=patch.cend();++it)next.insert(it.key(),it.value());
+        next=checkedUiPreferences(next);if(next==uiPreferences_)return;
+        auto path=uiPreferencesPath();if(!path.isEmpty()){
+            auto bytes=QJsonDocument(QJsonObject::fromVariantMap(next)).toJson(QJsonDocument::Compact);QSaveFile file(path);
+            if(!file.open(QIODevice::WriteOnly)||file.write(bytes)!=bytes.size()||!file.commit()){setNotice("Не удалось сохранить настройки интерфейса.");return;}
+        }
+        uiPreferences_=next;emit uiPreferencesChanged();
+    }
     Q_INVOKABLE void restartPreviewClock(){previewClock_.start();}
     Q_INVOKABLE double previewClockSeconds()const{return previewClock_.isValid()?previewClock_.elapsed()/1000.0:0.;}
     Q_INVOKABLE QString localFolder(const QUrl &url) const { return url.isLocalFile() ? url.toLocalFile() : QString(); }
@@ -581,6 +595,7 @@ signals:
     void stateChanged();
     void settingsChanged();
     void productionPreferencesChanged();
+    void uiPreferencesChanged();
     void liveChanged();
     void liveRecoveryPreview(QString token,QVariantMap result,QString error);
     void productionPlanReady(QString id,QVariantMap plan,QString error);
@@ -613,6 +628,14 @@ signals:
 private:
     static bool validId(const QString&id){return QRegularExpression("^[a-f0-9]{12}$").match(id).hasMatch();}
     void finishLive(const QString &message){liveBusy_=false;liveNotice_=message;emit liveChanged();refreshLive();}
+    QVariantMap checkedUiPreferences(const QVariantMap&raw)const{
+        QVariantMap p; p["theme"]=raw.value("theme").toString()=="light"?QStringLiteral("light"):QStringLiteral("dark");
+        auto bounded=[&](const QString&key,double fallback,double low,double high){bool ok=false;double v=raw.value(key).toDouble(&ok);return ok&&std::isfinite(v)?std::clamp(v,low,high):fallback;};
+        p["media_width"]=bounded("media_width",220,170,700);p["inspector_width"]=bounded("inspector_width",330,230,800);p["timeline_ratio"]=bounded("timeline_ratio",.30,.22,.62);
+        p["media_visible"]=raw.value("media_visible",true).toBool();p["inspector_visible"]=raw.value("inspector_visible",true).toBool();return p;
+    }
+    QString uiPreferencesPath()const{auto dir=qEnvironmentVariable("CLIPPER_NATIVE_DATA_DIR");return dir.isEmpty()||!QDir(dir).exists()?QString():QDir(dir).filePath("native-ui-preferences.json");}
+    void loadUiPreferences(){QVariantMap raw;auto path=uiPreferencesPath();if(!path.isEmpty()){QFile file(path);if(file.open(QIODevice::ReadOnly)&&file.size()<=32768)raw=QJsonDocument::fromJson(file.readAll()).object().toVariantMap();}uiPreferences_=checkedUiPreferences(raw);}
     QString nativeDraftPath() const {
         const auto dir=qEnvironmentVariable("CLIPPER_NATIVE_DATA_DIR");
         if(dir.isEmpty()||!QDir(dir).exists())return {};
@@ -673,6 +696,7 @@ private:
             done(o, error);
         });
     }
+    QVariantMap uiPreferences_;
     QVariantMap settings_,productionPreferences_,liveDetail_,liveBrowser_,liveCapabilities_;
     QVariantList liveSessions_;
     QString liveSelected_,liveNotice_;
@@ -742,13 +766,21 @@ int main(int argc, char **argv) {
             if(!varied)return false;
             return img.save(QDir(dir).filePath(name+".png"),"PNG");
         };
-        QTimer::singleShot(1200,&app,[&app,window,capture]{
+        QTimer::singleShot(1200,&app,[&app,&backend,window,capture]{
             if(!capture("01-production")){app.exit(4);return;}
             window->setProperty("page",2);
-            QTimer::singleShot(1200,&app,[&app,window,capture]{
+            QTimer::singleShot(1200,&app,[&app,&backend,window,capture]{
                 if(!capture("02-editor")){app.exit(4);return;}
                 window->setProperty("page",4);
-                QTimer::singleShot(900,&app,[&app,capture]{app.exit(capture("03-ai")?0:4);});
+                QTimer::singleShot(900,&app,[&app,&backend,window,capture]{
+                    if(!capture("03-ai")){app.exit(4);return;}
+                    backend.saveUiPreferences({{"theme",QStringLiteral("light")}});window->setProperty("page",0);
+                    QTimer::singleShot(900,&app,[&app,window,capture]{
+                        if(!capture("04-production-light")){app.exit(4);return;}window->setProperty("page",2);
+                        QTimer::singleShot(900,&app,[&app,window,capture]{if(!capture("05-editor-light")){app.exit(4);return;}window->setProperty("page",4);
+                            QTimer::singleShot(900,&app,[&app,capture]{app.exit(capture("06-ai-light")?0:4);});});
+                    });
+                });
             });
         });
     } else if (smoke) QTimer::singleShot(500, &app,[&app,&engine]{QVariant result;bool ok=QMetaObject::invokeMethod(engine.rootObjects().first(),"uiSmoke",Q_RETURN_ARG(QVariant,result));app.exit(ok&&result.toBool()?0:6);});

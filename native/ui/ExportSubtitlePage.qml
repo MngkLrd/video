@@ -73,15 +73,15 @@ Item {
     QtObject{id:previewTimeline;property var subtitles:({design:root.design,cues:root.cues});property real cursor:player.position/1000;property string captionAnchor:"export";function timingSignature(){return "export"}}
     ColumnLayout{
         anchors.fill:parent;spacing:10
-        RowLayout{Layout.fillWidth:true;Label{text:"Субтитры готовых видео";font.pixelSize:24;font.bold:true;Layout.fillWidth:true}Label{text:root.dirty?"Несохранённые изменения":"";color:"#e8b17b"}}
+        RowLayout{Layout.fillWidth:true;Label{text:"Субтитры готовых видео";font.pixelSize:24;font.bold:true;Layout.fillWidth:true}Label{text:root.dirty?"Несохранённые изменения":"";color:(backend.lightTheme ? "#87500c" : "#e8b17b")}}
         RowLayout{Layout.fillWidth:true
             StudioCombo{id:results;Layout.fillWidth:true;model:backend.exports.map(e=>({id:e.id,name:e.name||e.title||e.id}));textRole:"name";valueRole:"id";currentIndex:model.findIndex(e=>e.id===root.exportId);displayText:currentIndex<0?"Выберите экспорт":currentText;onActivated:root.askSwitch(String(currentValue))}
             StudioButton{text:"Загрузить";enabled:!root.saving&&!root.loading&&!root.dirty&&!!root.exportId;onClicked:root.load()}
             StudioButton{text:"Сохранить SRT";enabled:root.dirty&&root.loaded&&!root.saving;onClicked:root.save()}
             StudioButton{text:"Пересобрать MP4";enabled:root.loaded&&!root.dirty&&!root.saving&&root.sidecarExists&&root.cues.length>0&&backend.connected&&!backend.busy;onClicked:root.cleanAvailable?root.render():renderWarning.open()}
         }
-        Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:root.notice;color:"#a1a9b5"}
-        Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;visible:root.loaded&&!root.cleanAvailable;text:"Чистый мастер отсутствует. Предпросмотр показывает опубликованное видео; старый вшитый текст нельзя удалить.";color:"#e8b17b"}
+        Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:root.notice;color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
+        Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;visible:root.loaded&&!root.cleanAvailable;text:"Чистый мастер отсутствует. Предпросмотр показывает опубликованное видео; старый вшитый текст нельзя удалить.";color:(backend.lightTheme ? "#87500c" : "#e8b17b")}
         RowLayout{
             Layout.fillWidth:true;Layout.fillHeight:true;spacing:12
             ColumnLayout{
@@ -90,7 +90,7 @@ Item {
                     Layout.fillWidth:true;Layout.fillHeight:true;color:"#11151b";radius:6
                     VideoOutput{id:video;anchors.fill:parent;fillMode:VideoOutput.PreserveAspectFit}
                     CaptionOverlay{timeline:previewTimeline;visible:root.loaded&&root.showOverlay&&root.cleanAvailable;x:video.contentRect.x;y:video.contentRect.y;width:video.contentRect.width;height:video.contentRect.height}
-                    Label{anchors.centerIn:parent;visible:!root.loaded;text:"Выберите готовое видео"}
+                    Label{anchors.centerIn:parent;visible:!root.loaded;text:"Выберите готовое видео";color:"#e5e8ed"}
                 }
                 RowLayout{Layout.fillWidth:true;StudioButton{text:player.playbackState===MediaPlayer.PlayingState?"Пауза":"Play";enabled:root.loaded;onClicked:player.playbackState===MediaPlayer.PlayingState?player.pause():player.play()}
                     Slider{Layout.fillWidth:true;from:0;to:Math.max(1,player.duration);value:player.position;onMoved:player.position=value}
@@ -99,7 +99,7 @@ Item {
                 RowLayout{Layout.fillWidth:true;CheckBox{text:"Предпросмотр нового текста";checked:root.showOverlay;enabled:root.cleanAvailable;onClicked:root.showOverlay=checked}Item{Layout.fillWidth:true}Label{text:"Качество"}StudioCombo{id:quality;model:["Быстро","Баланс","Высокое"];currentIndex:1}}
             }
             Rectangle{
-                Layout.preferredWidth:Math.min(root.width*.46,570);Layout.minimumWidth:360;Layout.fillHeight:true;color:"#20242b";radius:6;border.color:"#343b45"
+                Layout.preferredWidth:Math.min(root.width*.46,570);Layout.minimumWidth:360;Layout.fillHeight:true;color:(backend.lightTheme ? "#ffffff" : "#20242b");radius:6;border.color:(backend.lightTheme ? "#c6cfdd" : "#343b45")
                 ColumnLayout{
                     anchors.fill:parent;anchors.margins:10;spacing:8
                     RowLayout{Layout.fillWidth:true;StudioButton{text:"+ Реплика";enabled:root.loaded&&!root.saving;onClicked:root.edit(-1)}StudioButton{text:"Импорт SRT";enabled:root.loaded&&!root.saving;onClicked:root.cues.length?replaceDialog.open():importFile.open()}StudioButton{text:"Экспорт SRT";enabled:root.cues.length>0;onClicked:saveFile.open()}}
@@ -120,7 +120,7 @@ Item {
                             id:cueTile
                             required property int index
                             required property var modelData
-                            width:ListView.view.width;height:Math.max(76,cueBody.implicitHeight+12);radius:4;color:player.position/1000>=modelData.start&&player.position/1000<modelData.end?"#30486a":"#292e36"
+                            width:ListView.view.width;height:Math.max(76,cueBody.implicitHeight+12);radius:4;color:player.position/1000>=modelData.start&&player.position/1000<modelData.end?(backend.lightTheme ? "#dce8fa" : "#30486a"):(backend.lightTheme ? "#edf1f7" : "#292e36")
                             ColumnLayout{id:cueBody;anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top;anchors.margins:6
                                 RowLayout{Layout.fillWidth:true;Label{Layout.fillWidth:true;text:Number(cueTile.modelData.start).toFixed(2)+" – "+Number(cueTile.modelData.end).toFixed(2)+" с"}StudioButton{text:"К кадру";onClicked:player.position=cueTile.modelData.start*1000}StudioButton{text:"Правка";enabled:!root.saving;onClicked:root.edit(cueTile.index)}StudioButton{text:"Удалить";enabled:!root.saving;onClicked:{let a=root.clone(root.cues);a.splice(cueTile.index,1);root.cues=a;root.dirty=true}}}
                                 Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:cueTile.modelData.text}

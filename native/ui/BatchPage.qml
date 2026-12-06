@@ -36,7 +36,7 @@ Rectangle{
         onAccepted:root.savePreset(update)
         ColumnLayout{width:360;StudioField{id:presetName;Layout.fillWidth:true;placeholderText:"Название";maximumLength:40}CheckBox{id:sourceScope;text:"Для выбранного источника";enabled:!web.checked&&!savePresetDialog.update&&!!src.currentValue}CheckBox{id:makeDefault;text:"По умолчанию"}}
     }
-    color:"#20242b";radius:6;border.color:"#343b45"
+    color:(backend.lightTheme ? "#ffffff" : "#20242b");radius:6;border.color:(backend.lightTheme ? "#c6cfdd" : "#343b45")
     FileDialog{id:importFile;title:"Добавить видео";nameFilters:["Видео (*.mp4 *.mkv *.mov *.webm *.avi *.ts)"];onAccepted:backend.importLocal(selectedFile)}
     ColumnLayout{anchors.fill:parent;anchors.margins:16;spacing:12
         RowLayout{Layout.fillWidth:true;Label{text:"Пакетная нарезка";font.pixelSize:22;font.bold:true;Layout.fillWidth:true}StudioButton{text:"Редактор";onClicked:root.backToEditor()}}
@@ -69,7 +69,7 @@ Rectangle{
             Object.assign(opts,root.exportOptions())
             status.text="Отправка задачи в очередь";backend.segmentBatch(opts)
         }}
-        Label{id:status;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:"#a1a9b5";text:backend.notice}
+        Label{id:status;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:(backend.lightTheme ? "#4a566a" : "#a1a9b5");text:backend.notice}
         ListView{Layout.fillWidth:true;Layout.fillHeight:true;clip:true;model:backend.jobs.filter(j=>j.kind==="segment_batch");delegate:RowLayout{required property var modelData;width:ListView.view.width;Label{Layout.fillWidth:true;text:modelData.message||modelData.status||"";elide:Text.ElideRight}ProgressBar{from:0;to:100;value:Number(modelData.progress||0)}StudioButton{text:"Папка";enabled:modelData.status==="completed";onClicked:backend.openFolder("job",modelData.id)}StudioButton{text:"Отмена";enabled:["queued","running"].includes(modelData.status);onClicked:backend.cancel(modelData.id)}}}
     }
 }

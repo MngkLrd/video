@@ -30,7 +30,7 @@ ScrollView {
         backend.previewDsp({source_id:c.source_id,start:c.source_in+offset,length:Math.min(15,span-offset),source_start:c.source_in,clip_duration:span,audio_fx:fx,audio_envelope:envelope,volume:c.volume===undefined?1:c.volume,track_db:selection.track.gain_db||0})
     }
     function levelText(n){return n>0?Math.max(-60,20*Math.log10(n)).toFixed(0)+" dBFS":"−∞"}
-    component SmallLabel:Label{font.pixelSize:12;color:"#a1a9b5"}
+    component SmallLabel:Label{font.pixelSize:12;color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
     ColumnLayout {
         width:parent.width;spacing:7
         Label{text:"Аудиомикшер";font.bold:true;font.pixelSize:17}

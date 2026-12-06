@@ -76,6 +76,6 @@ Dialog {
                 }
             }
         }
-        Label{text:root.valid(root.crop)?("Область: "+(root.crop.w*100).toFixed(1)+"% × "+(root.crop.h*100).toFixed(1)+"%"):"Выделите прямоугольник";color:"#a1a9b5"}
+        Label{text:root.valid(root.crop)?("Область: "+(root.crop.w*100).toFixed(1)+"% × "+(root.crop.h*100).toFixed(1)+"%"):"Выделите прямоугольник";color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
     }
 }
