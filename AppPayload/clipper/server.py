@@ -66,7 +66,7 @@ class Application:
             **{k:info[k] for k in ('duration','width','height','size')}, 'fps_num':info.get('fps_num',30), 'fps_den':info.get('fps_den',1), 'audio':int(bool(info.get('audio',False)))})
         return self.repo.get('sources', ident)
 
-    def add_result_source(self, kind: str, ident: str) -> dict:
+    def add_result_source(self, kind: str, ident: str, *, published: bool = False) -> dict:
         if kind == 'export':
             result = self.repo.get_export(ident)
             file_path = result.get('path') if result else None
@@ -81,7 +81,7 @@ class Application:
         # Captioned Shorts edit from the clean master, not the burned publish MP4.
         from .short_captions import editable_master
         master=editable_master(path)
-        if master.is_file() and (master.with_suffix('.srt').is_file() or master.with_suffix('.censor.json').is_file()):
+        if not published and master.is_file() and (master.with_suffix('.srt').is_file() or master.with_suffix('.censor.json').is_file()):
             path=validate_local_path(str(master))
         with self.repo.lock:
             for source in self.repo.all('sources'):
@@ -1048,7 +1048,7 @@ def make_handler(app: Application):
                     return self._json({'ok':True,'id':job_id,'ranges':ranges,
                         'summary':{'count':len(ranges),'duration_seconds':round(sum(x['duration'] for x in ranges),1)}})
                 if path == '/api/sources/from-result':
-                    source=app.add_result_source(str(obj.get('kind','')),str(obj.get('id','')))
+                    source=app.add_result_source(str(obj.get('kind','')),str(obj.get('id','')),published=obj.get('published') is True)
                     media=Path(source['local_path'])
                     subtitle=media.with_suffix('.srt')
                     cues=[];design=None;caption_censor=None

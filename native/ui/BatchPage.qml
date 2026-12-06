@@ -7,6 +7,24 @@ Rectangle{
     signal backToEditor()
     property var crop:null
     property bool active:false
+    property string preferredSource:""
+    property bool selectingSource:false
+    property var planRanges:[]
+    property string planKey:""
+    property string pendingPlan:""
+    property string requestedPlanKey:""
+    property int planSerial:0
+    property string planNotice:""
+    readonly property string currentPlanKey:JSON.stringify([src.currentValue,mode.currentIndex,mins.value,count.value,overlap.value,start.text,end.text])
+    readonly property bool planValid:planKey===currentPlanKey&&planRanges.length>0
+    readonly property var sourceData:backend.sources.find(s=>s.id===src.currentValue)||({})
+    function selectSource(id){preferredSource=String(id||"");syncSource()}
+    function syncSource(){if(!preferredSource)return;let i=src.indexOfValue(preferredSource);if(i>=0){selectingSource=true;src.currentIndex=i;selectingSource=false;preferredSource="";backend.refreshExportPresets(String(src.currentValue||""))}}
+    function openSource(id){crop=null;web.checked=false;start.text="0";end.text="";planRanges=[];planKey="";planNotice="";pendingPlan="";selectSource(id)}
+    function segmentOptions(){let a=Number(start.text),z=end.text.trim()?Number(end.text):null;if(!src.currentValue||!Number.isFinite(a)||a<0||(z!==null&&(!Number.isFinite(z)||z<=a)))return null;let opts={source_id:src.currentValue,split_mode:mode.currentIndex?"count":"duration",segment_seconds:mins.value*60,segment_count:count.value,overlap_seconds:overlap.value,range_start_seconds:a};if(z!==null)opts.range_end_seconds=z;return opts}
+    function previewPlan(){let opts=segmentOptions();if(!opts){planNotice="Проверьте диапазон.";return}requestedPlanKey=currentPlanKey;pendingPlan=String(++planSerial);planNotice="Расчёт частей…";backend.previewBatchPlan(opts,pendingPlan)}
+    function seconds(n){n=Math.max(0,Math.floor(Number(n)||0));return Math.floor(n/60)+":"+String(n%60).padStart(2,"0")}
+    Connections{target:backend;function onStateChanged(){root.syncSource()}function onBatchPlanReady(token,result,error){if(token!==root.pendingPlan)return;root.pendingPlan="";root.planRanges=error?[]:(result.ranges||[]);root.planKey=error?"":root.requestedPlanKey;root.planNotice=error||("Частей: "+root.planRanges.length)}}
     readonly property var selectedPreset:backend.exportPresets.find(p=>p.id===preset.currentValue)||null
     onActiveChanged:if(active)backend.refreshExportPresets(String(src.currentValue||""))
     function exportOptions(){return {aspect:aspect.currentText,quality:["fast","balanced","high"][quality.currentIndex],layout:["original","contain","crop","blur"][layoutMode.currentIndex],subtitle_mode:["none","sidecar","burn"][subs.currentIndex],subtitle_style:style.currentText,whisper_model:wh.currentText,language:lang.currentText,subtitle_position:pos.currentText,gray_tint:gray.checked?strength.value/10:0,mirror:mirror.checked,webcam:{enabled:web.checked,crop:root.crop,position:webPos.currentText,size:webSize.value/100,mask_original:maskOriginal.checked,split_screen:split.checked}}}
@@ -41,7 +59,8 @@ Rectangle{
     ColumnLayout{anchors.fill:parent;anchors.margins:16;spacing:12
         RowLayout{Layout.fillWidth:true;Label{text:"Пакетная нарезка";font.pixelSize:22;font.bold:true;Layout.fillWidth:true}StudioButton{text:"Редактор";onClicked:root.backToEditor()}}
         Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Разделите локальную запись или Twitch VOD на части заданной длительности или количества."}
-        RowLayout{Layout.fillWidth:true;StudioCombo{id:src;Layout.fillWidth:true;model:backend.sources.filter(s=>s.kind==="vod"||(s.local_path&&s.duration>0&&!["editor_audio","editor_image"].includes(s.kind)));textRole:"name";valueRole:"id";onCurrentValueChanged:{root.crop=null;if(root.active)backend.refreshExportPresets(String(currentValue||""))}}StudioButton{text:"Импорт";enabled:backend.connected&&!backend.busy;onClicked:importFile.open()}}
+        RowLayout{Layout.fillWidth:true;StudioCombo{id:src;Layout.fillWidth:true;model:backend.sources.filter(s=>s.kind==="vod"||(s.local_path&&s.duration>0&&!["editor_audio","editor_image"].includes(s.kind)));textRole:"name";valueRole:"id";onCurrentValueChanged:{root.crop=null;if(root.active&&!root.selectingSource)backend.refreshExportPresets(String(currentValue||""))}onModelChanged:Qt.callLater(()=>root.syncSource())}StudioButton{text:"Импорт";enabled:backend.connected&&!backend.busy;onClicked:importFile.open()}}
+        Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;visible:!!root.sourceData.id;text:(root.sourceData.name||"")+" · "+(root.sourceData.duration>0?root.seconds(root.sourceData.duration):"Длительность пока неизвестна")+(root.sourceData.width&&root.sourceData.height?" · "+root.sourceData.width+"×"+root.sourceData.height:"");font.pixelSize:12}
         RowLayout{Layout.fillWidth:true;StudioCombo{id:preset;Layout.fillWidth:true;model:backend.exportPresets;textRole:"name";valueRole:"id";currentIndex:-1;displayText:currentIndex<0?"Пресеты экспорта":currentText}StudioButton{text:"Применить";enabled:!!root.selectedPreset;onClicked:root.applyPreset(root.selectedPreset)}StudioButton{text:"Сохранить";enabled:backend.connected&&!backend.busy;onClicked:{savePresetDialog.update=false;savePresetDialog.open()}}StudioButton{text:"Обновить";enabled:!!root.selectedPreset&&!backend.busy;onClicked:{savePresetDialog.update=true;savePresetDialog.open()}}StudioButton{text:"По умолчанию";enabled:!!root.selectedPreset&&!backend.busy;onClicked:backend.defaultExportPreset(root.selectedPreset.id)}StudioButton{text:"Удалить";enabled:!!root.selectedPreset&&!backend.busy;onClicked:{deletePreset.targetId=root.selectedPreset.id;deletePreset.open()}}}
         GridLayout{Layout.fillWidth:true;columns:2
             Label{text:"Способ разделения"}StudioCombo{id:mode;Layout.fillWidth:true;model:["По длительности","По количеству"]}
@@ -60,15 +79,17 @@ Rectangle{
         CameraDialog{id:camera;onCropConfirmed:function(key,crop){if(key===String(src.currentValue))root.crop=crop}}
         RowLayout{CheckBox{id:web;enabled:!!src.currentValue;text:"Перенос вебки"}StudioButton{text:"Выделить вебку";visible:web.checked;enabled:backend.connected&&!backend.busy;onClicked:camera.start(String(src.currentValue),{source_id:src.currentValue},Number(start.text)||0,"top-right",root.crop)}StudioCombo{id:webPos;visible:web.checked;model:["top-left","top-right","bottom-left","bottom-right","top-center"]}SpinBox{id:webSize;visible:web.checked;from:12;to:90;value:28;editable:true}}
         RowLayout{visible:web.checked;CheckBox{id:maskOriginal;checked:true;text:"Скрыть исходную вебку"}CheckBox{id:split;text:"Split Screen";enabled:aspect.currentText==="9:16"&&webPos.currentText==="top-center";onEnabledChanged:if(!enabled)checked=false}}
-        StudioButton{text:"Нарезать запись";enabled:backend.connected&&!backend.busy&&!!src.currentValue;onClicked:{
-            let a=Number(start.text),b=end.text.trim()?Number(end.text):null
-            if(!Number.isFinite(a)||a<0||(b!==null&&(!Number.isFinite(b)||b<=a))){status.text="Проверьте диапазон.";return}
-            let opts={source_id:src.currentValue,split_mode:mode.currentIndex?"count":"duration",segment_seconds:mins.value*60,segment_count:count.value,overlap_seconds:overlap.value,range_start_seconds:a,aspect:aspect.currentText,quality:["fast","balanced","high"][quality.currentIndex],mirror:mirror.checked}
-            if(b!==null)opts.range_end_seconds=b
-            if(web.checked&&!root.crop){status.text="Сначала выделите область вебки.";return}
-            Object.assign(opts,root.exportOptions())
-            status.text="Отправка задачи в очередь";backend.segmentBatch(opts)
-        }}
+        RowLayout{Layout.fillWidth:true
+            StudioButton{text:"Рассчитать части";enabled:backend.connected&&!backend.busy&&!root.pendingPlan&&root.sourceData.duration>0;onClicked:root.previewPlan()}
+            StudioButton{text:"Нарезать запись";primary:true;enabled:backend.connected&&!backend.busy&&!!src.currentValue;onClicked:{
+                let opts=root.segmentOptions();if(!opts){status.text="Проверьте диапазон.";return}
+                if(web.checked&&!root.crop){status.text="Сначала выделите область вебки.";return}
+                Object.assign(opts,root.exportOptions());status.text="Отправка задачи в очередь";backend.segmentBatch(opts)
+            }}
+            Item{Layout.fillWidth:true}
+        }
+        Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;visible:root.planNotice!=="";text:root.planNotice+(root.planKey&&root.planKey!==root.currentPlanKey?" · параметры изменились, пересчитайте":"")}
+        ListView{Layout.fillWidth:true;Layout.preferredHeight:Math.min(96,contentHeight);visible:root.planValid;clip:true;model:root.planValid?root.planRanges:[];delegate:Label{required property var modelData;required property int index;width:ListView.view.width;text:(index+1)+". "+root.seconds(modelData.start)+" – "+root.seconds(modelData.end);font.pixelSize:12}}
         Label{id:status;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:(backend.lightTheme ? "#4a566a" : "#a1a9b5");text:backend.notice}
         ListView{Layout.fillWidth:true;Layout.fillHeight:true;clip:true;model:backend.jobs.filter(j=>j.kind==="segment_batch");delegate:RowLayout{required property var modelData;width:ListView.view.width;Label{Layout.fillWidth:true;text:modelData.message||modelData.status||"";elide:Text.ElideRight}ProgressBar{from:0;to:100;value:Number(modelData.progress||0)}StudioButton{text:"Папка";enabled:modelData.status==="completed";onClicked:backend.openFolder("job",modelData.id)}StudioButton{text:"Отмена";enabled:["queued","running"].includes(modelData.status);onClicked:backend.cancel(modelData.id)}}}
     }

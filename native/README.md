@@ -1,4 +1,4 @@
-# Clipper Native — 0.50.0 alpha 7.22
+# Clipper Native — 0.50.0 alpha 7.23
 
 Restores production source/output cards, duration presets, job filters, results actions, editor media browser and tool tabs, expanded timeline controls, source in/out trim, real highlight browser, drag-to-track and a full AI component dashboard. Native loopback HTTP bypasses system proxies and records diagnostics. Restores global adjustment/effects tracks with static masks, including native draft preview and existing FFmpeg export. Full feature parity and exact mask-keyframe preview are not claimed.
 
@@ -109,3 +109,6 @@ Restored installed model choice beyond the fixed install catalogue, Whisper bund
 
 ## Alpha 7.22 — Live Scout parity
 Recovery preview signature now includes playback delay and manual offset, uses distinct request serials and invalidates on session switch. Restored event search/filter, select visible candidates, score breakdown, chat/speech evidence, capture guidance, audio fingerprint coverage and alignment uncertainty. Backend polls live sessions across pages at adaptive intervals and exposes capturing session in global task menu. Managed Chromium extension remains the capture surface; no new native screen capture or continuous live ASR. Smoke checks recovery key and event filter. Real Twitch session still unverified.
+
+## Alpha 7.23 — batch routing and range preview
+Library source and export context menus open Batch Creator with selected source. Dedicated batch import uses published result, retaining already burned captions/censorship, never emits editorImported or modifies the open project. Existing clean-master editor behavior remains unchanged. Added server-calculated segment preview and parameter invalidation, duration/resolution information and guarded selection after async import. Unknown-duration VOD still requires metadata/download before plan preview. Original output files are not modified. Real Windows interaction validation pending.

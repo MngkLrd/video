@@ -549,6 +549,21 @@ public:
         if (!file.isLocalFile()) { setNotice("Выберите локальный файл."); return; }
         mutate("/api/editor/import-local", {{"path", file.toLocalFile()}}, true);
     }
+    Q_INVOKABLE void resultForBatch(const QString &id,const QString &token){
+        if(!connected_||busy_||!validId(id)){emit batchSourceReady(token,{},QStringLiteral("Результат недоступен."));return;}
+        busy_=true;emit busyChanged();setNotice("Подготовка готового видео…");
+        request("/api/sources/from-result",{{"kind","export"},{"id",id},{"published",true}},true,[this,token](const QJsonObject&o,const QString&e){
+            busy_=false;emit busyChanged();
+            const auto s=o.value("source").toObject().toVariantMap();
+            QString error=e;if(error.isEmpty()&&!validId(s.value("id").toString()))error="Некорректный исходник.";
+            setNotice(error.isEmpty()?QStringLiteral("Готовое видео добавлено в медиатеку."):error);
+            emit batchSourceReady(token,s,error);refresh();
+        });
+    }
+    Q_INVOKABLE void previewBatchPlan(const QVariantMap&options,const QString&token){
+        if(!connected_){emit batchPlanReady(token,{},QStringLiteral("Движок недоступен."));return;}
+        request("/api/batch/plan",QJsonObject::fromVariantMap(options),true,[this,token](const QJsonObject&o,const QString&e){emit batchPlanReady(token,o.toVariantMap(),e);});
+    }
     Q_INVOKABLE void resultToSource(const QString &id) {
         mutate("/api/sources/from-result", {{"kind","export"},{"id",id}}, true);
     }
@@ -642,6 +657,8 @@ signals:
     void busyChanged();
     void noticeChanged();
     void imported(QString sourceId);
+    void batchSourceReady(QString token,QVariantMap source,QString error);
+    void batchPlanReady(QString token,QVariantMap result,QString error);
     void editorImported(QVariantMap source, QVariantMap editData);
 private:
     static bool validId(const QString&id){return QRegularExpression("^[a-f0-9]{12}$").match(id).hasMatch();}

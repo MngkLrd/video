@@ -17,7 +17,7 @@ ApplicationWindow {
     height: 900
     minimumWidth: 960
     minimumHeight: 640
-    title: "Clipper · Native 0.50.0 alpha 7.22"
+    title: "Clipper · Native 0.50.0 alpha 7.23"
     color: (backend.lightTheme ? "#e9edf3" : "#15171b")
     palette.window: (backend.lightTheme ? "#e9edf3" : "#15171b")
     palette.windowText: (backend.lightTheme ? "#202a39" : "#e5e8ed")
@@ -62,6 +62,10 @@ ApplicationWindow {
         editorTimeline.addSource(s,false)
     }
     function openResultForEdit(id){prepareEditor();editorTimeline.importResult(id)}
+    property int batchRequestSerial:0
+    property string batchRequestToken:""
+    function openBatchSource(id){if(!id)return;player.pause();composition.stop();batchMode=true;timelineExpanded=false;navigate(2);batchPage.openSource(id)}
+    function openBatchResult(id){if(!backend.connected||backend.busy||!id)return;batchRequestToken=String(++batchRequestSerial);backend.resultForBatch(id,batchRequestToken)}
     function openSubtitleEditor(id){if(subtitlePage.dirty&&subtitleExportId!==id){subtitlePage.askSwitch(id);return}subtitleExportId=id;navigate(8)}
     property string librarySearch: ""
     property int libraryFilter: 0
@@ -282,7 +286,8 @@ ApplicationWindow {
         let vertical=[{id:"v1",type:"video",clips:[{id:"a",source_id:"s",timeline_start:0,source_in:0,source_out:2}]},{id:"v2",type:"video",clips:[]},{id:"a1",type:"audio",clips:[]}],shifted=PreviewMath.groupPlacement(vertical,["a"],0,30,false,[],1),cbData={origin:0,rows:[{trackId:"v1",kind:"video",clip:vertical[0].clips[0]}]},pasted=PreviewMath.clipboardPlacement(vertical,cbData,3,30,["p"],"v2",id=>id==="s");let clipboardOk=!!shifted&&shifted.tracks[0].clips.length===0&&shifted.tracks[1].clips[0].id==="a"&&!PreviewMath.groupPlacement(vertical,["a"],0,30,false,[],2)&&!!pasted&&pasted.tracks[1].clips[0].timeline_start===3&&!PreviewMath.clipboardPlacement(vertical,cbData,0,30,["p"],"v1",()=>true)&&!PreviewMath.clipboardPlacement(vertical,cbData,3,30,["p"],"v2",()=>false)
         let aiModelsOk=aiPage.whisperReady("all")===["tiny","base","small"].every(n=>aiPage.whisperModels.includes(n))&&aiPage.compatibility(false,[]).includes("без моделей")&&!aiPage.progressKnown(null)&&aiPage.progressKnown(0)
         let liveKeyOk=liveScoutPage.recoveryKey("a",{},15,"",25,60,100,5,8,false,[])!==liveScoutPage.recoveryKey("a",{},16,"",25,60,100,5,8,false,[])&&liveScoutPage.recoveryKey("a",{},15,"",25,60,100,5,8,false,[])!==liveScoutPage.recoveryKey("a",{},15,"3",25,60,100,5,8,false,[])&&taskRows([],{},[{id:"l",status:"capturing"}])[0].page===5&&liveScoutPage.matchesEvent({kind:"manual_marker",evidence:{manual_note:"test"}},"test",1)
-        return liveKeyOk&&aiModelsOk&&clipboardOk&&censorOk&&groupOk&&statsOk&&persistOk&&timelineUiOk&&manifestOk&&activityOk&&libraryOk&&editorRouteOk&&lightOk&&shorts.output==="shorts"&&longOptions.output==="long"&&longOptions.long_mode==="digest"&&sound&&captionsOk&&aiOk&&toolsOk&&subtitlesOk&&liveOk
+        let batchOk=batchPage.seconds(61)==="1:01"&&batchPage.segmentOptions()===null
+        return batchOk&&liveKeyOk&&aiModelsOk&&clipboardOk&&censorOk&&groupOk&&statsOk&&persistOk&&timelineUiOk&&manifestOk&&activityOk&&libraryOk&&editorRouteOk&&lightOk&&shorts.output==="shorts"&&longOptions.output==="long"&&longOptions.long_mode==="digest"&&sound&&captionsOk&&aiOk&&toolsOk&&subtitlesOk&&liveOk
     }
     function navigate(p) {
         if (p !== 2) { player.pause(); composition.stop(); backend.stopDsp() }
@@ -335,12 +340,14 @@ ApplicationWindow {
         MenuItem{text:"Создать нарезку";enabled:!!win.libraryMenuSource.id&&!["editor_audio","editor_image"].includes(win.libraryMenuSource.kind)&&(win.libraryMenuSource.kind==="vod"||win.libraryMenuSource.status==="ready"&&!!win.libraryMenuSource.local_path);onTriggered:win.selectProductionSource(win.libraryMenuSource,null)}
         MenuItem{text:"Скачать VOD полностью";enabled:backend.connected&&!backend.busy&&win.libraryMenuSource.kind==="vod"&&!win.libraryMenuSource.local_path&&!win.sourceBusy(win.libraryMenuSource.id);onTriggered:backend.analysisJob("download",{source_id:win.libraryMenuSource.id})}
         MenuSeparator{}
+        MenuItem{text:"Пакетная нарезка";enabled:!!win.libraryMenuSource.id&&!["editor_audio","editor_image"].includes(win.libraryMenuSource.kind)&&(win.libraryMenuSource.kind==="vod"||!!win.libraryMenuSource.local_path&&win.libraryMenuSource.duration>0);onTriggered:win.openBatchSource(win.libraryMenuSource.id)}
         MenuItem{text:"Сведения";onTriggered:sourceInfo.open()}
         MenuItem{text:win.libraryMenuSource.kind==="saved_short"?"Снять закрепление":"Удалить из медиатеки";enabled:backend.connected&&!backend.busy&&!!win.libraryMenuSource.id&&win.canRemoveSource(win.libraryMenuSource.id);onTriggered:{if(win.libraryMenuSource.kind==="saved_short"){win.unpinSourceId=win.libraryMenuSource.id;unpinDialog.open()}else{win.removeSourceId=win.libraryMenuSource.id;removeSourceDialog.open()}}}
     }
     Dialog{id:sourceInfo;title:"Сведения об исходнике";modal:true;standardButtons:Dialog.Ok;ColumnLayout{width:420;Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;font.bold:true;text:win.libraryMenuSource.name||""}Hint{Layout.fillWidth:true;text:win.sourceMeta(win.libraryMenuSource)}Hint{Layout.fillWidth:true;text:"Статус: "+win.sourceStatus(win.libraryMenuSource)}TextArea{Layout.fillWidth:true;readOnly:true;selectByMouse:true;wrapMode:TextEdit.WrapAnywhere;text:win.libraryMenuSource.local_path||win.libraryMenuSource.original||win.libraryMenuSource.url||"Путь недоступен"}}}
     Dialog{id:removeSourceDialog;title:"Удалить исходник из медиатеки?";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel;onAccepted:if(win.canRemoveSource(win.removeSourceId))backend.deleteSource(win.removeSourceId);Label{width:360;wrapMode:Text.WordWrap;text:"Файл останется на диске. Другие сохранённые проекты, использующие этот исходник, могут потребовать повторного импорта."}}
     Menu{id:exportActions
+        MenuItem{text:"Пакетная нарезка готового видео";enabled:backend.connected&&!backend.busy&&!!win.libraryMenuExport.id;onTriggered:win.openBatchResult(win.libraryMenuExport.id)}
         MenuItem{text:"Папка результата";enabled:!!win.libraryMenuExport.job_id&&backend.connected;onTriggered:backend.openFolder("job",win.libraryMenuExport.job_id)}
         MenuItem{text:"Сведения о файле";onTriggered:exportInfo.open()}
     }
@@ -401,6 +408,7 @@ ApplicationWindow {
         function onSettingsChanged(){win.applyDefaultsIfNeeded()}
         function onComponentsChanged(){if(win.preferredQwen){let n=qwen.find(win.preferredQwen);if(n>=0)qwen.currentIndex=n}}
         function onShortsSaved(ids) { win.selectedShorts = win.selectedShorts.filter(x => ids.indexOf(x) < 0) }
+        function onBatchSourceReady(token,source,error){if(token!==win.batchRequestToken)return;win.batchRequestToken="";if(!error&&source.id)win.openBatchSource(source.id)}
         function onImported(sourceId) {
             if(win.page!==2){win.selectedId = sourceId;sourceMode.currentIndex = 1}
         }
@@ -799,7 +807,7 @@ ApplicationWindow {
                     ActionButton{text:"Сохранить";onClicked:editorTimeline.saveCurrent()}
                     ActionButton{text:"Экспорт";primary:true;enabled:editorTimeline.canExport;onClicked:editorTimeline.openExport()}
                 }
-                BatchPage{active:win.page===2&&win.batchMode;visible:win.batchMode;Layout.fillWidth:true;Layout.fillHeight:true;onBackToEditor:win.batchMode=false}
+                BatchPage{id:batchPage;active:win.page===2&&win.batchMode;visible:win.batchMode;Layout.fillWidth:true;Layout.fillHeight:true;onBackToEditor:win.batchMode=false}
                 RowLayout {
                     visible:!win.batchMode;Layout.fillWidth:true;spacing:5
                     Hint{text:"Инструменты"}
@@ -1039,7 +1047,7 @@ ApplicationWindow {
                 ActionButton{text:"SRT";glyph:"text";enabled:backend.connected;onClicked:win.openSubtitleEditor(resultCard.modelData.id)}
                 ActionButton{text:"В монтаж";glyph:"film";enabled:backend.connected&&!backend.busy;onClicked:win.openResultForEdit(resultCard.modelData.id)}
                 Item{Layout.fillWidth:true}
-                ActionButton{text:"⋯";help:"Действия с результатом";onClicked:{win.libraryMenuExport=resultCard.modelData;exportActions.popup()}}
+                ActionButton{text:"⋯";help:"Действия с результатом · пакетная нарезка";onClicked:{win.libraryMenuExport=resultCard.modelData;exportActions.popup()}}
             }
         }
     }
@@ -1091,6 +1099,6 @@ ApplicationWindow {
     footer: Rectangle {
         height: 26; color: (backend.lightTheme ? "#f6f8fc" : "#1d2025")
         Hint { anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 18; text: backend.notice; width: parent.width - 160; elide: Text.ElideRight; wrapMode: Text.NoWrap }
-        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"0.50.0 Alpha 7.22"}
+        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"0.50.0 Alpha 7.23"}
     }
 }
