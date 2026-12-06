@@ -77,7 +77,7 @@ class MainScreenContracts(unittest.TestCase):
         self.assertIn("HoverHandler", label)
         self.assertIn("Включает поиск веб-камеры", style)
         self.assertIn("help:", MAIN)
-        self.assertIn('title: "Clipper · Native 0.50.0 alpha 8.2"', MAIN)
+        self.assertIn('title: "Clipper · Native 0.50.0 alpha 8.3"', MAIN)
         for component in ("StudioDialog.qml", "StudioLabel.qml", "StudioCheckBox.qml", "StudioSpinBox.qml"):
             self.assertIn("ui/" + component, cmake)
 

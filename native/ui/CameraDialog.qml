@@ -57,7 +57,7 @@ StudioDialog {
     Connections {
         target:backend
         function onCameraQueued(t,id){
-            root.requestInFlight=false
+            root.requestInFlight=false;
             if(t!==root.token||!root.visible){
                 backend.cancelCamera(id)
                 if(root.visible&&root.requestPending)Qt.callLater(function(){root.requestFrame()})
@@ -74,7 +74,7 @@ StudioDialog {
             root.status=root.imageData?"Проверьте область или выделите вебку мышью.":"Кадр не получен."
         }
         function onCameraFailed(t,error){
-            root.requestInFlight=false
+            root.requestInFlight=false;
             if(t!==root.token||!root.visible){
                 if(root.visible&&root.requestPending)Qt.callLater(function(){root.requestFrame()})
                 return
