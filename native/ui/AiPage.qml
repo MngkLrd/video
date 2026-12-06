@@ -11,10 +11,24 @@ Item {
     readonly property var deps:backend.dependencies
     readonly property var browser:backend.browserStatus
     readonly property bool installing:["running","checking"].includes(comp.phase)
-    readonly property bool ready:backend.connected&&!backend.busy&&!installing&&comp.supported===true
+    readonly property bool ready:backend.connected&&!backend.busy&&!installing&&comp.supported===true&&!comp.poll_error
+    readonly property var whisperModels:comp.whisper_models||[]
+    readonly property var installedQwen:(comp.qwen_models||[]).filter(n=>typeof n==="string"&&/^qwen[a-z0-9_.:-]*$/i.test(n))
+    readonly property var offeredQwen:["qwen2.5:3b","qwen2.5:7b","qwen3.5:2b","qwen3.5:4b","qwen3.5:9b"]
+    readonly property var qwenChoices:Array.from(new Set(offeredQwen.concat(installedQwen)))
+    property string preferredQwen:"qwen2.5:7b"
+    property bool showLog:false
+    function whisperReady(name){return name==="all"?["tiny","base","small"].every(n=>whisperModels.includes(n)):whisperModels.includes(name)}
+    function compatibility(whisper,models){return whisper&&models.length?"Whisper + Qwen: речь, субтитры и смысловой отбор.":whisper?"Whisper: речь и субтитры. Qwen не обязателен.":models.length?"Qwen доступен; для распознавания речи нужен Whisper.":"Поиск по звуку и кадрам доступен без моделей."}
+    function phaseLabel(phase){return ({idle:"Ожидает",checking:"Проверка",running:"Установка",completed:"Готово",failed:"Ошибка"})[phase]||"Не проверено"}
+    function progressKnown(v){return v!==null&&v!==undefined&&v!==""&&Number.isFinite(Number(v))}
+    function diagnostic(){return ["Clipper AI",phaseLabel(comp.phase),comp.current||"",comp.model||"",comp.message||"",comp.poll_error||"","Whisper: "+whisperModels.join(", "),"Qwen: "+installedQwen.join(", "),"Ollama: "+(comp.ollama_installed?"установлена":"не подтверждена"),"FFmpeg: "+String(deps.ffmpeg),"FFprobe: "+String(deps.ffprobe),"OpenCV: "+String(deps.opencv),"Chromium: "+String(browser.chromium_installed),"",...(comp.log||[])].join("\n")}
+    function retry(){if(!ready||comp.phase!=="failed")return;let kind=comp.current,name=comp.model||"";if(kind==="check"||["whisper","qwen","opencv","browser"].includes(kind))backend.installComponent(kind,name)}
+
     readonly property color accent:(backend.lightTheme ? "#2864af" : "#80adf7")
     readonly property color muted:(backend.lightTheme ? "#4a566a" : "#a1a9b5")
     onActiveChanged:if(active)backend.refreshAi()
+    onQwenChoicesChanged:{let i=qwenChoices.indexOf(preferredQwen);if(i>=0)qw.currentIndex=i}
     Timer{interval:4000;repeat:true;running:root.active;onTriggered:backend.refreshAi()}
     component Hint:Label{color:root.muted;wrapMode:Text.WordWrap;font.pixelSize:13;Layout.fillWidth:true}
     component Card:Rectangle{
@@ -29,14 +43,18 @@ Item {
     }
     component Action:StudioButton{implicitHeight:36;font.pixelSize:13}
     ScrollView {
+        id:aiScroll
         anchors.fill:parent;clip:true;rightPadding:14;ScrollBar.horizontal.policy:ScrollBar.AlwaysOff;contentWidth:availableWidth
         ColumnLayout{
-            width:Math.min(parent.width,1550);x:Math.max(0,(parent.width-width)/2);spacing:14
+            width:aiScroll.availableWidth;spacing:12
             RowLayout{Layout.fillWidth:true;ColumnLayout{Layout.fillWidth:true;Label{text:"AI-компоненты";font.pixelSize:26;font.bold:true}Hint{text:"Установка движков и моделей на этот компьютер."}}Action{text:"Проверить установку";enabled:backend.connected&&!root.installing&&!backend.busy;onClicked:backend.installComponent("check","")}}
             RowLayout{Layout.fillWidth:true;Repeater{model:[{title:"Whisper",ready:deps.faster_whisper},{title:"Ollama",ready:comp.ollama_installed},{title:"OpenCV",ready:deps.opencv},{title:"Chromium",ready:browser.chromium_installed}];delegate:Rectangle{required property var modelData;Layout.fillWidth:true;Layout.preferredHeight:58;radius:6;color:backend.lightTheme?"#ffffff":"#20242b";border.color:backend.lightTheme?"#c6cfdd":"#343b45";ColumnLayout{anchors.fill:parent;anchors.margins:7;Label{text:modelData.title;font.bold:true}Label{text:modelData.ready===true?"Готов":modelData.ready===false?"Не установлен":"Не проверен";color:modelData.ready===true?(backend.lightTheme?"#23734c":"#7ed4b0"):root.muted;font.pixelSize:12}}}}}
+            Hint{visible:!!comp.poll_error;color:backend.lightTheme?"#a83232":"#f19999";text:"Нет ответа от сервера установки: "+(comp.poll_error||"")+". Последние известные статусы могут быть устаревшими."}
+            Hint{visible:comp.supported===false;text:"Установка доступна в полной Windows-сборке."}
+            Hint{text:root.compatibility(deps.faster_whisper===true,root.installedQwen)}
             Hint{visible:!backend.connected;color:(backend.lightTheme ? "#87500c" : "#e8b17b");text:"Нет связи с движком. "+backend.notice}
             GridLayout{
-                Layout.fillWidth:true;columns:width>=1100?3:2;columnSpacing:12;rowSpacing:12
+                Layout.fillWidth:true;columns:width>=1250?3:width>=750?2:1;columnSpacing:12;rowSpacing:12
                 Card{
                     heading:"Совместимость AI";detail:"Модели используются в зависимости от выбранного способа анализа.";Layout.alignment:Qt.AlignTop
                     GridLayout{Layout.fillWidth:true;columns:2
@@ -47,25 +65,31 @@ Item {
                     heading:"Faster Whisper";detail:"Распознавание речи, субтитры и границы эпизодов.";Layout.alignment:Qt.AlignTop
                     Hint{text:deps.faster_whisper===true?"Движок установлен":deps.faster_whisper===false?"Движок не установлен":"Статус не получен";color:deps.faster_whisper===true?(backend.lightTheme ? "#23734c" : "#7ed4b0"):root.muted}
                     StudioCombo {id:wh;Layout.fillWidth:true;model:["tiny","base","small","medium","all"];currentIndex:1}
-                    RowLayout{Layout.fillWidth:true;Action{Layout.fillWidth:true;text:(comp.whisper_models||[]).includes(wh.currentText)?"Готово":"Установить";enabled:root.ready&&!(comp.whisper_models||[]).includes(wh.currentText);onClicked:backend.installComponent("whisper",wh.currentText)}
-                        Action{Layout.fillWidth:true;text:"Использовать в анализе";enabled:(comp.whisper_models||[]).includes(wh.currentText);onClicked:root.useWhisper(wh.currentText)}}
-                    Hint{text:"Скачаны: "+((comp.whisper_models||[]).join(", ")||"нет моделей")}
+                    RowLayout{Layout.fillWidth:true;Action{Layout.fillWidth:true;text:root.whisperReady(wh.currentText)?"Готово":root.installing&&comp.current==="whisper"?"Установка…":wh.currentText==="all"?"Скачать комплект":deps.faster_whisper?"Скачать модель":"Установить";enabled:root.ready&&!root.whisperReady(wh.currentText);onClicked:backend.installComponent("whisper",wh.currentText)}
+                        Action{Layout.fillWidth:true;text:"Использовать в анализе";enabled:wh.currentText!=="all"&&root.whisperReady(wh.currentText)&&deps.faster_whisper===true;onClicked:root.useWhisper(wh.currentText)}}
+                    Hint{text:"Скачаны: "+(root.whisperModels.join(", ")||"нет подтверждённых моделей")}
+                    Hint{text:"tiny — быстрый; base — обычный; small и medium — более требовательные. Комплект: tiny, base, small."}
                 }
                 Card{
                     heading:"Состояние установки";detail:comp.message||"Нет активной установки";Layout.alignment:Qt.AlignTop
-                    ProgressBar{Layout.fillWidth:true;from:0;to:100;value:Number(comp.progress||0);indeterminate:root.installing&&comp.progress==null}
-                    Hint{text:"Установка выполняется независимо от выбранной страницы."}
+                    RowLayout{Layout.fillWidth:true;Label{text:root.phaseLabel(comp.phase);font.bold:true;Layout.fillWidth:true;color:comp.phase==="failed"?(backend.lightTheme?"#a83232":"#f19999"):root.accent}Label{text:root.progressKnown(comp.progress)?Math.round(Math.max(0,Math.min(100,Number(comp.progress))))+"%":""}}
+                    ProgressBar{Layout.fillWidth:true;visible:root.installing||comp.phase==="completed";from:0;to:100;value:root.progressKnown(comp.progress)?Math.max(0,Math.min(100,Number(comp.progress))):0;indeterminate:root.installing&&!root.progressKnown(comp.progress)}
+                    Hint{text:root.installing?("Компонент: "+(comp.current||"")+" "+(comp.model||"")+". Можно перейти в другой раздел."):comp.phase==="failed"?"Устраните причину ошибки и повторите операцию.":"Компоненты доступны в анализе и монтаже."}
+                    Action{text:"Повторить";visible:comp.phase==="failed";enabled:root.ready||comp.current==="check"&&backend.connected&&!root.installing&&!backend.busy&&!comp.poll_error;onClicked:{if(comp.current==="check")backend.installComponent("check","");else root.retry()}}
                     Label{text:"Системные инструменты";font.bold:true}
                     Repeater{model:[["FFmpeg","ffmpeg"],["FFprobe","ffprobe"],["yt-dlp","yt_dlp"]];delegate:RowLayout{required property var modelData;Layout.fillWidth:true;Label{text:modelData[0];Layout.fillWidth:true}Label{text:deps[modelData[1]]===true?"Готов":deps[modelData[1]]===false?"Не найден":"Не проверен";color:deps[modelData[1]]===true?(backend.lightTheme ? "#23734c" : "#7ed4b0"):root.muted}}}
-                    Hint{text:(comp.log||[]).slice(-3).join("\n");visible:text!==""}
+                    RowLayout{Layout.fillWidth:true;Action{text:root.showLog?"Скрыть журнал":"Журнал установки";checkable:true;checked:root.showLog;onClicked:root.showLog=!root.showLog}Action{text:"Копировать";enabled:backend.connected;onClicked:backend.copyDiagnosticText(root.diagnostic())}}
+                    TextArea{Layout.fillWidth:true;Layout.preferredHeight:Math.min(240,implicitHeight);visible:root.showLog;readOnly:true;selectByMouse:true;wrapMode:TextEdit.WrapAnywhere;text:(comp.log||[]).join("\n")||comp.message||"Нет записей";font.pixelSize:11}
                 }
                 Card{
                     heading:"Qwen / Ollama";detail:"Локальная смысловая оценка реплик и моментов.";Layout.alignment:Qt.AlignTop
-                    StudioCombo {id:qw;Layout.fillWidth:true;model:["qwen2.5:3b","qwen2.5:7b","qwen3.5:2b","qwen3.5:4b","qwen3.5:9b"];currentIndex:1}
-                    RowLayout{Layout.fillWidth:true;Action{Layout.fillWidth:true;text:(comp.qwen_models||[]).includes(qw.currentText)?"Готово":"Установить";enabled:root.ready&&!(comp.qwen_models||[]).includes(qw.currentText);onClicked:backend.installComponent("qwen",qw.currentText)}
-                        Action{Layout.fillWidth:true;text:"Использовать в анализе";enabled:(comp.qwen_models||[]).includes(qw.currentText);onClicked:root.useQwen(qw.currentText)}}
-                    Hint{text:"Локальные модели: "+((comp.qwen_models||[]).join(", ")||"нет")}
-                    Hint{text:comp.ollama_running?"Ollama запущена":comp.ollama_installed?"Ollama установлена · запуск по требованию":"Ollama не обнаружена"}
+                    StudioCombo {id:qw;Layout.fillWidth:true;model:root.qwenChoices;currentIndex:Math.max(0,root.qwenChoices.indexOf(root.preferredQwen));onActivated:root.preferredQwen=currentText}
+                    RowLayout{Layout.fillWidth:true;Action{Layout.fillWidth:true;text:root.installedQwen.includes(qw.currentText)?"Готово":root.installing&&comp.current==="qwen"?"Установка…":comp.ollama_installed?"Скачать Qwen":"Установить Ollama и Qwen";enabled:root.ready&&root.offeredQwen.includes(qw.currentText)&&!root.installedQwen.includes(qw.currentText);onClicked:backend.installComponent("qwen",qw.currentText)}
+                        Action{Layout.fillWidth:true;text:"Использовать в анализе";enabled:root.installedQwen.includes(qw.currentText);onClicked:root.useQwen(qw.currentText)}}
+                    Hint{text:"Локальные модели Qwen: "+(root.installedQwen.join(", ")||"нет подтверждённых моделей")}
+                    Hint{text:"Уже скачанные модели доступны для выбора, даже если их нет в каталоге установщика."}
+                    Hint{text:comp.ollama_running?"При последней проверке Ollama отвечала":comp.ollama_installed?"Ollama установлена · запуск по требованию":comp.ollama_installed===false?"Ollama не обнаружена":"Статус Ollama не получен"}
+                    Action{text:"Проверить компоненты";glyph:"refresh";enabled:backend.connected&&!backend.busy&&!root.installing;onClicked:backend.installComponent("check","")}
                     Hint{text:"Уже работающий внешний сервер Ollama не останавливается."}
                 }
                 Card{

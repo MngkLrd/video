@@ -17,7 +17,7 @@ ApplicationWindow {
     height: 900
     minimumWidth: 960
     minimumHeight: 640
-    title: "Clipper · Native 0.50.0 alpha 7.20"
+    title: "Clipper · Native 0.50.0 alpha 7.21"
     color: (backend.lightTheme ? "#e9edf3" : "#15171b")
     palette.window: (backend.lightTheme ? "#e9edf3" : "#15171b")
     palette.windowText: (backend.lightTheme ? "#202a39" : "#e5e8ed")
@@ -279,7 +279,8 @@ ApplicationWindow {
         let testTracks=[{id:"v",clips:[{id:"a",timeline_start:0,source_in:0,source_out:2},{id:"b",timeline_start:2,source_in:0,source_out:2},{id:"c",timeline_start:8,source_in:0,source_out:2}]}];let moved=PreviewMath.groupPlacement(testTracks,["a","b"],3,30,false,[]);let groupOk=!!moved&&moved.tracks[0].clips.find(c=>c.id==="a").timeline_start===3&&!PreviewMath.groupPlacement(testTracks,["a","b"],5,30,false,[])&&!!PreviewMath.groupPlacement(testTracks,["a","b"],4,30,true,["d","e"])&&testTracks[0].clips[0].timeline_start===0
         let cb=PreviewMath.censorBounds(1,2,.2),ce=PreviewMath.censorBounds(2,2,.2);let censorOk=cb.start===.9&&cb.end===1.1&&ce.start===1.8&&ce.end===2&&!!PreviewMath.editedCensor([], -1,cb,2)&&!PreviewMath.editedCensor([], -1,{start:1,end:3},2)
         let vertical=[{id:"v1",type:"video",clips:[{id:"a",source_id:"s",timeline_start:0,source_in:0,source_out:2}]},{id:"v2",type:"video",clips:[]},{id:"a1",type:"audio",clips:[]}],shifted=PreviewMath.groupPlacement(vertical,["a"],0,30,false,[],1),cbData={origin:0,rows:[{trackId:"v1",kind:"video",clip:vertical[0].clips[0]}]},pasted=PreviewMath.clipboardPlacement(vertical,cbData,3,30,["p"],"v2",id=>id==="s");let clipboardOk=!!shifted&&shifted.tracks[0].clips.length===0&&shifted.tracks[1].clips[0].id==="a"&&!PreviewMath.groupPlacement(vertical,["a"],0,30,false,[],2)&&!!pasted&&pasted.tracks[1].clips[0].timeline_start===3&&!PreviewMath.clipboardPlacement(vertical,cbData,0,30,["p"],"v1",()=>true)&&!PreviewMath.clipboardPlacement(vertical,cbData,3,30,["p"],"v2",()=>false)
-        return clipboardOk&&censorOk&&groupOk&&statsOk&&persistOk&&timelineUiOk&&manifestOk&&activityOk&&libraryOk&&editorRouteOk&&lightOk&&shorts.output==="shorts"&&longOptions.output==="long"&&longOptions.long_mode==="digest"&&sound&&captionsOk&&aiOk&&toolsOk&&subtitlesOk&&liveOk
+        let aiModelsOk=aiPage.whisperReady("all")===["tiny","base","small"].every(n=>aiPage.whisperModels.includes(n))&&aiPage.compatibility(false,[]).includes("без моделей")&&!aiPage.progressKnown(null)&&aiPage.progressKnown(0)
+        return aiModelsOk&&clipboardOk&&censorOk&&groupOk&&statsOk&&persistOk&&timelineUiOk&&manifestOk&&activityOk&&libraryOk&&editorRouteOk&&lightOk&&shorts.output==="shorts"&&longOptions.output==="long"&&longOptions.long_mode==="digest"&&sound&&captionsOk&&aiOk&&toolsOk&&subtitlesOk&&liveOk
     }
     function navigate(p) {
         if (p !== 2) { player.pause(); composition.stop(); backend.stopDsp() }
@@ -396,7 +397,7 @@ ApplicationWindow {
         }
         function onProductionPreferencesChanged(){win.prefsReceived=true;win.applyPreferences(backend.productionPreferences);win.applyDefaultsIfNeeded()}
         function onSettingsChanged(){win.applyDefaultsIfNeeded()}
-        function onComponentsChanged(){if(win.preferredQwen){let n=qwen.find(win.preferredQwen);if(n>=0){qwen.currentIndex=n;win.preferredQwen=""}}}
+        function onComponentsChanged(){if(win.preferredQwen){let n=qwen.find(win.preferredQwen);if(n>=0)qwen.currentIndex=n}}
         function onShortsSaved(ids) { win.selectedShorts = win.selectedShorts.filter(x => ids.indexOf(x) < 0) }
         function onImported(sourceId) {
             if(win.page!==2){win.selectedId = sourceId;sourceMode.currentIndex = 1}
@@ -639,7 +640,7 @@ ApplicationWindow {
                                 Label { text: "Whisper" }
                                 StudioCombo { id: whisper; Layout.fillWidth: true; model: ["Авто", "tiny", "base", "small", "medium"] }
                                 Label { text: "Qwen" }
-                                StudioCombo { id: qwen; Layout.fillWidth: true; model: ["Авто"].concat(backend.components.qwen_models || []); onActivated:win.preferredQwen="" }
+                                StudioCombo { id: qwen; Layout.fillWidth: true; model: ["Авто"].concat((backend.components.qwen_models || []).filter(n=>typeof n==="string"&&/^qwen[a-z0-9_.:-]*$/i.test(n))); onActivated:win.preferredQwen=currentIndex>0?currentText:"" }
                                 Label { text: "Минимальный балл" }
                                 SpinBox { id: score; from: 0; to: 100; value: 15; editable: true }
                                 CheckBox { id: trimWebcam; text: "Убрать полосы вебки"; checked: true; Layout.columnSpan: 2; visible: output.currentIndex !== 1 && webcam.checked }
@@ -978,6 +979,7 @@ ApplicationWindow {
             }
         }
         AiPage {
+            id:aiPage
             active:win.page===4
             onUseWhisper:function(name){whisper.currentIndex=Math.max(0,whisper.find(name));analysis.currentIndex=2;win.navigate(0)}
             onUseQwen:function(name){win.preferredQwen=name;qwen.currentIndex=Math.max(0,qwen.find(name));analysis.currentIndex=3;win.navigate(0)}
@@ -1087,6 +1089,6 @@ ApplicationWindow {
     footer: Rectangle {
         height: 26; color: (backend.lightTheme ? "#f6f8fc" : "#1d2025")
         Hint { anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 18; text: backend.notice; width: parent.width - 160; elide: Text.ElideRight; wrapMode: Text.NoWrap }
-        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"0.50.0 Alpha 7.20"}
+        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"0.50.0 Alpha 7.21"}
     }
 }

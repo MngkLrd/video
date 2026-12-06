@@ -1,4 +1,4 @@
-# Clipper Native — 0.50.0 alpha 7.20
+# Clipper Native — 0.50.0 alpha 7.21
 
 Restores production source/output cards, duration presets, job filters, results actions, editor media browser and tool tabs, expanded timeline controls, source in/out trim, real highlight browser, drag-to-track and a full AI component dashboard. Native loopback HTTP bypasses system proxies and records diagnostics. Restores global adjustment/effects tracks with static masks, including native draft preview and existing FFmpeg export. Full feature parity and exact mask-keyframe preview are not claimed.
 
@@ -103,3 +103,6 @@ Derived timeline lane appears whenever censor_ranges contains imported or manual
 
 ## Alpha 7.20 — clip clipboard and group track movement
 Internal session clipboard with Ctrl+C/X/V, copy/cut/paste menu and toolbar. Paste aligns earliest clip to playhead; single-lane selection can target compatible active lane; mixed selection retains original lane IDs. Vertical group movement preserves physical track offset, validates all lane types/locks and collisions before one checkpoint. Media source existence and project limits checked. Clipboard holds clips only, not project-level caption or censor sidecars, and is not the OS clipboard. Vertical drag preview stays on original lanes until drop. CI tests placement and rejection. Windows interaction still pending.
+
+## Alpha 7.21 — AI diagnostics and model selection
+Restored installed model choice beyond the fixed install catalogue, Whisper bundle readiness and use restrictions, runtime compatibility guidance, detailed progress, retry and diagnostic copy. Component polling adapts during installs and reports stale status; dependencies refresh after installer revision changes. Ollama status is explicitly last checked, not continuous process telemetry. Installed noncatalogue Qwen tags can be selected but cannot be installed by this UI. Existing on-demand server ownership and model delivery retained. No actual model download or GPU inference tested by CI.

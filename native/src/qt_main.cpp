@@ -1,4 +1,5 @@
 #include <QGuiApplication>
+#include <QClipboard>
 #include <QIcon>
 #include <QFontDatabase>
 #include <QFontMetrics>
@@ -152,7 +153,7 @@ public:
         componentPoll_.setInterval(8000);
         connect(&componentPoll_, &QTimer::timeout, this, &Backend::refreshComponents);
         connect(&poll_, &QTimer::timeout, this, &Backend::refresh);
-        if (base_.isValid() && !base_.isEmpty()) { poll_.start(); componentPoll_.start(); QTimer::singleShot(0, this, &Backend::refresh); QTimer::singleShot(0, this, &Backend::refreshComponents); }
+        if (base_.isValid() && !base_.isEmpty()) { poll_.start(); componentPoll_.start(); QTimer::singleShot(0, this, &Backend::refresh); QTimer::singleShot(0, this, &Backend::refreshAi); }
     }
     ~Backend() override {if(recorder_)finishRecording(false,false);}
     QVariantList captionFonts()const{return captionFonts_;}
@@ -401,6 +402,7 @@ public:
     QVariantList exports() const { return exports_; }
     QVariantList savedIds() const { return savedIds_; }
     QVariantMap components() const { return components_; }
+    Q_INVOKABLE void copyDiagnosticText(const QString &text){if(text.size()<=32768)QGuiApplication::clipboard()->setText(text);}
     QVariantMap dependencies() const { return dependencies_; }
     QVariantMap browserStatus() const { return browserStatus_; }
     QVariantList moments() const {return moments_;}
@@ -509,9 +511,10 @@ public:
         componentsPolling_ = true;
         request("/api/components/status", {}, false, [this](const QJsonObject &o, const QString &error) {
             componentsPolling_ = false;
-            if (!error.isEmpty()) return;
-            const auto value = o.value("components").toObject().toVariantMap();
-            if (value != components_) { components_ = value; emit componentsChanged(); }
+            if (!error.isEmpty()) {auto next=components_;next["poll_error"]=error;if(next!=components_){components_=next;emit componentsChanged();}componentPoll_.setInterval(4000);return;}
+            auto value = o.value("components").toObject().toVariantMap();
+            const auto phase=value.value("phase").toString();componentPoll_.setInterval(phase=="running"||phase=="checking"?1200:8000);
+            if (value != components_) { const bool changedRevision=value.value("revision")!=components_.value("revision");components_ = value; emit componentsChanged();if(changedRevision)refreshAi(); }
         });
     }
     Q_INVOKABLE void requestCamera(const QVariantMap &options, const QString &token) {
@@ -688,7 +691,7 @@ private:
                 emit shortsSaved(ids);
                 setNotice(QString("Сохранено: %1. Ошибок: %2. %3").arg(saved.size()).arg(errors.size()).arg(errors.isEmpty() ? QString() : errors.first().toObject().value("error").toString()));
             }
-            if (path == "/api/components/install") refreshComponents();
+            if (path == "/api/components/install") {if(error.isEmpty()&&o.value("components").isObject()){components_=o.value("components").toObject().toVariantMap();emit componentsChanged();}refreshComponents();}
             if(path=="/api/review/decision"&&error.isEmpty())refreshReview(body.value("source_id").toString());
             if(path.startsWith("/api/export-presets")&&error.isEmpty())refreshExportPresets(presetSource_);
             if (error.isEmpty() && path == "/api/production/start") saveProductionPreferences(body.toVariantMap());
