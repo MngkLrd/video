@@ -14,4 +14,8 @@ if ($LASTEXITCODE -ne 0) { throw 'Qt build failed' }
 Copy-Item (Join-Path $build 'rust/release/ClipperNative.exe') $out -Force
 & (Join-Path $qt 'bin/windeployqt.exe') --release --qmldir (Join-Path $root 'ui') (Join-Path $out 'ClipperStudio.exe')
 if ($LASTEXITCODE -ne 0) { throw 'Qt deployment failed' }
+$fontDir = Join-Path $out 'lib/fonts'
+New-Item -ItemType Directory -Force $fontDir | Out-Null
+Copy-Item (Join-Path $root '../AppPayload/caption_fonts/NotoSans-Bold.ttf') $fontDir -Force
+Copy-Item (Join-Path $root '../AppPayload/caption_fonts/LICENSE-Noto.txt') $fontDir -Force
 Write-Host "Native development build: $out"

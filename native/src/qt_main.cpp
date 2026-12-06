@@ -574,7 +574,7 @@ int main(int argc, char **argv) {
     if (qEnvironmentVariableIsSet("CLIPPER_QT_LOG")) qInstallMessageHandler(smokeLog);
     QGuiApplication app(argc, argv);
     app.setApplicationName("ClipperNative");
-    const auto fontPath=QDir(QCoreApplication::applicationDirPath()).filePath("AppPayload/caption_fonts/NotoSans-Bold.ttf");
+    const auto fontPath=QDir(QCoreApplication::applicationDirPath()).filePath("lib/fonts/NotoSans-Bold.ttf");
     const int fontId=QFontDatabase::addApplicationFont(fontPath);
     if(fontId>=0){
         const auto families=QFontDatabase::applicationFontFamilies(fontId);

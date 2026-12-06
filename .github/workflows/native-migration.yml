@@ -16,9 +16,9 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.13.9'
+      - name: Check packaging host Python
+        shell: pwsh
+        run: python --version
       - name: Critical editorial scoring gate
         shell: pwsh
         run: |
@@ -63,7 +63,7 @@ jobs:
           Get-ChildItem $screens
       - uses: actions/upload-artifact@v4
         with:
-          name: Clipper-Native-Alpha7-screenshots
+          name: Clipper-Native-Alpha7.1-screenshots
           path: native/build/screenshots/*.png
           if-no-files-found: error
           retention-days: 7

@@ -34,7 +34,7 @@ def copy_payload():
     (OUT/'Export').mkdir()
 
 def main():
-    if os.name!='nt' or sys.version_info[:2]!=(3,13):raise SystemExit('Windows Python 3.13 host required')
+    if os.name!='nt' or sys.version_info<(3,10):raise SystemExit('Windows host with Python 3.10+ required')
     if OUT.exists():shutil.rmtree(OUT)
     copy_payload()
     runtime=OUT/'runtime';runtime.mkdir()
@@ -46,7 +46,7 @@ def main():
         with zipfile.ZipFile(pyzip) as z:z.extractall(runtime)
         (runtime/'python313._pth').write_text('python313.zip\n.\nsite-packages\n../AppPayload\nimport site\n',encoding='ascii')
         packages=runtime/'site-packages'
-        run(sys.executable,'-m','pip','install','--disable-pip-version-check','--only-binary=:all:','--target',packages,
+        run(sys.executable,'-m','pip','install','--disable-pip-version-check','--only-binary=:all:','--platform','win_amd64','--python-version','3.13','--implementation','cp','--abi','cp313','--target',packages,
             'pip','yt-dlp==2026.11.23','faster-whisper==1.2.1','-r',ROOT/'AppPayload/requirements-ai.txt',
             '-r',ROOT/'AppPayload/requirements-vision.txt','-r',ROOT/'AppPayload/requirements-browser.txt')
         ffzip=tmp/'ffmpeg.zip'
@@ -65,6 +65,7 @@ def main():
         entry=model_catalog()['tiny'];model=OUT/'AppPayload/models/whisper/tiny';model.mkdir(parents=True,exist_ok=True)
         for file,meta in entry['files'].items():
             transfer(f"https://huggingface.co/Systran/faster-whisper-tiny/resolve/{entry['revision']}/{file}?download=true",model/file,meta,lambda n:None,threading.Event())
+    # The embedded runtime, rather than the runner Python, validates every import.
     env={**os.environ,'PATH':str(runtime/'ffmpeg')+os.pathsep+str(runtime)+os.pathsep+os.environ.get('PATH',''),
          'PLAYWRIGHT_BROWSERS_PATH':str(runtime/'ms-playwright')}
     run(runtime/'python.exe','-X','utf8','-c','import faster_whisper,cv2,yt_dlp,playwright,pip; print("Portable imports OK")',env=env)
