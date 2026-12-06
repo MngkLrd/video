@@ -26,7 +26,7 @@ Rectangle {
     component NumberField: SpinBox { editable:true; Layout.fillWidth:true }
     component Caption: Label {font.pixelSize:12;color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
     ScrollView {
-        anchors.fill:parent;anchors.margins:10;clip:true;contentWidth:availableWidth
+        anchors.fill:parent;anchors.margins:10;clip:true;rightPadding:14;ScrollBar.horizontal.policy:ScrollBar.AlwaysOff;contentWidth:availableWidth
         ColumnLayout {
             width:parent.width;spacing:7
             Label{text:root.maskable?(root.section===1?"Вебкамера":root.section===2?"Маски":"Видео · настройки"):"Выберите клип";font.bold:true;font.pixelSize:16}

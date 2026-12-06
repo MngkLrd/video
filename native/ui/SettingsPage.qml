@@ -21,7 +21,7 @@ Rectangle {
     Connections{target:backend;function onSettingsChanged(){root.apply()}}
     FolderDialog{id:folderDialog;title:"Папка экспорта";onAccepted:folder.text=backend.localFolder(selectedFolder)}
     ScrollView{
-        anchors.fill:parent;anchors.margins:24;clip:true;contentWidth:availableWidth
+        anchors.fill:parent;anchors.margins:24;clip:true;rightPadding:14;ScrollBar.horizontal.policy:ScrollBar.AlwaysOff;contentWidth:availableWidth
         ColumnLayout{
             width:Math.min(parent.width,800);spacing:12
             Label{text:"Настройки";font.pixelSize:23;font.bold:true}

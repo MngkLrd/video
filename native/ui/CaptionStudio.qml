@@ -17,7 +17,7 @@ ScrollView {
         {name:"Кино",design:{font_id:"noto-serif",style:"clean",size:85,outline:3,shadow:2}},
         {name:"Подложка",design:{font_id:"noto-sans",style:"boxed",size:100,outline:5}}
     ]
-    clip:true;contentWidth:availableWidth
+    clip:true;rightPadding:14;ScrollBar.horizontal.policy:ScrollBar.AlwaysOff;contentWidth:availableWidth
     readonly property var fonts:backend.captionFonts.length?backend.captionFonts:[{id:"legacy",name:"Arial"},{id:"open-sans-heavy",name:"Open Sans"},{id:"noto-sans",name:"Noto Sans"},{id:"noto-serif",name:"Noto Serif"}]
     readonly property var presets:backend.captionPresets.length?backend.captionPresets:builtins
     onVisibleChanged:if(visible&&backend.connected)backend.refreshCaptionCatalog()

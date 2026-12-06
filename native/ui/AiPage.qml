@@ -29,7 +29,7 @@ Item {
     }
     component Action:StudioButton{implicitHeight:36;font.pixelSize:13}
     ScrollView {
-        anchors.fill:parent;clip:true;contentWidth:availableWidth
+        anchors.fill:parent;clip:true;rightPadding:14;ScrollBar.horizontal.policy:ScrollBar.AlwaysOff;contentWidth:availableWidth
         ColumnLayout{
             width:Math.min(parent.width,1550);x:Math.max(0,(parent.width-width)/2);spacing:14
             RowLayout{Layout.fillWidth:true;ColumnLayout{Layout.fillWidth:true;Label{text:"AI-компоненты";font.pixelSize:26;font.bold:true}Hint{text:"Установка движков и моделей на этот компьютер."}}Action{text:"Проверить установку";enabled:backend.connected&&!root.installing&&!backend.busy;onClicked:backend.installComponent("check","")}}

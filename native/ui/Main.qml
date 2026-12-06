@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Window
 import "PreviewMath.js" as PreviewMath
 import "StudioStyle.js" as StudioStyle
 import QtQml.Models
@@ -10,11 +11,13 @@ import QtMultimedia
 ApplicationWindow {
     id: win
     visible: true
+    flags: Qt.Window | Qt.FramelessWindowHint
+    function toggleMaximized(){if(visibility===Window.Maximized)showNormal();else showMaximized()}
     width: 1400
     height: 900
     minimumWidth: 960
     minimumHeight: 640
-    title: "Clipper · Native 0.50.0 alpha 7.17"
+    title: "Clipper · Native 0.50.0 alpha 7.18"
     color: (backend.lightTheme ? "#e9edf3" : "#15171b")
     palette.window: (backend.lightTheme ? "#e9edf3" : "#15171b")
     palette.windowText: (backend.lightTheme ? "#202a39" : "#e5e8ed")
@@ -397,15 +400,29 @@ ApplicationWindow {
             if(win.page!==2){win.selectedId = sourceId;sourceMode.currentIndex = 1}
         }
     }
+    component WindowControl: Button {
+        id:wc
+        property bool closeControl:false
+        property string help:""
+        implicitWidth:36;implicitHeight:30
+        ToolTip.visible:hovered&&help!=="";ToolTip.delay:450;ToolTip.text:help
+        background:Rectangle{radius:4;color:wc.down?(wc.closeControl?"#b42d38":(backend.lightTheme?"#c6cfdd":"#3f4651")):wc.hovered?(wc.closeControl?"#d9434e":(backend.lightTheme?"#dce4ef":"#333944")):"transparent"}
+        contentItem:Text{text:wc.text;font.pixelSize:17;color:wc.closeControl&&wc.hovered?"#ffffff":win.palette.windowText;horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter}
+    }
+    component WindowDrag: MouseArea {
+        acceptedButtons:Qt.LeftButton
+        onPressed:mouse=>win.startSystemMove()
+        onDoubleClicked:win.toggleMaximized()
+    }
     header: Rectangle {
-        height: win.width<1650?100:64
+        height: win.width<1650?82:44
         color: (backend.lightTheme ? "#f6f8fc" : "#1d2025")
         GridLayout {
-            anchors.fill:parent;anchors.margins:8;columns:win.width<1650?1:2;columnSpacing:10;rowSpacing:4
+            anchors.fill:parent;anchors.leftMargin:8;anchors.rightMargin:5;anchors.topMargin:3;anchors.bottomMargin:3;columns:win.width<1650?1:2;columnSpacing:8;rowSpacing:3
             RowLayout {
                 Layout.fillWidth:true;spacing:5
-                Rectangle {Layout.preferredWidth:30;Layout.preferredHeight:30;radius:7;color:win.accent;Label{anchors.centerIn:parent;text:"C";font.pixelSize:20;font.bold:true;color:backend.lightTheme?"#ffffff":"#162c4a"}}
-                Label{text:"Clipper";font.pixelSize:20;font.bold:true;visible:win.width>=1100}
+                Image{Layout.preferredWidth:28;Layout.preferredHeight:28;source:"qrc:/ui/clipper.svg";fillMode:Image.PreserveAspectFit;WindowDrag{anchors.fill:parent}}
+                Label{text:"Clipper";font.pixelSize:19;font.bold:true;visible:win.width>=1100;WindowDrag{anchors.fill:parent}}
                 ActionButton{text:"‹";help:"Назад · Alt+←";enabled:win.navIndex>0;onClicked:win.goHistory(-1)}
                 ActionButton{text:"›";help:"Вперёд · Alt+→";enabled:win.navIndex<win.navHistory.length-1;onClicked:win.goHistory(1)}
                 Repeater {
@@ -417,11 +434,11 @@ ApplicationWindow {
                         onClicked:win.navigate(modelData.page)
                     }
                 }
-                Item{Layout.fillWidth:true}
+                Item{Layout.fillWidth:true;Layout.minimumWidth:8;Layout.fillHeight:true;WindowDrag{anchors.fill:parent}}
             }
             RowLayout {
                 Layout.fillWidth:true;spacing:5
-                Item{Layout.fillWidth:true}
+                Item{Layout.fillWidth:true;Layout.minimumWidth:12;Layout.fillHeight:true;WindowDrag{anchors.fill:parent}}
                 ActionButton{id:activityButton;enabled:win.activeTasks.length>0;text:enabled?(win.activeTasks[0].percent<0?"…":win.activeTasks[0].percent+"%"):"—";glyph:"activity";help:enabled?win.activeTasks[0].title+" · "+win.activeTasks[0].message:"Нет активных процессов";onClicked:win.openTask(win.activeTasks[0])}
                 ActionButton{text:"+"+Math.max(0,win.activeTasks.length-1);visible:win.activeTasks.length>1;help:"Все активные процессы";onClicked:activityMenu.open()
                     Menu{id:activityMenu
@@ -435,17 +452,21 @@ ApplicationWindow {
                 Rectangle{Layout.preferredWidth:8;Layout.preferredHeight:8;radius:4;color:backend.connected?win.accent:(backend.lightTheme?"#87500c":"#c49b58");ToolTip.visible:statusHover.hovered;ToolTip.text:backend.connected?"Движок подключён":backend.notice;HoverHandler{id:statusHover}}
                 ActionButton{text:"Связь";visible:!backend.connected;onClicked:backend.refresh()}
                 ActionButton{text:"Импорт";glyph:"plus";help:"Открыть файл · Ctrl+O";primary:true;enabled:backend.connected&&!backend.busy;onClicked:win.page===2?editorTimeline.openImport():fileDialog.open()}
+                Rectangle{Layout.preferredWidth:1;Layout.preferredHeight:24;color:win.borderColor}
+                WindowControl{text:"−";help:"Свернуть";onClicked:win.showMinimized()}
+                WindowControl{text:win.visibility===Window.Maximized?"❐":"□";help:win.visibility===Window.Maximized?"Восстановить":"Развернуть";onClicked:win.toggleMaximized()}
+                WindowControl{text:"×";closeControl:true;help:"Закрыть";onClicked:win.close()}
             }
         }
     }
 
     StackLayout {
         anchors.fill: parent
-        anchors.margins: win.page===2?8:18
+        anchors.margins: win.page===2?8:12
         currentIndex: win.page
         Item {
             ColumnLayout {
-                anchors.fill:parent;anchors.leftMargin:Math.max(0,(parent.width-1560)/2);anchors.rightMargin:anchors.leftMargin;spacing:14
+                anchors.fill:parent;spacing:8
                 RowLayout {
                     Layout.fillWidth:true
                     ColumnLayout {Layout.fillWidth:true;Heading{text:"Создать видео";font.pixelSize:26}Hint{text:"Выберите материал и результат. Clipper выполнит анализ и монтаж автоматически."}}
@@ -456,18 +477,24 @@ ApplicationWindow {
                 Layout.fillWidth:true;Layout.fillHeight:true
                 spacing: 16
                 Rectangle {
-                    Layout.preferredWidth: Math.max(445,Math.min(690,win.width*.43))
+                    Layout.preferredWidth: Math.max(420,Math.round((win.width-36)*.44))
                     Layout.minimumWidth:420
+                    Layout.fillWidth:true
                     Layout.fillHeight: true
                     color: win.panel; radius: 12; border.color: win.borderColor
                     ScrollView {
+                        id:productionScroll
                         anchors.fill: parent
-                        anchors.margins: 20
+                        anchors.margins: 12
+                        rightPadding:16
+                        bottomPadding:8
+                        ScrollBar.horizontal.policy:ScrollBar.AlwaysOff
+                        ScrollBar.vertical.policy:ScrollBar.AsNeeded
                         clip: true
                         contentWidth: availableWidth
                         ColumnLayout {
-                            width: parent.width
-                            spacing: 12
+                            width: productionScroll.availableWidth
+                            spacing: 8
                             SectionTitle{number:"1";heading:"Материал";description:"Запись Twitch или видео с компьютера"}
                             RowLayout {
                                 Layout.fillWidth:true
@@ -576,11 +603,13 @@ ApplicationWindow {
                             ActionButton {text:"Стиль субтитров";visible:captions.visible&&captions.checked;onClicked:productionStyle.open()}
                             CheckBox { id: pacing; text: "Убрать затянутые паузы"; visible: output.currentIndex !== 1 }
                             CheckBox { id: censor; text: "Приглушить ненормативную лексику" }
-                            CheckBox { id: webcam; text: "Добавить вебкамеру"; visible: output.currentIndex !== 1 }
+                            CheckBox { id: webcam; text: "Вебкамера · автоматический поиск"; visible: output.currentIndex !== 1 }
+                            Hint{Layout.fillWidth:true;visible:webcam.visible&&webcam.checked;text:win.productionCrop&&win.productionCropKey===win.cameraKey()?"Режим: точная ручная область.":"Режим: автоматический поиск лица и границ вебки по выборке кадров."}
                             RowLayout {
                                 visible: output.currentIndex !== 1 && sourceMode.currentIndex !== 2 && webcam.checked
                                 ActionButton {
-                                    text: win.productionCrop && win.productionCropKey === win.cameraKey() ? "Изменить область вебки" : "Выбрать вебку на кадре"
+                                    glyph:"camera"
+                                    text: win.productionCrop && win.productionCropKey === win.cameraKey() ? "Изменить синюю рамку" : "Найти / выделить вебку"
                                     enabled: backend.connected && !backend.busy
                                     onClicked: {
                                         let key=win.cameraKey(), at=win.rangeValue(startTime.text)
@@ -589,9 +618,15 @@ ApplicationWindow {
                                         productionCamera.start(key, sourceMode.currentIndex===0?{url:vod.text.trim()}:{source_id:sourceSelect.currentValue}, at||0, hint, win.productionCropKey===key?win.productionCrop:null)
                                     }
                                 }
-                                ActionButton { text:"Авто"; visible:win.productionCrop && win.productionCropKey===win.cameraKey(); onClicked:{win.productionCrop=null;win.productionCropKey=""} }
+                                ActionButton { text:"Автопоиск";glyph:"wand";primary:!(win.productionCrop&&win.productionCropKey===win.cameraKey());onClicked:{win.productionCrop=null;win.productionCropKey=""} }
                             }
-                            CheckBox { id: split; text: "Split Screen: вебка сверху"; visible: output.currentIndex !== 1 }
+                            GridLayout{Layout.fillWidth:true;columns:2;visible:output.currentIndex!==1&&webcam.checked
+                                Label{text:"Область поиска"}
+                                StudioCombo{id:webcamPosition;Layout.fillWidth:true;model:["Авто","Верх слева","Верх справа","Низ слева","Низ справа","Середина слева","Середина справа","Верх центр","Низ центр"]}
+                                Label{text:"Размер вебки, %";visible:!split.checked}
+                                SpinBox{id:webcamSize;from:15;to:90;value:78;visible:!split.checked;editable:true}
+                            }
+                            CheckBox { id: split; text: "Split Screen: вебка сверху"; visible: output.currentIndex !== 1&&webcam.checked }
                             ActionButton { text: win.advanced ? "Скрыть дополнительные настройки" : "Дополнительные настройки"; Layout.fillWidth: true; onClicked: win.advanced = !win.advanced }
                             GridLayout {
                                 columns: 2; Layout.fillWidth: true; visible: win.advanced
@@ -605,11 +640,7 @@ ApplicationWindow {
                                 StudioCombo { id: qwen; Layout.fillWidth: true; model: ["Авто"].concat(backend.components.qwen_models || []); onActivated:win.preferredQwen="" }
                                 Label { text: "Минимальный балл" }
                                 SpinBox { id: score; from: 0; to: 100; value: 15; editable: true }
-                                Label { text: "Положение вебки"; visible: output.currentIndex !== 1 && webcam.checked }
-                                StudioCombo { id: webcamPosition; Layout.fillWidth: true; visible: output.currentIndex !== 1 && webcam.checked; model: ["Авто","Верх слева","Верх справа","Низ слева","Низ справа","Середина слева","Середина справа","Верх центр","Низ центр"] }
-                                Label { text: "Размер вебки, %"; visible: output.currentIndex !== 1 && webcam.checked && !split.checked }
-                                SpinBox { id: webcamSize; from: 15; to: 90; value: 78; visible: output.currentIndex !== 1 && webcam.checked && !split.checked; editable: true }
-                                CheckBox { id: trimWebcam; text: "Убрать полосы вебки"; checked: true; Layout.columnSpan: 2; visible: output.currentIndex !== 1 }
+                                CheckBox { id: trimWebcam; text: "Убрать полосы вебки"; checked: true; Layout.columnSpan: 2; visible: output.currentIndex !== 1 && webcam.checked }
                                 CheckBox { id: combine; text: "Объединять близкие моменты"; checked: true; Layout.columnSpan: 2; visible: output.currentIndex !== 1 }
                                 CheckBox { id: textCensor; text: "Цензура текста субтитров"; checked: true; Layout.columnSpan: 2 }
                                 CheckBox { id: refreshAnalysis; text: "Повторить анализ без кеша"; Layout.columnSpan: 2 }
@@ -658,8 +689,8 @@ ApplicationWindow {
                     color: win.panel; radius: 12; border.color: win.borderColor
                     ColumnLayout {
                         anchors.fill: parent
-                        anchors.margins: 20
-                        spacing: 12
+                        anchors.margins: 12
+                        spacing: 8
                         RowLayout {Layout.fillWidth:true;Heading{text:"Производство";Layout.fillWidth:true}ActionButton{text:"Папка видео";enabled:backend.connected;onClicked:backend.openFolder("exports","")}ActionButton{text:"Очередь";onClicked:win.navigate(3)}}
                         Rectangle {
                             Layout.fillWidth:true;implicitHeight:85;radius:6;color:(backend.lightTheme ? "#dce8fa" : "#2d4566");border.color:(backend.lightTheme ? "#9babc0" : "#42648d")
@@ -1033,9 +1064,26 @@ ApplicationWindow {
             }
         }
     }
+    // Resize hit zones use the OS resize operation, and are inactive when maximized.
+    component ResizeGrip: MouseArea {
+        property int edges:0
+        enabled:win.visibility!==Window.Maximized&&win.visibility!==Window.FullScreen
+        visible:enabled
+        onPressed:win.startSystemResize(edges)
+    }
+    Item{id:resizeOverlay;parent:win.contentItem;x:0;y:-win.header.height;width:win.width;height:win.height;z:1000
+        ResizeGrip{anchors.left:parent.left;anchors.top:parent.top;anchors.bottom:parent.bottom;width:4;edges:Qt.LeftEdge;cursorShape:Qt.SizeHorCursor}
+        ResizeGrip{anchors.right:parent.right;anchors.top:parent.top;anchors.bottom:parent.bottom;width:4;edges:Qt.RightEdge;cursorShape:Qt.SizeHorCursor}
+        ResizeGrip{anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top;height:4;edges:Qt.TopEdge;cursorShape:Qt.SizeVerCursor}
+        ResizeGrip{anchors.left:parent.left;anchors.right:parent.right;anchors.bottom:parent.bottom;height:4;edges:Qt.BottomEdge;cursorShape:Qt.SizeVerCursor}
+        ResizeGrip{anchors.left:parent.left;anchors.top:parent.top;width:7;height:7;edges:Qt.LeftEdge|Qt.TopEdge;cursorShape:Qt.SizeFDiagCursor}
+        ResizeGrip{anchors.right:parent.right;anchors.top:parent.top;width:7;height:7;edges:Qt.RightEdge|Qt.TopEdge;cursorShape:Qt.SizeBDiagCursor}
+        ResizeGrip{anchors.left:parent.left;anchors.bottom:parent.bottom;width:7;height:7;edges:Qt.LeftEdge|Qt.BottomEdge;cursorShape:Qt.SizeBDiagCursor}
+        ResizeGrip{anchors.right:parent.right;anchors.bottom:parent.bottom;width:7;height:7;edges:Qt.RightEdge|Qt.BottomEdge;cursorShape:Qt.SizeFDiagCursor}
+    }
     footer: Rectangle {
-        height: 34; color: (backend.lightTheme ? "#f6f8fc" : "#1d2025")
+        height: 26; color: (backend.lightTheme ? "#f6f8fc" : "#1d2025")
         Hint { anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 18; text: backend.notice; width: parent.width - 160; elide: Text.ElideRight; wrapMode: Text.NoWrap }
-        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"0.50.0 Alpha 7.17"}
+        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"0.50.0 Alpha 7.18"}
     }
 }

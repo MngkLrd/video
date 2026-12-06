@@ -1,4 +1,4 @@
-# Clipper Native — 0.50.0 alpha 7.17
+# Clipper Native — 0.50.0 alpha 7.18
 
 Restores production source/output cards, duration presets, job filters, results actions, editor media browser and tool tabs, expanded timeline controls, source in/out trim, real highlight browser, drag-to-track and a full AI component dashboard. Native loopback HTTP bypasses system proxies and records diagnostics. Restores global adjustment/effects tracks with static masks, including native draft preview and existing FFmpeg export. Full feature parity and exact mask-keyframe preview are not claimed.
 
@@ -94,3 +94,6 @@ Persistent collapsed job IDs and library/production/export filters use atomic bo
 
 ## Alpha 7.17 — multi-selection and atomic group editing
 Ctrl-click toggle, Shift-click range on one track, Ctrl+A, Delete, Escape, group duplicate and horizontal move with shared drag offset. Group placement uses a copy, checks track locks, overlap, duration and clip limits before one undo checkpoint. Single-clip trim/split/extract remain single-selection operations; group vertical move and clipboard are pending. CI smoke checks atomic placement, collision rejection, duplication and original preservation. Pointer interaction on real Windows still pending.
+
+## Alpha 7.18 — manual visual feedback
+Removed production width cap and reduced margins, reserved scrollbar space in production and inspector ScrollViews, integrated custom window controls and system move/resize into the themed header, embedded the existing blue C mark into both Windows EXEs and Qt window. Promoted webcam auto detection and manual blue frame to main controls, added explicit detection reset and frame-time selection. Existing sampled webcam layout detection is retained, not new continuous motion tracking. Frameless maximize, DPI, taskbar icon and actual camera selection require physical Windows testing. CI builds icon resources; main unchanged.

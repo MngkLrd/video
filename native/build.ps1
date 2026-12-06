@@ -12,6 +12,8 @@ if ($LASTEXITCODE -ne 0) { throw 'Qt configuration failed' }
 & cmake --build (Join-Path $build 'qt') --config Release --parallel
 if ($LASTEXITCODE -ne 0) { throw 'Qt build failed' }
 Copy-Item (Join-Path $build 'rust/release/ClipperNative.exe') $out -Force
+& python (Join-Path $root 'embed_icon.py') $out
+if ($LASTEXITCODE -ne 0) { throw 'Application icon embedding failed' }
 & (Join-Path $qt 'bin/windeployqt.exe') --release --qmldir (Join-Path $root 'ui') (Join-Path $out 'ClipperStudio.exe')
 if ($LASTEXITCODE -ne 0) { throw 'Qt deployment failed' }
 $fontDir = Join-Path $out 'lib/fonts'

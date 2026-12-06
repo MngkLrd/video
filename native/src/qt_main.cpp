@@ -1,4 +1,5 @@
 #include <QGuiApplication>
+#include <QIcon>
 #include <QFontDatabase>
 #include <QFontMetrics>
 #include <QQuickWindow>
@@ -736,6 +737,7 @@ int main(int argc, char **argv) {
     if (qEnvironmentVariableIsSet("CLIPPER_QT_LOG")) qInstallMessageHandler(smokeLog);
     QGuiApplication app(argc, argv);
     app.setApplicationName("ClipperNative");
+    app.setWindowIcon(QIcon(QDir(QCoreApplication::applicationDirPath()).filePath("Clipper.ico")));
     const auto fontPath=QDir(QCoreApplication::applicationDirPath()).filePath("lib/fonts/NotoSans-Bold.ttf");
     const int fontId=QFontDatabase::addApplicationFont(fontPath);
     if(fontId>=0){

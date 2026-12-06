@@ -13,7 +13,7 @@ ScrollView {
     readonly property bool editable:!!selection&&selection.track.type!=="effects"&&!selection.track.locked
     readonly property var fx:clipData.audio_fx||({})
     readonly property var envelope:clipData.audio_envelope||{fade_in:0,fade_out:0,keyframes:[]}
-    clip:true;contentWidth:availableWidth
+    clip:true;rightPadding:14;ScrollBar.horizontal.policy:ScrollBar.AlwaysOff;contentWidth:availableWidth
     function patch(p){if(editable)timeline.patchClip(clipData.id,p)}
     function setFx(p){patch({audio_fx:Object.assign({gain_db:0,denoise:"off",highpass:false,compress:false,normalize:false},fx,p)})}
     function setEnvelope(p){patch({audio_envelope:Object.assign({fade_in:0,fade_out:0,keyframes:[]},envelope,p)})}
