@@ -1,4 +1,4 @@
-# Clipper Native — 0.50.0 alpha 7.8
+# Clipper Native — 0.50.0 alpha 7.9
 
 Restores production source/output cards, duration presets, job filters, results actions, editor media browser and tool tabs, expanded timeline controls, source in/out trim, real highlight browser, drag-to-track and a full AI component dashboard. Native loopback HTTP bypasses system proxies and records diagnostics. Restores global adjustment/effects tracks with static masks, including native draft preview and existing FFmpeg export. Full feature parity and exact mask-keyframe preview are not claimed.
 
@@ -67,3 +67,6 @@ Restored light/dark workspace themes using the original 0.41.3 CSS light palette
 
 ## Alpha 7.8 — saved-media workflow
 Added direct source-to-editor action in the library, restored edit routing from production and exports (exits batch and expanded timeline modes), protects recovered drafts and existing timeline when reopening saved Shorts. Result imports are anchored to the current project, cursor and track; late results remain in the media library instead of changing an edited timeline. Existing subtitle and censor sidecars use the existing master import path. Native smoke checks editor routing. Full Windows workflow and visual parity still require validation.
+
+## Alpha 7.9 — workspace UX restoration
+Restored original workbench SVG navigation glyphs, original section order, source/queue counters, tooltip hints, compact two-row header, clickable live job/AI progress with an active-task menu and queue target highlighting, source search/type filter, and restrained hover animation. The activity model reads existing job/component status only (no added polling); full legacy activity coverage (live sessions and individual API requests), exact original layout, editor glyph coverage, media cards and real Windows UX verification remain pending. Smoke verifies filtering and task ordering/progress semantics.

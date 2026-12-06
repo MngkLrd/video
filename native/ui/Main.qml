@@ -1,4 +1,5 @@
 import QtQuick
+import QtQml.Models
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs
@@ -11,7 +12,7 @@ ApplicationWindow {
     height: 900
     minimumWidth: 960
     minimumHeight: 640
-    title: "Clipper · Native 0.50.0 alpha 7.8"
+    title: "Clipper · Native 0.50.0 alpha 7.9"
     color: (backend.lightTheme ? "#e9edf3" : "#15171b")
     palette.window: (backend.lightTheme ? "#e9edf3" : "#15171b")
     palette.windowText: (backend.lightTheme ? "#202a39" : "#e5e8ed")
@@ -53,6 +54,25 @@ ApplicationWindow {
     }
     function openResultForEdit(id){prepareEditor();editorTimeline.importResult(id)}
     function openSubtitleEditor(id){if(subtitlePage.dirty&&subtitleExportId!==id){subtitlePage.askSwitch(id);return}subtitleExportId=id;navigate(8)}
+    property string librarySearch: ""
+    property int libraryFilter: 0
+    readonly property var librarySources:backend.sources.filter(s=>matchesLibrary(s,librarySearch,libraryFilter))
+    function matchesLibrary(s,q,mode){
+        let vod=["vod","twitch","twitch_vod"].includes(String(s.kind||"").toLowerCase())||/^https?:\/\/(www\.)?twitch\.tv\//i.test(String(s.url||s.original||""))
+        return String(s.name||s.id||"").toLowerCase().includes(q.trim().toLowerCase())&&(mode===0||(mode===1?!vod:vod))
+    }
+    readonly property var originalIcons: ({"wand":"<path d=\"m5 19 11-11 3 3L8 22zM14 4v4M12 6h4M20 1v4M18 3h4M4 7v4M2 9h4\"/>","folder":"<path d=\"M3 7V5h6l2 2h10v12H3z\"/>","film":"<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M7 4v16M17 4v16M3 8h4M3 16h4M17 8h4M17 16h4\"/>","activity":"<path d=\"M2 12h4l3-8 5 16 3-8h5\"/>","list":"<path d=\"M9 5h12M9 12h12M9 19h12M3 5h1M3 12h1M3 19h1\"/>","cpu":"<rect x=\"5\" y=\"5\" width=\"14\" height=\"14\" rx=\"2\"/><rect x=\"9\" y=\"9\" width=\"6\" height=\"6\"/><path d=\"M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3\"/>","settings":"<circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2m10 10 2 2M19 5l-2 2M7 17l-2 2\"/>","plus":"<path d=\"M12 5v14M5 12h14\"/>"})
+    function iconUrl(name,ink){let glyph=originalIcons[name];if(!glyph)return "";return "data:image/svg+xml,"+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="'+String(ink)+'" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+glyph+'</svg>')}
+    function taskPercent(v){return v===null||v===undefined||v===""||!Number.isFinite(Number(v))?-1:Math.max(0,Math.min(100,Math.round(Number(v))))}
+    function taskRows(jobs,comp){
+        let labels={local_auto:"Автонарезка",remote_auto:"Поиск Twitch",timeline:"Экспорт монтажа",segment_batch:"Пакетная нарезка",timeline_subtitles:"Субтитры",subtitle_render:"Экспорт субтитров",smart_reframe_scan:"Поиск вебки",live_fingerprint_align:"Синхронизация Live Scout",live_recover:"Live Scout",monologues:"Монологи",analyze:"Анализ",download:"Загрузка VOD"}
+        let rows=jobs.filter(j=>["running","queued"].includes(j.status)).map(j=>({id:j.id,title:labels[j.kind]||j.kind||"Задача",message:j.message|| (j.status==="queued"?"В очереди":"В работе"),percent:taskPercent(j.progress),page:3,priority:j.status==="running"?0:2}))
+        if(["running","checking"].includes(comp.phase))rows.push({id:"components",title:"AI · "+(comp.model||comp.current||"Компоненты"),message:comp.message||"Подготовка",percent:taskPercent(comp.progress),page:4,priority:1})
+        return rows.sort((a,b)=>a.priority-b.priority)
+    }
+    readonly property var activeTasks:taskRows(backend.jobs,backend.components)
+    function openTask(t){if(!t)return;if(t.page===3)queueJobId=t.id;navigate(t.page)}
+    property string queueJobId:""
     property int productionFilter: 0
     property bool rangeExpanded: false
     property bool editorMediaVisible: true
@@ -198,6 +218,12 @@ ApplicationWindow {
     component ActionButton: Button {
         id: action
         property bool primary: false
+        property string glyph: ""
+        property string help: ""
+        readonly property color ink: !enabled ? (backend.lightTheme ? "#627088" : "#8a929c") : primary ? (backend.lightTheme ? "#ffffff" : "#14263e") : (backend.lightTheme ? "#202a39" : "#eef0f3")
+        ToolTip.visible: hovered && help!==""
+        ToolTip.delay: 450
+        ToolTip.text: help
         font.pixelSize: 14
         font.weight: primary ? Font.DemiBold : Font.Normal
         implicitHeight: 38
@@ -208,13 +234,12 @@ ApplicationWindow {
             color: !action.enabled ? (backend.lightTheme ? "#dee6f2" : "#30343b") : action.primary ? (action.hovered ? (backend.lightTheme ? "#1c4f95" : "#a3c6ff") : win.accent)
                     : action.down ? (backend.lightTheme ? "#cbdcf1" : "#404750") : action.hovered ? (backend.lightTheme ? "#dee6f2" : "#353c45") : (backend.lightTheme ? "#edf1f7" : "#292e35")
             border.color: action.primary && action.enabled ? color : win.borderColor
+            Behavior on color { ColorAnimation { duration: 110 } }
         }
-        contentItem: Label {
-            text: action.text
-            color: !action.enabled ? (backend.lightTheme ? "#627088" : "#8a929c") : action.primary ? (backend.lightTheme ? "#ffffff" : "#14263e") : (backend.lightTheme ? "#202a39" : "#eef0f3")
-            font: action.font
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
+        contentItem: RowLayout {
+            spacing: 5
+            Image {visible:action.glyph!=="";source:win.iconUrl(action.glyph,action.ink);Layout.preferredWidth:16;Layout.preferredHeight:16;sourceSize.width:32;sourceSize.height:32;fillMode:Image.PreserveAspectFit}
+            Label {Layout.fillWidth:true;text:action.text;color:action.ink;font:action.font;horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter}
         }
     }
     function uiSmoke(){
@@ -223,7 +248,9 @@ ApplicationWindow {
         let longOptions=productionOptions();page=2;batchMode=true;timelineExpanded=true;prepareEditor();let editorRouteOk=!batchMode&&!timelineExpanded&&page===2;chooseTool(2);let sound=inspectorMode===1;chooseTool(5);let captionsOk=inspectorMode===2;chooseTool(0)
         page=4;let aiOk=page===4;page=7;let toolsOk=page===7;page=8;let subtitlesOk=page===8;page=5;let liveOk=page===5;page=0
         let oldTheme=backend.lightTheme;backend.saveUiPreferences({theme:"light"});let lightOk=backend.lightTheme;backend.saveUiPreferences({theme:oldTheme?"light":"dark"});
-        return editorRouteOk&&lightOk&&shorts.output==="shorts"&&longOptions.output==="long"&&longOptions.long_mode==="digest"&&sound&&captionsOk&&aiOk&&toolsOk&&subtitlesOk&&liveOk
+        let testRows=taskRows([{id:"queued",status:"queued",progress:null},{id:"active",status:"running",progress:42}],{phase:"running",progress:15});let activityOk=testRows.length===3&&testRows[0].id==="active"&&testRows[1].page===4&&testRows[2].percent===-1
+        let libraryOk=matchesLibrary({name:"Test VOD",kind:"vod"},"test",2)&&!matchesLibrary({name:"Test VOD",kind:"vod"},"test",1)
+        return activityOk&&libraryOk&&editorRouteOk&&lightOk&&shorts.output==="shorts"&&longOptions.output==="long"&&longOptions.long_mode==="digest"&&sound&&captionsOk&&aiOk&&toolsOk&&subtitlesOk&&liveOk
     }
     function navigate(p) {
         if (p !== 2) { player.pause(); composition.stop(); backend.stopDsp() }
@@ -306,41 +333,44 @@ ApplicationWindow {
         }
     }
     header: Rectangle {
-        height: 64
+        height: win.width<1650?100:64
         color: (backend.lightTheme ? "#f6f8fc" : "#1d2025")
-        RowLayout {
-            anchors.fill: parent
-            anchors.leftMargin: win.toolsCompact?8:20
-            anchors.rightMargin: anchors.leftMargin
-            spacing: win.toolsCompact?4:8
-            Rectangle {
-                width: 32; height: 32; radius: 8; color: win.accent
-                Label { anchors.centerIn: parent; text: "C"; font.pixelSize: 21; font.bold: true; color: (backend.lightTheme ? "#ffffff" : "#162c4a") }
-            }
-            Label { text: "Clipper"; font.pixelSize: 22; font.bold: true; color: (backend.lightTheme ? "#202a39" : "#f1f3f5") }
-            ActionButton{text:"<";visible:!win.toolsCompact;enabled:win.navIndex>0;onClicked:win.goHistory(-1)}
-            ActionButton{text:">";visible:!win.toolsCompact;enabled:win.navIndex<win.navHistory.length-1;onClicked:win.goHistory(1)}
-            Repeater {
-                model: ["Создать", "Медиатека", "Монтаж", "Очередь", "AI", "Live Scout", "Настройки"]
-                delegate: ActionButton {
-                    required property int index
-                    required property string modelData
-                    text: modelData
-                    primary: win.page === index
-                    onClicked: win.navigate(index)
+        GridLayout {
+            anchors.fill:parent;anchors.margins:8;columns:win.width<1650?1:2;columnSpacing:10;rowSpacing:4
+            RowLayout {
+                Layout.fillWidth:true;spacing:5
+                Rectangle {Layout.preferredWidth:30;Layout.preferredHeight:30;radius:7;color:win.accent;Label{anchors.centerIn:parent;text:"C";font.pixelSize:20;font.bold:true;color:backend.lightTheme?"#ffffff":"#162c4a"}}
+                Label{text:"Clipper";font.pixelSize:20;font.bold:true;visible:win.width>=1100}
+                ActionButton{text:"‹";help:"Назад · Alt+←";enabled:win.navIndex>0;onClicked:win.goHistory(-1)}
+                ActionButton{text:"›";help:"Вперёд · Alt+→";enabled:win.navIndex<win.navHistory.length-1;onClicked:win.goHistory(1)}
+                Repeater {
+                    model:[{page:0,title:"Создать",glyph:"wand"},{page:1,title:"Медиатека",glyph:"folder"},{page:2,title:"Монтаж",glyph:"film"},{page:5,title:"Live Scout",glyph:"activity"},{page:3,title:"Очередь",glyph:"list"},{page:4,title:"AI",glyph:"cpu"},{page:6,title:"Настройки",glyph:"settings"}]
+                    delegate:ActionButton {
+                        required property var modelData
+                        text:modelData.title+(modelData.page===1?" "+backend.sources.length:modelData.page===3?" "+backend.jobs.filter(j=>["queued","running"].includes(j.status)).length:"")
+                        glyph:modelData.glyph;help:modelData.title;primary:win.page===modelData.page
+                        onClicked:win.navigate(modelData.page)
+                    }
                 }
+                Item{Layout.fillWidth:true}
             }
-            ActionButton{text:backend.lightTheme?"Тёмная":"Светлая";onClicked:backend.saveUiPreferences({theme:backend.lightTheme?"dark":"light"})}
-            ActionButton{text:"Инструменты";onClicked:toolsMenu.open();Menu{id:toolsMenu;MenuItem{text:"Ручной поиск Twitch";onTriggered:{win.analysisTool=0;win.navigate(7)}}MenuItem{text:"Анализ моментов";onTriggered:{win.analysisTool=1;win.navigate(7)}}MenuItem{text:"Монологи и отбор";onTriggered:{win.analysisTool=2;win.navigate(7)}}MenuItem{text:"AI Director";onTriggered:{win.analysisTool=3;win.navigate(7)}}MenuItem{text:"Пакетная нарезка";onTriggered:{win.batchMode=true;win.navigate(2)}}MenuItem{text:"Субтитры готовых видео";onTriggered:win.navigate(8)}}}
-            Item { Layout.fillWidth: true }
-            Rectangle {
-                width: 8; height: 8; radius: 4
-                color: backend.connected ? win.accent : (backend.lightTheme ? "#87500c" : "#c49b58")
+            RowLayout {
+                Layout.fillWidth:true;spacing:5
+                Item{Layout.fillWidth:true}
+                ActionButton{id:activityButton;enabled:win.activeTasks.length>0;text:enabled?(win.activeTasks[0].percent<0?"…":win.activeTasks[0].percent+"%"):"—";glyph:"activity";help:enabled?win.activeTasks[0].title+" · "+win.activeTasks[0].message:"Нет активных процессов";onClicked:win.openTask(win.activeTasks[0])}
+                ActionButton{text:"+"+Math.max(0,win.activeTasks.length-1);visible:win.activeTasks.length>1;help:"Все активные процессы";onClicked:activityMenu.open()
+                    Menu{id:activityMenu
+                        Instantiator{model:win.activeTasks;delegate:MenuItem{required property var modelData;text:modelData.title+" · "+(modelData.percent<0?"…":modelData.percent+"%");onTriggered:win.openTask(modelData)}
+                            onObjectAdded:(index,object)=>activityMenu.insertItem(index,object)
+                            onObjectRemoved:(index,object)=>activityMenu.removeItem(object)}
+                    }
+                }
+                ActionButton{text:backend.lightTheme?"Тёмная":"Светлая";help:"Переключить тему";onClicked:backend.saveUiPreferences({theme:backend.lightTheme?"dark":"light"})}
+                ActionButton{text:"Инструменты";help:"Дополнительные рабочие зоны";onClicked:toolsMenu.open();Menu{id:toolsMenu;MenuItem{text:"Ручной поиск Twitch";onTriggered:{win.analysisTool=0;win.navigate(7)}}MenuItem{text:"Анализ моментов";onTriggered:{win.analysisTool=1;win.navigate(7)}}MenuItem{text:"Монологи и отбор";onTriggered:{win.analysisTool=2;win.navigate(7)}}MenuItem{text:"AI Director";onTriggered:{win.analysisTool=3;win.navigate(7)}}MenuItem{text:"Пакетная нарезка";onTriggered:{win.batchMode=true;win.navigate(2)}}MenuItem{text:"Субтитры готовых видео";onTriggered:win.navigate(8)}MenuItem{text:"Папка данных";enabled:backend.connected;onTriggered:backend.openFolder("data","")}}}
+                Rectangle{Layout.preferredWidth:8;Layout.preferredHeight:8;radius:4;color:backend.connected?win.accent:(backend.lightTheme?"#87500c":"#c49b58");ToolTip.visible:statusHover.hovered;ToolTip.text:backend.connected?"Движок подключён":backend.notice;HoverHandler{id:statusHover}}
+                ActionButton{text:"Связь";visible:!backend.connected;onClicked:backend.refresh()}
+                ActionButton{text:"Импорт";glyph:"plus";help:"Открыть файл · Ctrl+O";primary:true;enabled:backend.connected&&!backend.busy;onClicked:win.page===2?editorTimeline.openImport():fileDialog.open()}
             }
-            ProgressBar{visible:backend.jobs.some(j=>j.status==="running");Layout.preferredWidth:win.toolsCompact?65:100;from:0;to:100;value:Number((backend.jobs.find(j=>j.status==="running")||{}).progress||0);ToolTip.visible:progressHover.hovered;ToolTip.text:(backend.jobs.find(j=>j.status==="running")||{}).message||"Обработка";HoverHandler{id:progressHover}}
-            Hint { visible:!win.toolsCompact;text: backend.connected ? "Движок подключён" : "Нет соединения"; ToolTip.visible: statusHover.hovered; ToolTip.text:backend.notice;HoverHandler{id:statusHover} }
-            ActionButton{text:win.toolsCompact?"Связь":"Повторить";visible:!backend.connected;onClicked:backend.refresh()}
-            ActionButton{text:"+ Импорт";primary:true;enabled:backend.connected&&!backend.busy;onClicked:win.page===2?editorTimeline.openImport():fileDialog.open()}
         }
     }
 
@@ -599,6 +629,7 @@ ApplicationWindow {
                 RowLayout {
                     Heading { text: "Медиатека" }
                     Item { Layout.fillWidth: true }
+                    ActionButton{text:"Добавить Twitch VOD";onClicked:{win.analysisTool=0;win.navigate(7)}}
                     ActionButton { text: "Импорт видео"; primary: true; enabled: backend.connected && !backend.busy; onClicked: fileDialog.open() }
                 }
                 Hint { Layout.fillWidth: true; text: "Исходники и готовые результаты. Локальные файлы можно открыть в нативном плеере." }
@@ -609,10 +640,12 @@ ApplicationWindow {
                         SplitView.fillWidth: true
                         ColumnLayout {
                             anchors.fill: parent; anchors.margins: 12
-                            Label { text: "Исходники"; font.bold: true }
+                            RowLayout{Layout.fillWidth:true;Label{text:"Исходники · "+win.librarySources.length; font.bold:true;Layout.fillWidth:true}StudioCombo{model:["Все типы","Локальные","Twitch VOD"];currentIndex:win.libraryFilter;onActivated:win.libraryFilter=currentIndex}}
+                            StudioField{Layout.fillWidth:true;placeholderText:"Поиск по имени";text:win.librarySearch;onTextEdited:win.librarySearch=text}
+                            Hint{Layout.fillWidth:true;visible:win.librarySources.length===0;text:backend.sources.length?"Нет материалов по фильтру":"Добавьте Twitch VOD или локальный файл."}
                             ListView {
                                 Layout.fillWidth: true; Layout.fillHeight: true
-                                model: backend.sources; clip: true; spacing: 6
+                                model: win.librarySources; clip: true; spacing: 6
                                 delegate: Rectangle {
                                     required property var modelData
                                     width: ListView.view.width; height: 58; radius: 6; color: (backend.lightTheme ? "#edf1f7" : "#282d34")
@@ -844,7 +877,10 @@ ApplicationWindow {
                 }
                 ListView {
                     Layout.fillWidth: true; Layout.fillHeight: true
+                    id:queueList
                     clip: true; spacing: 8; model: backend.jobs
+                    function reveal(){let i=backend.jobs.findIndex(j=>j.id===win.queueJobId);if(i>=0)positionViewAtIndex(i,ListView.Center)}
+                    Connections{target:win;function onQueueJobIdChanged(){Qt.callLater(()=>queueList.reveal())}function onPageChanged(){if(win.page===3)Qt.callLater(()=>queueList.reveal())}}
                     delegate: JobRow { width: ListView.view.width }
                 }
             }
@@ -861,7 +897,7 @@ ApplicationWindow {
     }
     component JobRow: Rectangle {
         required property var modelData
-        height: 86; radius: 8; color: (backend.lightTheme ? "#edf1f7" : "#292d34")
+        height: 86; radius: 8; color: (backend.lightTheme ? "#edf1f7" : "#292d34");border.width:win.page===3&&win.queueJobId===modelData.id?1:0;border.color:win.accent
         RowLayout {
             anchors.fill: parent; anchors.margins: 12
             ColumnLayout {
@@ -890,6 +926,6 @@ ApplicationWindow {
     footer: Rectangle {
         height: 34; color: (backend.lightTheme ? "#f6f8fc" : "#1d2025")
         Hint { anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 18; text: backend.notice; width: parent.width - 160; elide: Text.ElideRight; wrapMode: Text.NoWrap }
-        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"0.50.0 Alpha 7.8"}
+        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"0.50.0 Alpha 7.9"}
     }
 }
