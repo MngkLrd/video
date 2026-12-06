@@ -1,4 +1,4 @@
-# Clipper Native — 0.50.0 alpha 8.2
+# Clipper Native — 0.50.0 alpha 8.3
 
 Restores production source/output cards, duration presets, job filters, results actions, editor media browser and tool tabs, expanded timeline controls, source in/out trim, real highlight browser, drag-to-track and a full AI component dashboard. Native loopback HTTP bypasses system proxies and records diagnostics. Restores global adjustment/effects tracks with static masks, including native draft preview and existing FFmpeg export. Full feature parity and exact mask-keyframe preview are not claimed.
 
@@ -138,3 +138,12 @@ All custom modal dialogs now share one placement component: they are parented to
 Russian hover explanations are available on shared buttons, labels, fields, selectors, checkboxes and numeric controls. The Create page includes explicit descriptions for the production options, including the webcam controls.
 
 This is a source-only iteration. No Python media-analysis, FFmpeg rendering, encoder-selection or export pipeline behavior is intentionally changed.
+
+
+## Alpha 8.3 — webcam preview request lifecycle
+
+Manual webcam preview requests are serialized across dialog close/reopen. If an earlier request is still waiting for its HTTP response, the newly opened dialog keeps its request pending instead of racing a second POST against the first. A stale response is cancelled and then releases the pending request.
+
+The backend treats a new manual preview for the same source as a replacement: queued previews are cancelled immediately; running previews receive their cancellation event and unwind in the single sequential worker before the replacement runs. This does not bypass duplicate protection for ordinary Smart Reframing jobs or for other sources.
+
+Focused tests cover queued/running replacement, preservation of ordinary Smart Reframing conflict protection, and isolation between sources. CI build and QML startup smoke do not prove physical webcam capture or a real Twitch preview; those still require a Windows user-session check.

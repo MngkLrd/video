@@ -15,6 +15,7 @@ StudioDialog {
     property bool reading:false
     property bool requestPending:false
     property bool requestSent:false
+    property bool requestInFlight:false
     property string status:""
     property var crop:null
     property var suggestedCrop:null
@@ -25,8 +26,8 @@ StudioDialog {
     signal cropConfirmed(string key,var crop)
     function valid(c){return c&&[c.x,c.y,c.w,c.h].every(Number.isFinite)&&c.x>=0&&c.y>=0&&c.w>=.02&&c.h>=.02&&c.x+c.w<=1.000001&&c.y+c.h<=1.000001}
     function requestFrame(){
-        if(!visible||!token||!requestPending||requestSent)return
-        requestPending=false;requestSent=true
+        if(!visible||!token||!requestPending||requestSent||requestInFlight)return
+        requestPending=false;requestSent=true;requestInFlight=true
         status="Запрашиваем кадр…"
         backend.requestCamera(Object.assign({},requestSource,{start_seconds:frameSeconds,webcam_hint:requestHint}),token)
     }
@@ -55,7 +56,15 @@ StudioDialog {
     onLoadingChanged:if(visible)standardButton(Dialog.Ok).enabled=!!valid(crop)&&image.status===Image.Ready&&!loading
     Connections {
         target:backend
-        function onCameraQueued(t,id){if(t!==root.token||!root.visible){backend.cancelCamera(id);return}root.jobId=id;root.requestSent=false;root.checkJob()}
+        function onCameraQueued(t,id){
+            root.requestInFlight=false
+            if(t!==root.token||!root.visible){
+                backend.cancelCamera(id)
+                if(root.visible&&root.requestPending)Qt.callLater(function(){root.requestFrame()})
+                return
+            }
+            root.jobId=id;root.requestSent=false;root.checkJob()
+        }
         function onCameraReady(t,result){
             if(t!==root.token||!root.visible)return
             root.loading=false;root.jobId="";root.reading=false;root.requestSent=false
@@ -65,7 +74,11 @@ StudioDialog {
             root.status=root.imageData?"Проверьте область или выделите вебку мышью.":"Кадр не получен."
         }
         function onCameraFailed(t,error){
-            if(t!==root.token||!root.visible)return
+            root.requestInFlight=false
+            if(t!==root.token||!root.visible){
+                if(root.visible&&root.requestPending)Qt.callLater(function(){root.requestFrame()})
+                return
+            }
             root.loading=false;root.jobId="";root.reading=false;root.requestSent=false;root.status=error
         }
         function onStateChanged(){root.checkJob()}

@@ -85,6 +85,7 @@ class JobManager:
 
     def submit(self, source_id: str, kind: str, options: dict | None = None) -> str:
         if kind not in {'download', 'sample', 'analyze', 'highlight', 'compilation', 'director', 'batch', 'section', 'remote_auto', 'edit', 'vod_info', 'timeline', 'local_auto', 'monologues', 'live_recover', 'live_fingerprint_align', 'quick_export', 'candidate_refine', 'segment_batch', 'smart_reframe_scan', 'subtitle_render', 'timeline_subtitles'}: raise ValueError('Неизвестный тип задачи.')
+        options = options or {}
         source = self.repo.get('sources', source_id)
         if not source: raise ValueError('Исходное видео не найдено.')
         if source['kind'] in {'editor_audio','editor_image'} and kind not in {'timeline','timeline_subtitles'}:raise ValueError('Это материал монтажа; автоматическая нарезка требует видео.')
@@ -98,13 +99,50 @@ class JobManager:
         with self._state_lock:
             if self.stop.is_set():raise RuntimeError('Приложение закрывается.')
             if not self.repo.get('sources',source_id):raise ValueError('Исходник удалён.')
-            if kind not in {'highlight','section','edit'} and any(
-                j['source_id']==source_id and j['kind']==kind and j['status'] in {'queued','running'}
-                for j in self.repo.pending_jobs()):
+            # A new manual-preview request replaces an older preview for this source.
+            # Running work receives a cancellation token and is allowed to unwind in the
+            # single worker before the replacement starts; queued work is cancelled now.
+            if kind == 'smart_reframe_scan' and options.get('production_webcam_preview'):
+                for pending in self.repo.pending_jobs():
+                    if pending['source_id'] != source_id or pending['kind'] != 'smart_reframe_scan':
+                        continue
+                    try:
+                        pending_options = json.loads(pending.get('options') or '{}')
+                    except (TypeError, ValueError):
+                        pending_options = {}
+                    if not pending_options.get('production_webcam_preview'):
+                        continue
+                    token = self.events.get(pending['id'])
+                    if token is not None:
+                        token.set()
+                    if pending['status'] == 'queued':
+                        self.repo.update_job(pending['id'],status='cancelled',
+                                             message='Предпросмотр заменён новым запросом')
+                    elif token is not None:
+                        self.repo.update_job(pending['id'],
+                                             message='Отмена · заменяется новым предпросмотром')
+
+            duplicate = False
+            if kind not in {'highlight','section','edit'}:
+                for pending in self.repo.pending_jobs():
+                    if pending['source_id'] != source_id or pending['kind'] != kind:
+                        continue
+                    if kind == 'smart_reframe_scan':
+                        try:
+                            pending_options = json.loads(pending.get('options') or '{}')
+                        except (TypeError, ValueError):
+                            pending_options = {}
+                        pending_token = self.events.get(pending['id'])
+                        if (pending_options.get('production_webcam_preview')
+                                and pending_token is not None and pending_token.is_set()):
+                            continue
+                    duplicate = True
+                    break
+            if duplicate:
                 raise ValueError('Для этого источника уже выполняется аналогичная задача.')
             ident=new_id();now=timestamp()
             self.repo.add_job({'id':ident,'source_id':source_id,'kind':kind,'status':'queued',
-                               'progress':0,'message':'В очереди','options':json.dumps(options or {},ensure_ascii=False),
+                               'progress':0,'message':'В очереди','options':json.dumps(options,ensure_ascii=False),
                                'output_path':'','error':'','created_at':now,'updated_at':now})
             token=threading.Event();self.events[ident]=token
             self.tasks.put((ident,token))

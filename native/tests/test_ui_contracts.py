@@ -41,13 +41,20 @@ class MainScreenContracts(unittest.TestCase):
         self.assertIn("StudioDialog", CAMERA)
         self.assertNotIn("anchors.centerIn:parent", "".join(CAMERA.split()))
 
-    def test_manual_webcam_request_is_not_duplicated_or_cancelled_by_outside_click(self):
+    def test_manual_webcam_request_is_serialized_across_dialog_reopen(self):
         compact = "".join(CAMERA.split())
         self.assertIn("propertyboolrequestPending:false", compact)
         self.assertIn("propertyboolrequestSent:false", compact)
-        self.assertIn("if(!visible||!token||!requestPending||requestSent)return", compact)
+        self.assertIn("propertyboolrequestInFlight:false", compact)
+        self.assertIn("if(!visible||!token||!requestPending||requestSent||requestInFlight)return", compact)
+        self.assertIn("requestPending=false;requestSent=true;requestInFlight=true", compact)
+        self.assertIn("functiononCameraQueued(t,id){root.requestInFlight=false;", compact)
+        self.assertIn("functiononCameraFailed(t,error){root.requestInFlight=false;", compact)
+        self.assertIn("if(t!==root.token||!root.visible){backend.cancelCamera(id);", compact)
+        self.assertIn("if(root.visible&&root.requestPending)Qt.callLater(function(){root.requestFrame()})", compact)
+        closed = compact.split("onClosed:{", 1)[1].split("}", 1)[0]
+        self.assertNotIn("requestInFlight=false", closed)
         self.assertIn("Qt.callLater(function(){root.requestFrame()})", compact)
-        self.assertIn("if(t!==root.token||!root.visible){backend.cancelCamera(id);return}", compact)
         self.assertIn("if(jobId&&loading)backend.cancelCamera(jobId)", compact)
         self.assertIn("Предпросмотр ждёт текущую задачу", CAMERA)
         self.assertIn("cropConfirmed(key,crop)", compact)
