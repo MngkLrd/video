@@ -50,7 +50,7 @@ Item {
                 Card{
                     heading:"Faster Whisper";detail:"Распознавание речи, субтитры и границы эпизодов.";Layout.alignment:Qt.AlignTop
                     Hint{text:deps.faster_whisper===true?"Движок установлен":deps.faster_whisper===false?"Движок не установлен":"Статус не получен";color:deps.faster_whisper===true?"#7ed4b0":root.muted}
-                    ComboBox{id:wh;Layout.fillWidth:true;model:["tiny","base","small","medium","all"];currentIndex:1}
+                    StudioCombo {id:wh;Layout.fillWidth:true;model:["tiny","base","small","medium","all"];currentIndex:1}
                     RowLayout{Layout.fillWidth:true;Action{Layout.fillWidth:true;text:(comp.whisper_models||[]).includes(wh.currentText)?"Готово":"Установить";enabled:root.ready&&!(comp.whisper_models||[]).includes(wh.currentText);onClicked:backend.installComponent("whisper",wh.currentText)}
                         Action{Layout.fillWidth:true;text:"Использовать в анализе";enabled:(comp.whisper_models||[]).includes(wh.currentText);onClicked:root.useWhisper(wh.currentText)}}
                     Hint{text:"Скачаны: "+((comp.whisper_models||[]).join(", ")||"нет моделей")}
@@ -65,7 +65,7 @@ Item {
                 }
                 Card{
                     heading:"Qwen / Ollama";detail:"Локальная смысловая оценка реплик и моментов.";Layout.alignment:Qt.AlignTop
-                    ComboBox{id:qw;Layout.fillWidth:true;model:["qwen2.5:3b","qwen2.5:7b","qwen3.5:2b","qwen3.5:4b","qwen3.5:9b"];currentIndex:1}
+                    StudioCombo {id:qw;Layout.fillWidth:true;model:["qwen2.5:3b","qwen2.5:7b","qwen3.5:2b","qwen3.5:4b","qwen3.5:9b"];currentIndex:1}
                     RowLayout{Layout.fillWidth:true;Action{Layout.fillWidth:true;text:(comp.qwen_models||[]).includes(qw.currentText)?"Готово":"Установить";enabled:root.ready&&!(comp.qwen_models||[]).includes(qw.currentText);onClicked:backend.installComponent("qwen",qw.currentText)}
                         Action{Layout.fillWidth:true;text:"Использовать в анализе";enabled:(comp.qwen_models||[]).includes(qw.currentText);onClicked:root.useQwen(qw.currentText)}}
                     Hint{text:"Локальные модели: "+((comp.qwen_models||[]).join(", ")||"нет")}

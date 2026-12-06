@@ -1,6 +1,6 @@
 # Clipper Native — 0.50.0 alpha 7.2
 
-Restores production source/output cards, duration presets, job filters, results actions, editor media browser and tool tabs, expanded timeline controls, source in/out trim, real highlight browser, drag-to-track and a full AI component dashboard. Native loopback HTTP bypasses system proxies and records diagnostics. This is a targeted UI restoration; legacy editor effects-track and full feature parity are not claimed.
+Restores production source/output cards, duration presets, job filters, results actions, editor media browser and tool tabs, expanded timeline controls, source in/out trim, real highlight browser, drag-to-track and a full AI component dashboard. Native loopback HTTP bypasses system proxies and records diagnostics. Restores global adjustment/effects tracks with static masks, including native draft preview and existing FFmpeg export. Full feature parity and exact mask-keyframe preview are not claimed.
 
 Windows package uses the Native-only CI workflow. An independent portable Python runtime is reconstructed from official distributions when the original pinned vendor ZIP is unavailable. FFmpeg 8.0.1 is pinned by archive SHA256 and upstream source revision; the verified Tiny model is included. This is a new runtime baseline, not a byte-identical copy of 0.41.0. Packaging selects Windows CPython 3.13 x64 wheels explicitly, independent of the CI host Python version. Qwen/Ollama models remain optional and can be installed from AI settings. No main-branch source or release is changed.
 

@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Effects
 
 Item {
     id: root
@@ -13,6 +14,7 @@ Item {
     property var audioKeys: []
     property var audioData: ({})
     property int audioCount: 0
+    property var globalMasks:[]
     function collectAudio() {
         let entries=[],t=timeline.cursor,tracks=timeline.tracks
         let sv=tracks.some(x=>x.type==="video"&&x.solo&&!x.muted),sa=tracks.some(x=>x.type==="audio"&&x.solo&&!x.muted)
@@ -50,6 +52,9 @@ Item {
                 if(t>=c.timeline_start&&t<end+hold)entries.push({clip:c,held:t>=end})
             }
         }
+        let se=tracks.some(x=>x.type==="effects"&&x.solo&&!x.muted),masks=[]
+        for(let tr of tracks)if(tr.type==="effects"&&!tr.muted&&(!se||tr.solo))for(let c of tr.clips)if(!c.muted&&t>=c.timeline_start&&t<timeline.endOf(c))masks.push(...(c.masks||[]).filter(m=>m.enabled!==false))
+        if(JSON.stringify(masks)!==JSON.stringify(globalMasks))globalMasks=masks
         collectAudio()
         activeCount=entries.length
         let keep=entries.slice(-4),keys=keep.map(x=>x.clip.id),data={}
@@ -57,7 +62,7 @@ Item {
         if(JSON.stringify(data)!==JSON.stringify(layerData))layerData=data
         if(JSON.stringify(keys)!==JSON.stringify(layerKeys))layerKeys=keys
     }
-    onActiveChanged: {if(!active){stop();layerKeys=[];layerData={};activeCount=0;audioKeys=[];audioData={};audioCount=0;timeline.audioLevels={}}else collect()}
+    onActiveChanged: {if(!active){stop();globalMasks=[];layerKeys=[];layerData={};activeCount=0;audioKeys=[];audioData={};audioCount=0;timeline.audioLevels={}}else collect()}
     Connections {
         target:root.timeline
         function onCursorChanged(){if(root.active)root.collect()}
@@ -87,6 +92,7 @@ Item {
         width:Math.min(parent.width,parent.height*root.ratio)
         height:width/root.ratio
         color:"black";clip:true
+        Item {id:compositePicture;anchors.fill:parent
         Repeater {
             model:root.layerKeys
             delegate:VideoLayer {
@@ -98,6 +104,16 @@ Item {
                 metadata:entry?root.timeline.source(entry.clip.source_id):null
                 clock:root.timeline.cursor
                 running:root.playing
+            }
+        }
+        }
+        Repeater{
+            model:root.globalMasks.slice(0,8)
+            delegate:Item{id:maskArea;required property var modelData;x:modelData.x*frame.width;y:modelData.y*frame.height;width:modelData.w*frame.width;height:modelData.h*frame.height;clip:true;z:20
+                ShaderEffectSource{id:sample;visible:false;sourceItem:compositePicture;live:true;sourceRect:Qt.rect(maskArea.x,maskArea.y,maskArea.width,maskArea.height);textureSize:Qt.size(Math.max(1,Math.round(maskArea.width/2)),Math.max(1,Math.round(maskArea.height/2)))}
+                MultiEffect{anchors.fill:parent;source:sample;visible:maskArea.modelData.effect==="blur";blurEnabled:true;blur:Math.min(1,(maskArea.modelData.strength||18)/32);blurMax:32}
+                ShaderEffectSource{anchors.fill:parent;sourceItem:compositePicture;live:true;smooth:false;visible:maskArea.modelData.effect==="pixelate";sourceRect:Qt.rect(maskArea.x,maskArea.y,maskArea.width,maskArea.height);textureSize:Qt.size(Math.max(1,Math.round(maskArea.width/(maskArea.modelData.strength||18))),Math.max(1,Math.round(maskArea.height/(maskArea.modelData.strength||18))))}
+                Rectangle{anchors.fill:parent;visible:["solid","tint"].includes(maskArea.modelData.effect);color:maskArea.modelData.color||"#111111";opacity:maskArea.modelData.opacity===undefined?1:maskArea.modelData.opacity;radius:maskArea.modelData.shape==="ellipse"?Math.min(width,height)/2:0}
             }
         }
         CaptionOverlay {anchors.fill:parent;timeline:root.timeline;z:30}

@@ -34,7 +34,7 @@ ScrollView {
     Dialog {
         id:presetDialog;title:"Сохранить пресет";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel
         onAccepted:backend.saveCaptionPreset(presetName.text,root.design)
-        TextField{id:presetName;placeholderText:"Название пресета";maximumLength:60;width:250}
+        StudioField {id:presetName;placeholderText:"Название пресета";maximumLength:60;width:250}
     }
     function change(p){timeline.setSubtitles({design:Object.assign({},design,p)})}
     function edit(i){
@@ -47,61 +47,61 @@ ScrollView {
         onAccepted:root.timeline.setCue(root.editIndex,{start:Number(cueStart.text),end:Number(cueEnd.text),text:cueText.text.trim()})
         ColumnLayout{
             width:320
-            TextField{id:cueStart;Layout.fillWidth:true;placeholderText:"Начало, сек."}
-            TextField{id:cueEnd;Layout.fillWidth:true;placeholderText:"Конец, сек."}
+            StudioField {id:cueStart;Layout.fillWidth:true;placeholderText:"Начало, сек."}
+            StudioField {id:cueEnd;Layout.fillWidth:true;placeholderText:"Конец, сек."}
             TextArea{id:cueText;Layout.fillWidth:true;Layout.preferredHeight:100;wrapMode:TextEdit.WordWrap;placeholderText:"Текст"}
         }
     }
     ColumnLayout {
         width:parent.width;spacing:7
         Label{text:"Субтитры";font.bold:true;font.pixelSize:17}
-        ComboBox{id:whisper;Layout.fillWidth:true;model:["tiny","base","small","medium"];currentIndex:1}
+        StudioCombo {id:whisper;Layout.fillWidth:true;model:["tiny","base","small","medium"];currentIndex:1}
         RowLayout{
-            Button{text:"Распознать";enabled:backend.connected&&!root.timeline.speechToken&&root.timeline.duration>0;onClicked:root.timeline.requestSpeech("captions",whisper.currentText)}
-            Button{text:"Автоцензура";enabled:backend.connected&&!root.timeline.speechToken&&root.timeline.duration>0;onClicked:root.timeline.requestSpeech("censor",whisper.currentText)}
+            StudioButton {text:"Распознать";enabled:backend.connected&&!root.timeline.speechToken&&root.timeline.duration>0;onClicked:root.timeline.requestSpeech("captions",whisper.currentText)}
+            StudioButton {text:"Автоцензура";enabled:backend.connected&&!root.timeline.speechToken&&root.timeline.duration>0;onClicked:root.timeline.requestSpeech("censor",whisper.currentText)}
         }
         Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:root.timeline.speechStatus||"Whisper анализирует аудиомикс проекта.";color:"#a1a9b5"}
-        Button{text:"Отменить анализ";visible:!!root.timeline.speechJob;onClicked:backend.cancel(root.timeline.speechJob)}
+        StudioButton {text:"Отменить анализ";visible:!!root.timeline.speechJob;onClicked:backend.cancel(root.timeline.speechJob)}
         RowLayout{
-            Button{text:"Импорт SRT";enabled:root.timeline.duration>0;onClicked:(root.timeline.subtitles.cues||[]).length?replaceSrt.open():srtImport.open()}
-            Button{text:"Экспорт SRT";enabled:(root.timeline.subtitles.cues||[]).length>0&&root.timeline.captionAnchor===root.timeline.timingSignature();onClicked:srtExport.open()}
+            StudioButton {text:"Импорт SRT";enabled:root.timeline.duration>0;onClicked:(root.timeline.subtitles.cues||[]).length?replaceSrt.open():srtImport.open()}
+            StudioButton {text:"Экспорт SRT";enabled:(root.timeline.subtitles.cues||[]).length>0&&root.timeline.captionAnchor===root.timeline.timingSignature();onClicked:srtExport.open()}
         }
         Label{text:"Оформление";font.bold:true}
-        ComboBox{Layout.fillWidth:true;model:root.presets;textRole:"name";onActivated:if(root.presets[currentIndex])root.timeline.setSubtitles({design:root.presets[currentIndex].design})}
+        StudioCombo {Layout.fillWidth:true;model:root.presets;textRole:"name";onActivated:if(root.presets[currentIndex])root.timeline.setSubtitles({design:root.presets[currentIndex].design})}
         RowLayout{
-            Button{text:"Сохранить стиль";enabled:backend.connected;onClicked:presetDialog.open()}
-            Button{text:"Импорт TTF/OTF";enabled:backend.connected;onClicked:fontDialog.open()}
+            StudioButton {text:"Сохранить стиль";enabled:backend.connected;onClicked:presetDialog.open()}
+            StudioButton {text:"Импорт TTF/OTF";enabled:backend.connected;onClicked:fontDialog.open()}
         }
         GridLayout{
             columns:2;Layout.fillWidth:true
             Label{text:"Шрифт"}
-            ComboBox{Layout.fillWidth:true;model:root.fonts;textRole:"name";currentIndex:Math.max(0,root.fonts.findIndex(f=>f.id===(root.design.font_id||"legacy")));onActivated:if(root.fonts[currentIndex])root.change({font_id:root.fonts[currentIndex].id})}
+            StudioCombo {Layout.fillWidth:true;model:root.fonts;textRole:"name";currentIndex:Math.max(0,root.fonts.findIndex(f=>f.id===(root.design.font_id||"legacy")));onActivated:if(root.fonts[currentIndex])root.change({font_id:root.fonts[currentIndex].id})}
             Label{text:"Размер, %"}
             SpinBox{from:50;to:150;value:Math.round(root.design.size||100);editable:true;onValueModified:root.change({size:value})}
             Label{text:"Положение"}
-            ComboBox{Layout.fillWidth:true;model:["Низ","Центр","Верх"];currentIndex:Math.max(0,["bottom","center","top"].indexOf(root.design.position||"bottom"));onActivated:root.change({position:["bottom","center","top"][currentIndex]})}
+            StudioCombo {Layout.fillWidth:true;model:["Низ","Центр","Верх"];currentIndex:Math.max(0,["bottom","center","top"].indexOf(root.design.position||"bottom"));onActivated:root.change({position:["bottom","center","top"][currentIndex]})}
             Label{text:"Обводка"}
             SpinBox{from:0;to:15;value:Math.round(root.design.outline===undefined?6.5:root.design.outline);editable:true;onValueModified:root.change({outline:value})}
             Label{text:"Тень"}
             SpinBox{from:0;to:10;value:Math.round(root.design.shadow||0);editable:true;onValueModified:root.change({shadow:value})}
             Label{text:"Цвет"}
-            TextField{Layout.fillWidth:true;text:root.design.color||"#ffffff";maximumLength:7
+            StudioField {Layout.fillWidth:true;text:root.design.color||"#ffffff";maximumLength:7
                 validator:RegularExpressionValidator{regularExpression:/^#[0-9a-fA-F]{6}$/}
                 onEditingFinished:if(acceptableInput)root.change({color:text})}
             Label{text:"Акцент"}
-            TextField{Layout.fillWidth:true;text:root.design.accent||"#ffdb35";maximumLength:7
+            StudioField {Layout.fillWidth:true;text:root.design.accent||"#ffdb35";maximumLength:7
                 validator:RegularExpressionValidator{regularExpression:/^#[0-9a-fA-F]{6}$/}
                 onEditingFinished:if(acceptableInput)root.change({accent:text})}
             Label{text:"Анимация"}
-            ComboBox{Layout.fillWidth:true;model:["Нет","Появление","Pop"];currentIndex:Math.max(0,["none","fade","pop"].indexOf(root.design.animation||"none"));onActivated:root.change({animation:["none","fade","pop"][currentIndex]})}
+            StudioCombo {Layout.fillWidth:true;model:["Нет","Появление","Pop"];currentIndex:Math.max(0,["none","fade","pop"].indexOf(root.design.animation||"none"));onActivated:root.change({animation:["none","fade","pop"][currentIndex]})}
             CheckBox{text:"Подложка";checked:root.design.style==="boxed";Layout.columnSpan:2;onClicked:root.change({style:checked?"boxed":"clean"})}
             CheckBox{text:"Подсветка слова";checked:!!root.design.highlight;Layout.columnSpan:2;onClicked:root.change({highlight:checked})}
             CheckBox{text:"Цензура текста при экспорте";checked:!!root.timeline.subtitles.censor_text;Layout.columnSpan:2;onClicked:root.timeline.setSubtitles({censor_text:checked})}
         }
         RowLayout{
             Label{text:"Реплики ("+(root.timeline.subtitles.cues||[]).length+")";font.bold:true;Layout.fillWidth:true}
-            Button{text:"+";enabled:root.timeline.duration>0;onClicked:root.edit(-1)}
-            Button{text:"Очистить";enabled:(root.timeline.subtitles.cues||[]).length>0;onClicked:root.timeline.clearCaptions()}
+            StudioButton {text:"+";enabled:root.timeline.duration>0;onClicked:root.edit(-1)}
+            StudioButton {text:"Очистить";enabled:(root.timeline.subtitles.cues||[]).length>0;onClicked:root.timeline.clearCaptions()}
         }
         ListView{
             Layout.fillWidth:true;Layout.preferredHeight:180;clip:true;spacing:4;model:root.timeline.subtitles.cues||[]
@@ -114,14 +114,14 @@ ScrollView {
                     Label{text:modelData.start.toFixed(2)+"–"+modelData.end.toFixed(2)+" с";font.pixelSize:11;color:"#a1a9b5"}
                     Label{text:modelData.text;Layout.fillWidth:true;elide:Text.ElideRight}
                 }
-                Button{text:"Правка";onClicked:root.edit(index)}
-                Button{text:"×";onClicked:root.timeline.deleteCue(index)}
+                StudioButton {text:"Правка";onClicked:root.edit(index)}
+                StudioButton {text:"×";onClicked:root.timeline.deleteCue(index)}
             }
         }
         RowLayout{
             Label{text:"Цензура звука ("+root.timeline.censorRanges.length+")";font.bold:true;Layout.fillWidth:true}
-            Button{text:"+ 0,2 с";enabled:root.timeline.duration>.025;onClicked:root.timeline.addCensor()}
-            Button{text:"Очистить";onClicked:root.timeline.clearCensor()}
+            StudioButton {text:"+ 0,2 с";enabled:root.timeline.duration>.025;onClicked:root.timeline.addCensor()}
+            StudioButton {text:"Очистить";onClicked:root.timeline.clearCensor()}
         }
         ListView{
             Layout.fillWidth:true;Layout.preferredHeight:110;model:root.timeline.censorRanges;clip:true
@@ -130,7 +130,7 @@ ScrollView {
                 required property int index
                 width:ListView.view.width
                 Label{text:modelData.start.toFixed(2)+"–"+modelData.end.toFixed(2)+" с";Layout.fillWidth:true}
-                Button{text:"×";onClicked:root.timeline.removeCensor(index)}
+                StudioButton {text:"×";onClicked:root.timeline.removeCensor(index)}
             }
         }
     }

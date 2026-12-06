@@ -16,7 +16,8 @@ Rectangle {
     function openExport(){if(canExport)exportDialog.open()}
     property var tracks: [
         {id:"video-1", type:"video", name:"Видео 1", clips:[]},
-        {id:"audio-1", type:"audio", name:"Аудио 1", clips:[]}
+        {id:"audio-1", type:"audio", name:"Аудио 1", clips:[]},
+        {id:"effects-1", type:"effects", name:"Эффекты 1", clips:[]}
     ]
     property var undoStack: []
     property var redoStack: []
@@ -57,7 +58,7 @@ Rectangle {
         onAccepted:{
             try{
                 let p=JSON.parse(root.savedDraft),s=JSON.parse(p.snapshot)
-                if(!Array.isArray(s.tracks)||!s.tracks.length||s.tracks.length>24||s.tracks.reduce((n,t)=>n+(Array.isArray(t.clips)?t.clips.length:10000),0)>600)throw Error("Черновик повреждён.")
+                if(!Array.isArray(s.tracks)||!s.tracks.length||s.tracks.length>32||s.tracks.reduce((n,t)=>n+(Array.isArray(t.clips)?t.clips.length:10000),0)>600)throw Error("Черновик повреждён.")
                 root.restore(p.snapshot);root.cursor=Math.max(0,Math.min(root.duration,Number(p.cursor)||0))
                 if(root.tracks.some(t=>t.id===p.active))root.activeTrack=p.active
                 root.message="Черновик восстановлен."
@@ -159,7 +160,7 @@ Rectangle {
         if(!exportJob)return
         let j=backend.jobs.find(x=>x.id===exportJob);if(!j||["queued","running"].includes(j.status))return
         if(j.status==="completed"&&clearAfterExport&&exportSignature===snapshot()){
-            checkpoint();tracks=[{id:"video-1",type:"video",name:"Видео 1",clips:[]},{id:"audio-1",type:"audio",name:"Аудио 1",clips:[]}];subtitles={cues:[]};censorRanges=[];captionAnchor="";censorAnchor="";selected="";activeTrack="video-1";cursor=0;message="Экспорт готов. Очистку можно отменить Ctrl+Z."
+            checkpoint();tracks=[{id:"video-1",type:"video",name:"Видео 1",clips:[]},{id:"audio-1",type:"audio",name:"Аудио 1",clips:[]},{id:"effects-1",type:"effects",name:"Эффекты 1",clips:[]}];subtitles={cues:[]};censorRanges=[];captionAnchor="";censorAnchor="";selected="";activeTrack="video-1";cursor=0;message="Экспорт готов. Очистку можно отменить Ctrl+Z."
         }else message=j.status==="completed"?"Экспорт готов. Монтаж сохранён.":j.error||"Экспорт не завершён."
         exportJob="";exportToken=""
     }
@@ -175,7 +176,7 @@ Rectangle {
     }
     function clone(o) { return JSON.parse(JSON.stringify(o)) }
     function uid(prefix) { return prefix + "-" + Date.now().toString(36) + "-" + (++serial) }
-    readonly property string timingCache: JSON.stringify(tracks.map(t=>[t.id,t.clips.map(c=>[c.id,c.source_id,c.timeline_start,c.source_in,c.source_out])]))
+    readonly property string timingCache: JSON.stringify(tracks.filter(t=>t.type!=="effects").map(t=>[t.id,t.clips.map(c=>[c.id,c.source_id,c.timeline_start,c.source_in,c.source_out])]))
     function timingSignature() { return timingCache }
     function snapshot() { return JSON.stringify({tracks:tracks,aspect:aspect,snap:snap,subtitles:subtitles,censor_ranges:censorRanges,sidecar_anchor:sidecarAnchor,caption_anchor:captionAnchor,censor_anchor:censorAnchor,quality:projectQuality}) }
     function restore(s) {
@@ -216,8 +217,16 @@ Rectangle {
     }
     function addTrack(kind) {
         if(tracks.filter(t=>t.type===kind).length >= (kind==="video"?16:8)) {message="Лимит дорожек.";return}
-        checkpoint(); let t={id:uid(kind),type:kind,name:(kind==="video"?"Видео ":"Аудио ")+(tracks.filter(x=>x.type===kind).length+1),clips:[]}
+        checkpoint(); let t={id:uid(kind),type:kind,name:(kind==="video"?"Видео ":kind==="audio"?"Аудио ":"Эффекты ")+(tracks.filter(x=>x.type===kind).length+1),clips:[]}
         tracks=tracks.concat([t]);activeTrack=t.id
+    }
+    function addGlobalMask(){
+        let at=frame(cursor),last=tracks.filter(t=>t.type==="video").reduce((n,t)=>t.clips.reduce((a,c)=>Math.max(a,endOf(c)),n),0)
+        let length=Math.min(5,last-at);if(length<1/30||tracks.reduce((n,t)=>n+t.clips.length,0)>=600){message="Поставьте курсор внутри видеопроекта.";return}
+        let copy=clone(tracks),c={id:uid("effect"),source_id:"",title:"Общая маска",source_in:0,source_out:frame(length),timeline_start:at,audio_enabled:false,masks:[{id:uid("mask"),effect:"blur",shape:"rect",x:.25,y:.25,w:.25,h:.25,feather:.02,strength:18,color:"#111111",opacity:1,enabled:true,keyframes:[]}]}
+        let target=copy.find(t=>t.type==="effects"&&t.id===activeTrack&&!t.locked&&fits(t,c)&&t.clips.length<300)||copy.find(t=>t.type==="effects"&&!t.locked&&fits(t,c)&&t.clips.length<300)
+        if(!target){if(copy.filter(t=>t.type==="effects").length>=8){message="Нет свободной дорожки эффектов.";return}target={id:uid("effects"),type:"effects",name:"Эффекты "+(copy.filter(t=>t.type==="effects").length+1),clips:[]};copy.push(target)}
+        checkpoint();target.clips.push(c);tracks=copy;activeTrack=target.id;selected=c.id;message="Общая маска добавлена. Границы и параметры можно изменить."
     }
     function addSegment(s,a,b,preferAudio,at,targetId) {
         if(!s||!s.local_path||!(s.duration>0)||!Number.isFinite(a)||!Number.isFinite(b)){message="Нужен локальный материал.";return}
@@ -266,8 +275,8 @@ Rectangle {
         let copy=clone(tracks),t=copy.find(x=>x.id===tid),dest=copy.find(x=>x.id===(targetId||tid))
         if(!t||!dest||t.locked||dest.locked||t.type!==dest.type) return
         let c=t.clips.find(x=>x.id===cid); if(!c) return
-        let s=source(c.source_id); if(!s) {message="Исходник не найден.";return}
-        let newClip=Object.assign({},c,{timeline_start:frame(start),source_in:sourceFrame(c,from),source_out:Math.min(s.duration,sourceFrame(c,to))})
+        let s=source(c.source_id); if(!s&&t.type!=="effects") {message="Исходник не найден.";return}
+        let newClip=Object.assign({},c,{timeline_start:frame(start),source_in:t.type==="effects"?0:sourceFrame(c,from),source_out:t.type==="effects"?frame(to-from):Math.min(s.duration,sourceFrame(c,to))})
         if(c.audio_envelope){let e=clone(c.audio_envelope);if(newClip.source_in!==c.source_in)e.fade_in=0;if(newClip.source_out!==c.source_out)e.fade_out=0;newClip.audio_envelope=e}
         if(newClip.source_out-newClip.source_in<1/30-0.0001 || !fits(dest,newClip)) {message="Границы клипа или пересечение дорожки недопустимы.";return}
         if(JSON.stringify(c)===JSON.stringify(newClip)&&t.id===dest.id)return
@@ -277,6 +286,7 @@ Rectangle {
     function moveSelected(direction) {
         if(!selection)return
         let t=selection.track,c=selection.clip, n=tracks.findIndex(x=>x.id===t.id)+direction
+        while(n>=0&&n<tracks.length&&tracks[n].type!==t.type)n+=direction
         if(n>=0&&n<tracks.length) updateClip(t.id,c.id,c.timeline_start,c.source_in,c.source_out,tracks[n].id)
     }
     function removeSelected() {
@@ -289,6 +299,7 @@ Rectangle {
         let cut=sourceFrame(c,c.source_in+offset)
         if(cut-c.source_in<1/30||c.source_out-cut<1/30){message="Поставьте курсор внутри клипа.";return}
         let left=Object.assign({},c,{source_out:cut}), right=Object.assign({},c,{id:uid("clip"),source_in:cut,timeline_start:frame(c.timeline_start+cut-c.source_in)})
+        if(selection.track.type==="effects"){right.source_in=0;right.source_out=c.source_out-cut;left.source_in=0}
         if(c.audio_envelope){left.audio_envelope=Object.assign({},c.audio_envelope,{fade_out:0,fade_in:Math.min(c.audio_envelope.fade_in||0,cut-c.source_in)});right.audio_envelope=Object.assign({},c.audio_envelope,{fade_in:0,fade_out:Math.min(c.audio_envelope.fade_out||0,c.source_out-cut)})}
         if((c.masks||[]).some(m=>(m.keyframes||[]).length)){message="Сначала удалите ключевые кадры масок.";return}
         if(selection.track.clips.length>=300||tracks.reduce((v,x)=>v+x.clips.length,0)>=600)return
@@ -311,16 +322,17 @@ Rectangle {
         if(c) {selected=c.id;previewRequested(c.source_id,c.title,c.source_in+cursor-c.timeline_start)}
     }
     function project() {
-        return {version:2,fps:"30",aspect:aspect,framing:"contain",snap:snap,quality:projectQuality,tracks:clone(tracks),subtitles:subtitles,censor_ranges:censorRanges,auto_transitions:{enabled:false}}
+        let ts=clone(tracks);for(let tr of ts)if(tr.type==="effects")for(let c of tr.clips)c.duration=c.source_out-c.source_in
+        return {version:2,fps:"30",aspect:aspect,framing:"contain",snap:snap,quality:projectQuality,tracks:ts,subtitles:subtitles,censor_ranges:censorRanges,auto_transitions:{enabled:false}}
     }
     function openProject(url) {
         try {
             let raw=backend.readProject(url);if(!raw)return
             let p=JSON.parse(raw)
-            if(p.format!=="clipper-native-project-1"||!p.project||p.project.version!==2||!Array.isArray(p.project.tracks)||!p.project.tracks.length||p.project.tracks.length>24) throw Error("Неподдерживаемый формат проекта")
+            if(p.format!=="clipper-native-project-1"||!p.project||p.project.version!==2||!Array.isArray(p.project.tracks)||!p.project.tracks.length||p.project.tracks.length>32) throw Error("Неподдерживаемый формат проекта")
             let ts=p.project.tracks,ids=new Set(),clipIds=new Set(),count=0
             for(let t of ts) {
-                if(typeof t.id!=="string"||ids.has(t.id)||!["video","audio"].includes(t.type)||!Array.isArray(t.clips)||t.clips.length>300)throw Error("Неверная дорожка")
+                if(typeof t.id!=="string"||ids.has(t.id)||!["video","audio","effects"].includes(t.type)||!Array.isArray(t.clips)||t.clips.length>300)throw Error("Неверная дорожка")
                 ids.add(t.id)
                 for(let c of t.clips) {
                     if(++count>600||typeof c.id!=="string"||clipIds.has(c.id)||typeof c.source_id!=="string"||![c.source_in,c.source_out,c.timeline_start].every(Number.isFinite)||c.source_in<0||!fits(t,c))throw Error("Неверный клип")
@@ -329,7 +341,7 @@ Rectangle {
             }
             checkpoint(); tracks=ts;projectQuality=["fast","balanced","high"].includes(p.project.quality)?p.project.quality:"balanced";aspect=["9:16","16:9","1:1"].includes(p.project.aspect)?p.project.aspect:"9:16";snap=p.project.snap!==false
             subtitles=p.project.subtitles||{cues:[]};if(!Array.isArray(subtitles.cues))subtitles={cues:[]};censorRanges=Array.isArray(p.project.censor_ranges)?p.project.censor_ranges:[];sidecarAnchor=p.sidecar_anchor||"";captionAnchor=p.caption_anchor||sidecarAnchor;censorAnchor=p.censor_anchor||sidecarAnchor;selected="";activeTrack=tracks[0].id;cursor=0;dirty=false
-            message=tracks.some(t=>t.clips.some(c=>!source(c.source_id)))?"Некоторые исходники отсутствуют в текущей медиатеке.":"Проект открыт."
+            message=tracks.some(t=>t.type!=="effects"&&t.clips.some(c=>!source(c.source_id)))?"Некоторые исходники отсутствуют в текущей медиатеке.":"Проект открыт."
         } catch(e){message=String(e)}
     }
     FileDialog { id: saveDialog; title:"Сохранить проект"; fileMode:FileDialog.SaveFile; nameFilters:["Clipper (*.clipper.json)"]; defaultSuffix:"clipper.json"; onAccepted: if(backend.writeProject(selectedFile,JSON.stringify({format:"clipper-native-project-1",project:root.project(),sidecar_anchor:root.sidecarAnchor,caption_anchor:root.captionAnchor,censor_anchor:root.censorAnchor})))root.dirty=false }
@@ -348,8 +360,8 @@ Rectangle {
         if(t){root.pauseRequested();root.exportToken=root.uid("export");root.exportSignature=root.snapshot();root.clearAfterExport=clearExport.checked;backend.exportProjectWithId(root.project(),t.clips[0].source_id,exportName.text.trim(),root.exportToken)}
     }
         ColumnLayout {
-            TextField{id:exportName;placeholderText:"Название файла (необязательно)";Layout.preferredWidth:320}
-            ComboBox{Layout.fillWidth:true;model:["Быстро","Баланс","Высокое"];currentIndex:Math.max(0,["fast","balanced","high"].indexOf(root.projectQuality));onActivated:{root.checkpoint();root.projectQuality=["fast","balanced","high"][currentIndex]}}
+            StudioField {id:exportName;placeholderText:"Название файла (необязательно)";Layout.preferredWidth:320}
+            StudioCombo {Layout.fillWidth:true;model:["Быстро","Баланс","Высокое"];currentIndex:Math.max(0,["fast","balanced","high"].indexOf(root.projectQuality));onActivated:{root.checkpoint();root.projectQuality=["fast","balanced","high"][currentIndex]}}
             CheckBox{id:clearExport;checked:true;text:"Очистить монтаж после успешного экспорта"}
         }
     }
@@ -403,32 +415,30 @@ Rectangle {
         RowLayout {
             Layout.fillWidth:true
             Label {text:"Монтажная шкала"+(root.dirty?" *":"");font.bold:true}
-            Button{text:"Импорт";enabled:backend.connected&&!backend.busy;onClicked:mediaDialog.open()}
-            ComboBox{id:media;Layout.fillWidth:true;model:backend.sources.filter(s=>s.local_path&&s.duration>0);textRole:"name";valueRole:"id"}
-            Button{text:"+ Видео";enabled:!!media.currentValue;onClicked:root.addSource(root.source(media.currentValue),false)}
-            Button{text:"+ Звук";enabled:!!media.currentValue;onClicked:root.addSource(root.source(media.currentValue),true)}
-            Button{text:"Открыть";onClicked:root.dirty?confirmOpen.open():loadDialog.open()}
-            Button{text:"Сохранить";onClicked:saveDialog.open()}
-            Button{text:"Экспорт";enabled:backend.connected&&!backend.busy&&!backend.recording&&!root.exportToken&&!root.sidecarsStale&&root.tracks.some(t=>t.type==="video"&&t.clips.length);onClicked:exportDialog.open()}
+            StudioButton {text:"Импорт";enabled:backend.connected&&!backend.busy;onClicked:mediaDialog.open()}
+            StudioCombo {id:media;Layout.fillWidth:true;model:backend.sources.filter(s=>s.local_path&&s.duration>0);textRole:"name";valueRole:"id"}
+            StudioButton {text:"+ Видео";enabled:!!media.currentValue;onClicked:root.addSource(root.source(media.currentValue),false)}
+            StudioButton {text:"+ Звук";enabled:!!media.currentValue;onClicked:root.addSource(root.source(media.currentValue),true)}
+            Label{text:root.tracks.length+" дорожки · "+root.duration.toFixed(1)+" с";color:"#a1a9b5"}
         }
-        RowLayout {
-            Layout.fillWidth:true
-            Button{text:"+ Дорожка V";onClicked:root.addTrack("video")}
-            Button{text:"+ Дорожка A";onClicked:root.addTrack("audio")}
-            Button{text:"↶";enabled:root.undoStack.length>0;onClicked:root.undo()}
-            Button{text:"↷";enabled:root.redoStack.length>0;onClicked:root.redo()}
-            Button{text:"Разрез";enabled:!!root.selection;onClicked:root.splitSelected()}
-            Button{text:"Удалить";enabled:!!root.selection;onClicked:root.removeSelected()}
-            Button{text:"Дубль";enabled:!!root.selection;onClicked:root.duplicateSelected()}
-            Button{text:"Извлечь звук";enabled:!!root.selection&&root.selection.track.type==="video";onClicked:root.extractAudio()}
+        Flow {
+            Layout.fillWidth:true;implicitHeight:childrenRect.height;spacing:4
+            StudioButton {text:"+ Видео";onClicked:root.addTrack("video")}
+            StudioButton {text:"+ Аудио";onClicked:root.addTrack("audio")}
+            StudioButton {text:"+ Эффекты";onClicked:root.addTrack("effects")}
+            StudioButton {text:"Отмена";enabled:root.undoStack.length>0;onClicked:root.undo()}
+            StudioButton {text:"Повтор";enabled:root.redoStack.length>0;onClicked:root.redo()}
+            StudioButton {text:"Разрез";enabled:!!root.selection;onClicked:root.splitSelected()}
+            StudioButton {text:"Удалить";enabled:!!root.selection;onClicked:root.removeSelected()}
+            StudioButton {text:"Дубль";enabled:!!root.selection;onClicked:root.duplicateSelected()}
+            StudioButton {text:"Извлечь звук";enabled:!!root.selection&&root.selection.track.type==="video";onClicked:root.extractAudio()}
             CheckBox{text:"Привязка";checked:root.snap;onClicked:{root.checkpoint();root.snap=checked}}
-            ComboBox{model:["9:16","16:9","1:1"];currentIndex:model.indexOf(root.aspect);onActivated:{root.checkpoint();root.aspect=currentText}}
-            Item{Layout.fillWidth:true}
-            Label{text:root.cursor.toFixed(2)+" с"}
-            Button{text:"−";onClicked:root.pixelsPerSecond=Math.max(2,root.pixelsPerSecond/1.3)}
-            Button{text:"Вписать";onClicked:root.pixelsPerSecond=Math.max(2,Math.min(160,(scroll.availableWidth-130)/Math.max(30,root.duration+2)))}
-            Button{text:"+";onClicked:root.pixelsPerSecond=Math.min(160,root.pixelsPerSecond*1.3)}
-            Slider{from:2;to:160;value:root.pixelsPerSecond;Layout.preferredWidth:90;onMoved:root.pixelsPerSecond=value}
+            StudioCombo {width:74;model:["9:16","16:9","1:1"];currentIndex:model.indexOf(root.aspect);onActivated:{root.checkpoint();root.aspect=currentText}}
+            Label{text:root.cursor.toFixed(2)+" с";height:30;verticalAlignment:Text.AlignVCenter}
+            StudioButton {text:"-";onClicked:root.pixelsPerSecond=Math.max(2,root.pixelsPerSecond/1.3)}
+            StudioButton {text:"Вписать";onClicked:root.pixelsPerSecond=Math.max(2,Math.min(160,(scroll.availableWidth-130)/Math.max(30,root.duration+2)))}
+            StudioButton {text:"+";onClicked:root.pixelsPerSecond=Math.min(160,root.pixelsPerSecond*1.3)}
+            Slider{from:2;to:160;value:root.pixelsPerSecond;width:90;onMoved:root.pixelsPerSecond=value}
         }
         ScrollView {
             id: scroll
@@ -464,16 +474,17 @@ Rectangle {
                                 Label{text:row.modelData.name;font.pixelSize:11}
                                 Row {
                                     spacing:3
-                                    Button{text:row.modelData.muted?"M*":"M";width:32;height:24;onClicked:root.toggleTrack(row.modelData.id,"muted")}
-                                    Button{text:row.modelData.locked?"L*":"L";width:32;height:24;onClicked:root.toggleTrack(row.modelData.id,"locked")}
+                                    StudioButton {text:row.modelData.muted?"M*":"M";width:29;height:23;onClicked:root.toggleTrack(row.modelData.id,"muted")}
+                                    StudioButton {text:row.modelData.solo?"S*":"S";width:29;height:23;onClicked:root.toggleTrack(row.modelData.id,"solo")}
+                                    StudioButton {text:row.modelData.locked?"L*":"L";width:29;height:23;onClicked:root.toggleTrack(row.modelData.id,"locked")}
                                 }
                             }
                         }
                         Rectangle {
                             id: lane
                             x:125;width:parent.width-125;height:46;color:"#20242b";radius:3
-                            Label{anchors.left:parent.left;anchors.leftMargin:8;anchors.verticalCenter:parent.verticalCenter;visible:row.modelData.clips.length===0;text:"Выберите материал и добавьте на дорожку";font.pixelSize:11;color:"#8994a4"}
-                            DropArea{anchors.fill:parent;enabled:!row.modelData.locked;onDropped:function(drop){let id=drop.getDataAsString("application/x-clipper-source-id");let s=root.source(id);if(!s)return;root.addSegment(s,0,Math.min(s.duration,s.kind==="editor_image"?5:14400),row.modelData.type==="audio",root.snapTime(drop.x/root.pixelsPerSecond,""),row.modelData.id);drop.acceptProposedAction()}}
+                            Label{anchors.left:parent.left;anchors.leftMargin:8;anchors.verticalCenter:parent.verticalCenter;visible:row.modelData.clips.length===0;text:row.modelData.type==="effects"?"Добавьте общую маску":"Выберите материал и добавьте на дорожку";font.pixelSize:11;color:"#8994a4"}
+                            DropArea{anchors.fill:parent;enabled:!row.modelData.locked&&row.modelData.type!=="effects";onDropped:function(drop){let id=drop.getDataAsString("application/x-clipper-source-id");let s=root.source(id);if(!s)return;root.addSegment(s,0,Math.min(s.duration,s.kind==="editor_image"?5:14400),row.modelData.type==="audio",root.snapTime(drop.x/root.pixelsPerSecond,""),row.modelData.id);drop.acceptProposedAction()}}
                             MouseArea{anchors.fill:parent;onClicked:mouse=>{root.activeTrack=row.modelData.id;root.seek(mouse.x/root.pixelsPerSecond)}}
                             Repeater {
                                 model:row.modelData.clips
@@ -484,7 +495,7 @@ Rectangle {
                                     x:modelData.timeline_start*root.pixelsPerSecond+offset
                                     width:Math.max(3,(modelData.source_out-modelData.source_in)*root.pixelsPerSecond)
                                     height:40;y:3;radius:4;clip:true
-                                    color:row.modelData.type==="audio"?"#35644e":"#306c74"
+                                    color:row.modelData.type==="audio"?"#35644e":row.modelData.type==="effects"?"#6a507b":"#345d94"
                                     border.color:root.selected===modelData.id?"#e8ffff":"#6da4a5";border.width:root.selected===modelData.id?2:1
                                     Label{anchors.fill:parent;anchors.margins:5;verticalAlignment:Text.AlignVCenter;text:clipBox.modelData.title||"Клип";elide:Text.ElideRight;font.pixelSize:12}
                                     MouseArea {
@@ -512,18 +523,18 @@ Rectangle {
             Label{text:"Клип:"}
             Label{text:root.selection?root.selection.clip.title:"";Layout.fillWidth:true;elide:Text.ElideRight}
             Label{text:"In, с"}
-            TextField{id:inField;Layout.preferredWidth:85;text:root.selection?root.selection.clip.source_in.toFixed(3):"";validator:DoubleValidator{bottom:0;top:14400;decimals:3;locale:"C"}}
+            StudioField {id:inField;Layout.preferredWidth:85;text:root.selection?root.selection.clip.source_in.toFixed(3):"";validator:DoubleValidator{bottom:0;top:14400;decimals:3;locale:"C"}}
             Label{text:"Out, с"}
-            TextField{id:outField;Layout.preferredWidth:85;text:root.selection?root.selection.clip.source_out.toFixed(3):"";validator:DoubleValidator{bottom:0;top:14400;decimals:3;locale:"C"}}
-            Button{text:"Обрезать";enabled:!!root.selection&&inField.acceptableInput&&outField.acceptableInput;onClicked:{let x=root.selection;root.updateClip(x.track.id,x.clip.id,x.clip.timeline_start,Number(inField.text),Number(outField.text))}}
-            Button{text:"Извлечь звук";enabled:!!root.selection&&root.selection.track.type==="video";onClicked:root.extractAudio()}
-            Button{text:"↑";onClicked:root.moveSelected(-1)}
-            Button{text:"↓";onClicked:root.moveSelected(1)}
+            StudioField {id:outField;Layout.preferredWidth:85;text:root.selection?root.selection.clip.source_out.toFixed(3):"";validator:DoubleValidator{bottom:0;top:14400;decimals:3;locale:"C"}}
+            StudioButton {text:"Обрезать";enabled:!!root.selection&&inField.acceptableInput&&outField.acceptableInput;onClicked:{let x=root.selection;root.updateClip(x.track.id,x.clip.id,x.clip.timeline_start,Number(inField.text),Number(outField.text))}}
+            StudioButton {text:"Извлечь звук";enabled:!!root.selection&&root.selection.track.type==="video";onClicked:root.extractAudio()}
+            StudioButton {text:"Выше";onClicked:root.moveSelected(-1)}
+            StudioButton {text:"Ниже";onClicked:root.moveSelected(1)}
         }
         RowLayout {
             Layout.fillWidth:true
             Label{Layout.fillWidth:true;text:root.sidecarsStale?"Таймкоды субтитров/цензуры устарели. Отмените правки или удалите эти данные из проекта.":root.message||"Черновой предпросмотр; точные DSP и эффекты при экспорте.";font.pixelSize:11;color:root.sidecarsStale?"#e8b17b":"#a1a9b5";elide:Text.ElideRight}
-            Button{visible:root.sidecarsStale;text:"Убрать субтитры/цензуру";onClicked:clearSidecars.open()}
+            StudioButton {visible:root.sidecarsStale;text:"Убрать субтитры/цензуру";onClicked:clearSidecars.open()}
         }
     }
 }
