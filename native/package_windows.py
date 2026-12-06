@@ -72,12 +72,12 @@ def main():
     run(runtime/'python.exe','-m','playwright','install','chromium',env=env)
     run(runtime/'ffmpeg/ffmpeg.exe','-version',env=env)
     deps=subprocess.check_output([str(runtime/'python.exe'),'-m','pip','list','--format=json','--disable-pip-version-check'],env=env,text=True)
-    (OUT/'BUILD_NATIVE.json').write_text(json.dumps({'version':'0.50.0-alpha.7.2','commit':os.environ.get('GITHUB_SHA',''),
+    (OUT/'BUILD_NATIVE.json').write_text(json.dumps({'version':'0.50.0-alpha.7.3','commit':os.environ.get('GITHUB_SHA',''),
         'python':PYTHON_VERSION,'python_archive_sha256':python_hash,'ffmpeg':FFMPEG_VERSION,'ffmpeg_archive_sha256':FFMPEG_HASH,
         'ffmpeg_source':FFMPEG_SOURCE,'packages':json.loads(deps),'whisper_tiny_revision':entry['revision'],'qt':'6.8.3'},indent=2),encoding='utf-8')
     qtroot=Path(os.environ['QT_ROOT_DIR'])
     if (qtroot/'LICENSES').is_dir():shutil.copytree(qtroot/'LICENSES',third/'Qt-LICENSES')
     (third/'Qt-NOTICE.txt').write_text('Qt 6.8.3 open-source LGPLv3/GPL components, dynamically linked. Source: https://download.qt.io/archive/qt/6.8/6.8.3/single/qt-everywhere-src-6.8.3.tar.xz\nLicense texts: https://www.qt.io/licensing/open-source-lgpl-obligations\nQt DLLs may be replaced by compatible independently built Qt libraries. No restriction on reverse engineering for debugging such modifications.\n',encoding='utf-8')
-    (OUT/'README_NATIVE_RU.txt').write_text('Clipper Native 0.50.0 Alpha 7.2\nРаспакуйте весь ZIP в отдельную папку, запустите ClipperNative.exe. Не запускайте ClipperStudio.exe напрямую.\nВ комплекте Python, FFmpeg, Qt, Tiny Whisper, OpenCV, Chromium для Live Scout. Qwen/Ollama подключаются отдельно из AI. Рабочие данные находятся в AppPayload/user_data/native-migration. Не заменяйте папку старого приложения.\nТестовая версия: физический микрофон, реальный Twitch, аппаратная производительность и полный функциональный паритет не подтверждены.\n',encoding='utf-8')
+    (OUT/'README_NATIVE_RU.txt').write_text('Clipper Native 0.50.0 Alpha 7.3\nРаспакуйте весь ZIP в отдельную папку, запустите ClipperNative.exe. Не запускайте ClipperStudio.exe напрямую.\nВ комплекте Python, FFmpeg, Qt, Tiny Whisper, OpenCV, Chromium для Live Scout. Qwen/Ollama подключаются отдельно из AI. Рабочие данные находятся в AppPayload/user_data/native-migration. Не заменяйте папку старого приложения.\nТестовая версия: физический микрофон, реальный Twitch, аппаратная производительность и полный функциональный паритет не подтверждены.\n',encoding='utf-8')
     print('Package prepared:',OUT,flush=True)
 if __name__=='__main__':main()

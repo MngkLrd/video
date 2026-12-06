@@ -105,6 +105,8 @@ class Backend final : public QObject {
     Q_PROPERTY(QVariantMap dependencies READ dependencies NOTIFY componentsChanged)
     Q_PROPERTY(QVariantMap browserStatus READ browserStatus NOTIFY componentsChanged)
     Q_PROPERTY(QVariantList moments READ moments NOTIFY momentsChanged)
+    Q_PROPERTY(QVariantList exportPresets READ exportPresets NOTIFY exportPresetsChanged)
+    Q_PROPERTY(QVariantMap waveforms READ waveforms NOTIFY waveformsChanged)
     Q_PROPERTY(QVariantList reviewItems READ reviewItems NOTIFY reviewChanged)
     Q_PROPERTY(QVariantMap directorPlan READ directorPlan NOTIFY reviewChanged)
     Q_PROPERTY(QVariantList captionFonts READ captionFonts NOTIFY captionCatalogChanged)
@@ -380,6 +382,53 @@ public:
     QVariantMap dependencies() const { return dependencies_; }
     QVariantMap browserStatus() const { return browserStatus_; }
     QVariantList moments() const {return moments_;}
+    QVariantList exportPresets() const{return exportPresets_;}
+    QVariantMap waveforms() const{return waveforms_;}
+    Q_INVOKABLE void refreshExportPresets(const QString &source){
+        if(!connected_||(!source.isEmpty()&&!validId(source)))return;
+        presetSource_=source;
+        const auto generation=++presetGeneration_;
+        request("/api/export-presets?source_id="+source,{},false,[this,generation](const QJsonObject&o,const QString&e){
+            if(generation!=presetGeneration_)return;
+            if(!e.isEmpty()){setNotice(e);return;}exportPresets_=o.value("presets").toArray().toVariantList();emit exportPresetsChanged();
+        });
+    }
+    Q_INVOKABLE void saveExportPreset(const QString &name,const QString &source,const QVariantMap &options,const QString &id,bool makeDefault){
+        if((!source.isEmpty()&&!validId(source))||(!id.isEmpty()&&!validId(id)))return;
+        mutate("/api/export-presets",{{"name",name},{"source_id",source},{"id",id},{"options",QJsonObject::fromVariantMap(options)},{"make_default",makeDefault}});
+    }
+    Q_INVOKABLE void defaultExportPreset(const QString&id){if(validId(id))mutate("/api/export-presets/"+id+"/default",{});}
+    Q_INVOKABLE void deleteExportPreset(const QString&id){
+        if(!connected_||busy_||!validId(id))return;
+        busy_=true;emit busyChanged();
+        QNetworkRequest req(base_.resolved(QUrl("/api/export-presets/"+id)));req.setTransferTimeout(10000);req.setAttribute(QNetworkRequest::RedirectPolicyAttribute,QNetworkRequest::ManualRedirectPolicy);
+        auto *reply=net_.deleteResource(req);
+        connect(reply,&QNetworkReply::finished,this,[this,reply]{
+            auto data=QJsonDocument::fromJson(reply->readAll()).object();
+            bool ok=reply->error()==QNetworkReply::NoError&&data.value("ok").toBool();
+            setNotice(ok?QStringLiteral("Пресет удалён."):data.value("error").toString(reply->errorString()));
+            reply->deleteLater();busy_=false;emit busyChanged();refreshExportPresets(presetSource_);
+        });
+    }
+    Q_INVOKABLE void loadWaveform(const QString&id,bool force=false){
+        if(!connected_||!validId(id)||waveformQueue_.contains(id)||waveformActive_==id||(!force&&waveforms_.contains(id)))return;
+        QVariantMap source;for(const auto &v:sources_){auto s=v.toMap();if(s.value("id").toString()==id){source=s;break;}}
+        if(!source.value("audio").toBool()||source.value("local_path").toString().isEmpty())return;
+        // Don't automatically decode multi-hour VODs just because the editor opened.
+        if(!force&&source.value("duration").toDouble()>1800)return;
+        if(waveformQueue_.size()>=12)return;
+        waveformQueue_.append(id);pumpWaveform();
+    }
+    void pumpWaveform(){
+        if(!waveformActive_.isEmpty()||waveformQueue_.isEmpty()||!connected_)return;
+        const auto id=waveformQueue_.takeFirst();waveformActive_=id;
+        request("/api/sources/"+id+"/waveform?bins=2400",{},false,[this,id](const QJsonObject&o,const QString&e){
+            waveformActive_.clear();
+            if(waveforms_.size()>=24)waveforms_.remove(waveforms_.firstKey());
+            QVariantMap row;if(e.isEmpty())row=o.toVariantMap();else row.insert("error",e);
+            waveforms_.insert(id,row);emit waveformsChanged();pumpWaveform();
+        },260000);
+    }
     QVariantList reviewItems() const{return reviewItems_;}
     QVariantMap directorPlan() const{return directorPlan_;}
     Q_INVOKABLE void addVod(const QString &url){mutate("/api/sources/vod",{{"url",url},{"genre","auto"}},true);}
@@ -530,6 +579,8 @@ signals:
     void cameraFailed(QString token,QString error);
     void componentsChanged();
     void momentsChanged();
+    void exportPresetsChanged();
+    void waveformsChanged();
     void reviewChanged();
     void shortsSaved(QVariantList ids);
     void busyChanged();
@@ -578,16 +629,17 @@ private:
             }
             if (path == "/api/components/install") refreshComponents();
             if(path=="/api/review/decision"&&error.isEmpty())refreshReview(body.value("source_id").toString());
+            if(path.startsWith("/api/export-presets")&&error.isEmpty())refreshExportPresets(presetSource_);
             if (error.isEmpty() && path == "/api/production/start") saveProductionPreferences(body.toVariantMap());
             refresh();
         });
     }
-    void request(const QString &path, const QJsonObject &body, bool post, Done done) {
+    void request(const QString &path, const QJsonObject &body, bool post, Done done, int timeout=0) {
         QNetworkRequest req(base_.resolved(QUrl(path)));
         req.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
         req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
         // Preflight may legitimately take time. Never block GUI thread.
-        req.setTransferTimeout(post ? 120000 : 10000);
+        req.setTransferTimeout(timeout>0?timeout:(post ? 120000 : 10000));
         QNetworkReply *reply = post ? net_.post(req, QJsonDocument(body).toJson(QJsonDocument::Compact)) : net_.get(req);
         connect(reply, &QNetworkReply::finished, this, [reply, done = std::move(done)]() {
             const auto o = QJsonDocument::fromJson(reply->readAll()).object();
@@ -610,6 +662,8 @@ private:
     QTimer poll_, componentPoll_;
     QVariantList sources_, jobs_, exports_, savedIds_;
     QVariantMap components_,dependencies_,browserStatus_;
+    QVariantList exportPresets_;QString presetSource_;quint64 presetGeneration_=0;
+    QVariantMap waveforms_;QStringList waveformQueue_;QString waveformActive_;
     QVariantList moments_,reviewItems_;QString momentsSource_,reviewSource_;QVariantMap directorPlan_;bool reviewPolling_=false;
     bool componentsPolling_=false,aiPolling_=false;
     bool connected_=false, busy_=false, polling_=false;

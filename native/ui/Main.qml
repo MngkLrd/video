@@ -11,7 +11,7 @@ ApplicationWindow {
     height: 900
     minimumWidth: 960
     minimumHeight: 640
-    title: "Clipper · Native 0.50.0 alpha 7.2"
+    title: "Clipper · Native 0.50.0 alpha 7.3"
     color: "#15171b"
     palette.window: "#15171b"
     palette.windowText: "#e5e8ed"
@@ -34,6 +34,9 @@ ApplicationWindow {
     property int productionFilter: 0
     property bool rangeExpanded: false
     property bool editorMediaVisible: true
+    property real mediaWidth:220
+    property real inspectorWidth:330
+    property real timelineRatio:.30
     property bool editorInspectorVisible: true
     property bool timelineExpanded: false
     property int editorTool: 0
@@ -648,7 +651,7 @@ ApplicationWindow {
                     ActionButton{text:"Сохранить";onClicked:editorTimeline.saveCurrent()}
                     ActionButton{text:"Экспорт";primary:true;enabled:editorTimeline.canExport;onClicked:editorTimeline.openExport()}
                 }
-                BatchPage{visible:win.batchMode;Layout.fillWidth:true;Layout.fillHeight:true;onBackToEditor:win.batchMode=false}
+                BatchPage{active:win.page===2&&win.batchMode;visible:win.batchMode;Layout.fillWidth:true;Layout.fillHeight:true;onBackToEditor:win.batchMode=false}
                 RowLayout {
                     visible:!win.batchMode;Layout.fillWidth:true;spacing:5
                     Hint{text:"Инструменты"}
@@ -662,7 +665,7 @@ ApplicationWindow {
                     Layout.fillWidth:true; Layout.fillHeight:true; Layout.minimumHeight:125;visible:!win.timelineExpanded&&!win.batchMode
                     spacing:8
                     Rectangle {
-                        visible:win.editorMediaVisible;Layout.preferredWidth:220;Layout.minimumWidth:170;Layout.fillHeight:true;color:"#1a1e26";border.color:win.borderColor;radius:5
+                        visible:win.editorMediaVisible;Layout.preferredWidth:Math.min(win.mediaWidth,win.width*.30);Layout.minimumWidth:170;Layout.fillHeight:true;color:"#1a1e26";border.color:win.borderColor;radius:5
                         ColumnLayout{anchors.fill:parent;anchors.margins:8;spacing:8
                             RowLayout{Label{text:"Медиабраузер";font.bold:true;Layout.fillWidth:true}ActionButton{text:"+";enabled:backend.connected&&!backend.busy;onClicked:editorTimeline.openImport()}}
                             RowLayout{Layout.fillWidth:true;ChoiceButton{text:"Файлы";selected:win.mediaTab===0;onClicked:win.mediaTab=0}ChoiceButton{text:"Моменты";selected:win.mediaTab===1;onClicked:{win.mediaTab=1;if(win.momentSource)backend.loadMoments(win.momentSource)}}}
@@ -671,14 +674,15 @@ ApplicationWindow {
                             ListView{visible:win.mediaTab===0;Layout.fillWidth:true;Layout.fillHeight:true;clip:true;spacing:4;model:backend.sources.filter(s=>s.local_path&&s.duration>0&&String(s.name||"").toLowerCase().includes(win.mediaSearch.toLowerCase()))
                                 delegate:Rectangle{
                                     id:mediaTile
-                                    required property var modelData;width:ListView.view.width;height:70;color:"#272e38";radius:4
+                                    required property var modelData;width:ListView.view.width;height:94;color:"#272e38";radius:4
                                     ColumnLayout{anchors.fill:parent;anchors.margins:5
+                                        RowLayout{Layout.fillWidth:true;Image{Layout.preferredWidth:60;Layout.preferredHeight:36;source:mediaTile.modelData.kind==="editor_audio"?"":backend.thumbnailUrl(mediaTile.modelData.id);fillMode:Image.PreserveAspectFit;asynchronous:true;cache:true}
                                         Label{id:dragTitle;Layout.fillWidth:true;text:mediaTile.modelData.name||mediaTile.modelData.id;elide:Text.ElideRight
                                             Drag.active:mediaDrag.active;Drag.dragType:Drag.Automatic;Drag.supportedActions:Qt.CopyAction
                                             Drag.mimeData:{"application/x-clipper-source-id":String(mediaTile.modelData.id)}
                                             DragHandler{id:mediaDrag;target:null}
                                             ToolTip.visible:dragHover.hovered;ToolTip.text:"Перетащите материал на дорожку";HoverHandler{id:dragHover}
-                                        }
+                                        }}
                                         RowLayout{ActionButton{text:"Play";enabled:mediaTile.modelData.kind!=="editor_image";onClicked:win.showPreview(mediaTile.modelData.id,mediaTile.modelData.name,false)}ActionButton{text:"+ на шкалу";onClicked:editorTimeline.addSource(mediaTile.modelData,false)}}
                                     }
                                 }
@@ -698,6 +702,10 @@ ApplicationWindow {
                             ActionButton{Layout.fillWidth:true;text:"Медиатека";onClicked:win.navigate(1)}
                         }
                     }
+                    Rectangle{
+                        visible:win.editorMediaVisible;Layout.preferredWidth:5;Layout.fillHeight:true;color:resizeLeft.containsMouse?"#80adf7":"#343941";radius:2
+                        MouseArea{id:resizeLeft;anchors.fill:parent;hoverEnabled:true;cursorShape:Qt.SplitHCursor;property real origin:0;property real initial:0;onPressed:mouse=>{origin=mapToItem(win.contentItem,mouse.x,mouse.y).x;initial=win.mediaWidth}onPositionChanged:mouse=>{if(pressed)win.mediaWidth=Math.max(170,Math.min(win.width*.30,initial+mapToItem(win.contentItem,mouse.x,mouse.y).x-origin))}}
+                    }
                     Rectangle {
                         Layout.fillWidth: true; Layout.fillHeight: true
                         color: "#101216"; radius: 8; clip:true
@@ -714,8 +722,12 @@ ApplicationWindow {
                             visible:active
                         }
                     }
+                    Rectangle{
+                        visible:win.editorInspectorVisible;Layout.preferredWidth:5;Layout.fillHeight:true;color:resizeRight.containsMouse?"#80adf7":"#343941";radius:2
+                        MouseArea{id:resizeRight;anchors.fill:parent;hoverEnabled:true;cursorShape:Qt.SplitHCursor;property real origin:0;property real initial:0;onPressed:mouse=>{origin=mapToItem(win.contentItem,mouse.x,mouse.y).x;initial=win.inspectorWidth}onPositionChanged:mouse=>{if(pressed)win.inspectorWidth=Math.max(230,Math.min(win.width*.35,initial+origin-mapToItem(win.contentItem,mouse.x,mouse.y).x))}}
+                    }
                     Rectangle {
-                        visible:win.editorInspectorVisible;Layout.preferredWidth:330; Layout.fillHeight:true
+                        visible:win.editorInspectorVisible;Layout.preferredWidth:Math.min(win.inspectorWidth,win.width*.35);Layout.minimumWidth:230; Layout.fillHeight:true
                         color:win.panel;radius:8;border.color:win.borderColor
                         ColumnLayout {
                             anchors.fill:parent;anchors.margins:4;spacing:4
@@ -760,10 +772,15 @@ ApplicationWindow {
                     Hint { text:"Черновой предпросмотр · DSP при экспорте" }
                 }
                 Hint { Layout.fillWidth: true; color: "#e8b17b"; visible: !win.batchMode && !win.compositionMode && player.error !== MediaPlayer.NoError; text: player.errorString }
+                Rectangle{
+                    visible:!win.batchMode&&!win.timelineExpanded;Layout.fillWidth:true;Layout.preferredHeight:6;color:resizeTimeline.containsMouse?"#80adf7":"#343941";radius:2
+                    MouseArea{id:resizeTimeline;anchors.fill:parent;hoverEnabled:true;cursorShape:Qt.SplitVCursor;property real origin:0;property real initial:0;onPressed:mouse=>{origin=mapToItem(win.contentItem,mouse.x,mouse.y).y;initial=win.timelineRatio}onPositionChanged:mouse=>{if(pressed)win.timelineRatio=Math.max(.22,Math.min(.62,initial+(origin-mapToItem(win.contentItem,mouse.x,mouse.y).y)/win.height))}}
+                }
                 Timeline {
                     id: editorTimeline
+                    visualActive:win.page===2&&!win.batchMode
                     visible:!win.batchMode
-                    Layout.fillWidth: true; Layout.preferredHeight: win.timelineExpanded?win.height-220:Math.max(230,win.height*.30); Layout.minimumHeight: 220; Layout.fillHeight:win.timelineExpanded
+                    Layout.fillWidth: true; Layout.preferredHeight: win.timelineExpanded?win.height-220:Math.max(230,win.height*win.timelineRatio); Layout.minimumHeight: 220; Layout.fillHeight:win.timelineExpanded
                     onPauseRequested:{player.pause();composition.stop();backend.stopDsp()}
                     onPreviewRequested: function(sourceId, name, seconds) {
                         if(win.compositionMode || !sourceId) { composition.stop(); return }
@@ -844,6 +861,6 @@ ApplicationWindow {
     footer: Rectangle {
         height: 34; color: "#1d2025"
         Hint { anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 18; text: backend.notice; width: parent.width - 160; elide: Text.ElideRight; wrapMode: Text.NoWrap }
-        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"0.50.0 Alpha 7.2"}
+        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"0.50.0 Alpha 7.3"}
     }
 }

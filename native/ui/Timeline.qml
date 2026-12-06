@@ -28,6 +28,11 @@ Rectangle {
     property string aspect: "9:16"
     property string projectQuality:"balanced"
     property string projectFps:"30"
+    property bool visualActive:false
+    property bool showWaveforms:true
+    property bool showThumbnails:true
+    property string menuTrack:""
+    function removeEmptyTrack(id){let row=tracks.find(t=>t.id===id);if(!row||row.locked||row.clips.length||tracks.length<=1)return;checkpoint();tracks=tracks.filter(t=>t.id!==id);if(activeTrack===id)activeTrack=tracks[0].id}
     readonly property var fpsLabels:["23.976","24","25","29.97","30","50","59.94","60"]
     readonly property real fpsValue:projectFps==="23.976"?24000/1001:projectFps==="29.97"?30000/1001:projectFps==="59.94"?60000/1001:Number(projectFps)
     readonly property bool emptyProject:tracks.every(t=>!t.clips.length)&&!(subtitles.cues||[]).length&&!censorRanges.length
@@ -359,6 +364,19 @@ Rectangle {
     FileDialog { id: saveDialog; title:"Сохранить проект"; fileMode:FileDialog.SaveFile; nameFilters:["Clipper (*.clipper.json)"]; defaultSuffix:"clipper.json"; onAccepted: if(backend.writeProject(selectedFile,JSON.stringify({format:"clipper-native-project-1",project:root.project(),sidecar_anchor:root.sidecarAnchor,caption_anchor:root.captionAnchor,censor_anchor:root.censorAnchor})))root.dirty=false }
     FileDialog { id: loadDialog; title:"Открыть проект"; nameFilters:["Clipper (*.clipper.json)","JSON (*.json)"]; onAccepted:root.openProject(selectedFile) }
     FileDialog { id: mediaDialog; title:"Импорт в монтаж"; nameFilters:["Медиа (*.mp4 *.mkv *.mov *.webm *.wav *.mp3 *.m4a *.aac *.flac *.ogg *.png *.jpg *.jpeg *.webp)","Все файлы (*)"]; onAccepted:backend.importEditor(selectedFile) }
+    Dialog{id:renameTrackDialog;title:"Название дорожки";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel;onOpened:trackName.text=(root.tracks.find(t=>t.id===root.menuTrack)||{}).name||"";onAccepted:root.renameTrack(root.menuTrack,trackName.text);StudioField{id:trackName;width:280;maximumLength:80}}
+    Menu{id:trackMenu
+        MenuItem{text:"Переименовать";onTriggered:renameTrackDialog.open()}
+        MenuItem{text:"Удалить пустую дорожку";enabled:root.tracks.length>1&&root.tracks.some(t=>t.id===root.menuTrack&&!t.locked&&!t.clips.length);onTriggered:root.removeEmptyTrack(root.menuTrack)}
+    }
+    Menu{id:clipMenu
+        MenuItem{text:"Разделить по курсору";enabled:!!root.selection&&!root.selection.track.locked;onTriggered:root.splitSelected()}
+        MenuItem{text:"Дублировать";enabled:!!root.selection&&!root.selection.track.locked;onTriggered:root.duplicateSelected()}
+        MenuItem{text:"Извлечь звук";enabled:!!root.selection&&root.selection.track.type==="video"&&!root.selection.track.locked;onTriggered:root.extractAudio()}
+        MenuItem{text:"Построить аудиоволну";enabled:!!root.selection&&root.selection.track.type!=="effects";onTriggered:backend.loadWaveform(root.selection.clip.source_id,true)}
+        MenuSeparator{}
+        MenuItem{text:"Удалить клип";enabled:!!root.selection&&!root.selection.track.locked;onTriggered:root.removeSelected()}
+    }
     Dialog{id:clearProjectDialog;title:"Очистить монтажную шкалу?";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel;onAccepted:root.clearProject();Label{text:"Исходники сохранятся. Действие можно отменить."}}
     Dialog{id:projectOptions;title:"Настройки проекта";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel
         onOpened:{fpsChoice.currentIndex=Math.max(0,root.fpsLabels.indexOf(root.projectFps));autoEnabled.checked=!!root.autoTransitions.enabled;autoType.currentIndex=Math.max(0,["fade","dissolve","dip_black","dip_white"].indexOf(root.autoTransitions.preset));autoMs.value=Math.round((root.autoTransitions.seconds||.35)*1000)}
@@ -457,6 +475,8 @@ Rectangle {
             StudioCombo {width:74;model:["9:16","16:9","1:1"];currentIndex:model.indexOf(root.aspect);onActivated:{root.checkpoint();root.aspect=currentText}}
             Label{text:root.cursor.toFixed(2)+" с";height:30;verticalAlignment:Text.AlignVCenter}
             StudioButton {text:"-";onClicked:root.pixelsPerSecond=Math.max(2,root.pixelsPerSecond/1.3)}
+            StudioButton{text:"Волны";checkable:true;checked:root.showWaveforms;onClicked:root.showWaveforms=checked}
+            StudioButton{text:"Кадры";checkable:true;checked:root.showThumbnails;onClicked:root.showThumbnails=checked}
             StudioButton {text:"Вписать";onClicked:root.pixelsPerSecond=Math.max(2,Math.min(160,(scroll.availableWidth-130)/Math.max(30,root.duration+2)))}
             StudioButton {text:"+";onClicked:root.pixelsPerSecond=Math.min(160,root.pixelsPerSecond*1.3)}
             Slider{from:2;to:160;value:root.pixelsPerSecond;width:90;onMoved:root.pixelsPerSecond=value}
@@ -489,7 +509,7 @@ Rectangle {
                         x:0;y:27+index*48;width:parent.width;height:46
                         Rectangle {
                             width:123;height:46;color:root.activeTrack===row.modelData.id?"#34424a":"#252a31";radius:4
-                            MouseArea{anchors.fill:parent;onClicked:root.activeTrack=row.modelData.id}
+                            MouseArea{anchors.fill:parent;acceptedButtons:Qt.LeftButton|Qt.RightButton;onClicked:mouse=>{root.activeTrack=row.modelData.id;if(mouse.button===Qt.RightButton){root.menuTrack=row.modelData.id;trackMenu.popup()}}}
                             Column {
                                 anchors.fill:parent;anchors.margins:4
                                 Label{text:row.modelData.name;font.pixelSize:11}
@@ -518,9 +538,19 @@ Rectangle {
                                     height:40;y:3;radius:4;clip:true
                                     color:row.modelData.type==="audio"?"#35644e":row.modelData.type==="effects"?"#6a507b":"#345d94"
                                     border.color:root.selected===modelData.id?"#e8ffff":"#6da4a5";border.width:root.selected===modelData.id?2:1
-                                    Label{anchors.fill:parent;anchors.margins:5;verticalAlignment:Text.AlignVCenter;text:clipBox.modelData.title||"Клип";elide:Text.ElideRight;font.pixelSize:12}
+                                    ClipVisual{
+                                        anchors.fill:parent;anchors.margins:2
+                                        sourceId:clipBox.modelData.source_id
+                                        fromSeconds:clipBox.modelData.source_in;toSeconds:clipBox.modelData.source_out
+                                        video:row.modelData.type==="video"
+                                        audio:row.modelData.type!=="effects"&&!!(root.source(sourceId)||{}).audio
+                                        active:root.visualActive&&clipBox.x+clipBox.width>=scroll.contentItem.contentX-100&&clipBox.x<=scroll.contentItem.contentX+scroll.availableWidth+100
+                                        showWaveform:root.showWaveforms
+                                        showThumbnail:root.showThumbnails
+                                    }
+                                    Label{anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top;anchors.margins:4;text:clipBox.modelData.title||"Клип";elide:Text.ElideRight;font.pixelSize:11;style:Text.Outline;styleColor:"#1b2736"}
                                     MouseArea {
-                                        anchors.fill:parent;enabled:!row.modelData.locked;cursorShape:Qt.OpenHandCursor
+                                        anchors.fill:parent;acceptedButtons:Qt.LeftButton;enabled:!row.modelData.locked;cursorShape:Qt.OpenHandCursor
                                         property real startGlobal:0
                                         onPressed:mouse=>{root.selected=clipBox.modelData.id;root.activeTrack=row.modelData.id;startGlobal=mapToItem(lane,mouse.x,mouse.y).x-clipBox.offset}
                                         onPositionChanged:mouse=>{if(pressed)clipBox.offset=mapToItem(lane,mouse.x,mouse.y).x-startGlobal}
@@ -531,6 +561,7 @@ Rectangle {
                                         }
                                         onCanceled:clipBox.offset=0
                                     }
+                                    MouseArea{anchors.fill:parent;acceptedButtons:Qt.RightButton;onClicked:{root.selected=clipBox.modelData.id;root.activeTrack=row.modelData.id;clipMenu.popup()}}
                                 }
                             }
                         }
