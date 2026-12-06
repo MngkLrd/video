@@ -107,6 +107,16 @@ class Backend final : public QObject {
     Q_PROPERTY(QVariantList moments READ moments NOTIFY momentsChanged)
     Q_PROPERTY(QVariantList exportPresets READ exportPresets NOTIFY exportPresetsChanged)
     Q_PROPERTY(QVariantMap waveforms READ waveforms NOTIFY waveformsChanged)
+    Q_INVOKABLE void loadExportSubtitles(const QString&id,const QString&token){
+        if(!connected_||!validId(id)){emit exportSubtitlesLoaded(token,{},"Результат недоступен.");return;}
+        request("/api/exports/"+id+"/subtitles",{},false,[this,token](const QJsonObject&o,const QString&e){emit exportSubtitlesLoaded(token,o.toVariantMap(),e);});
+    }
+    Q_INVOKABLE void saveExportSubtitles(const QString&id,const QVariantMap&payload,const QString&token){
+        if(!connected_||!validId(id)){emit exportSubtitlesSaved(token,"Результат недоступен.");return;}
+        request("/api/exports/"+id+"/subtitles",QJsonObject::fromVariantMap(payload),true,[this,token](const QJsonObject&,const QString&e){emit exportSubtitlesSaved(token,e);});
+    }
+    Q_INVOKABLE void renderExportSubtitles(const QString&id,const QVariantMap&options){if(validId(id)){auto payload=QJsonObject::fromVariantMap(options);payload.insert("export_id",id);mutate("/api/jobs/subtitle-render",payload);}}
+    Q_INVOKABLE QUrl exportCleanUrl(const QString&id)const{return validId(id)&&!base_.isEmpty()?base_.resolved(QUrl("/api/exports/"+id+"/clean-video")):QUrl();}
     Q_PROPERTY(QVariantList reviewItems READ reviewItems NOTIFY reviewChanged)
     Q_PROPERTY(QVariantMap directorPlan READ directorPlan NOTIFY reviewChanged)
     Q_PROPERTY(QVariantList captionFonts READ captionFonts NOTIFY captionCatalogChanged)
@@ -581,6 +591,8 @@ signals:
     void momentsChanged();
     void exportPresetsChanged();
     void waveformsChanged();
+    void exportSubtitlesLoaded(QString token,QVariantMap result,QString error);
+    void exportSubtitlesSaved(QString token,QString error);
     void reviewChanged();
     void shortsSaved(QVariantList ids);
     void busyChanged();

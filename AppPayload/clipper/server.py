@@ -474,13 +474,15 @@ def make_handler(app: Application):
                 video=Path(artifact['path'])
                 if not video.is_file():return self._error('Видео экспорта отсутствует.',404)
                 subtitle=locate_subtitle_sidecar(video)
-                if not subtitle:return self._json({'ok':True,'exists':False,'cues':[],'duration':probe_video(video)['duration']})
+                from .short_captions import editable_master
+                clean_available=editable_master(video).is_file()
+                if not subtitle:return self._json({'ok':True,'exists':False,'cues':[],'duration':probe_video(video)['duration'],'clean_available':clean_available})
                 if subtitle.stat().st_size>8_000_000:return self._error('Файл субтитров слишком большой.',413)
                 from .caption_design import read_sidecar
                 try:cues,design,caption_censor=read_sidecar(subtitle)
                 except (OSError,ValueError) as ex:return self._error('Не удалось прочитать SRT: '+str(ex),422)
                 return self._json({'ok':True,'exists':True,'cues':cues,'duration':probe_video(video)['duration'],
-                                   'subtitle_file':subtitle.name,'export_id':artifact['id'],'caption_design':design,'caption_censor':caption_censor})
+                                   'subtitle_file':subtitle.name,'export_id':artifact['id'],'caption_design':design,'caption_censor':caption_censor,'clean_available':clean_available})
             match = re.fullmatch(r'/api/jobs/([a-f0-9]{12})/timeline-subtitles', path)
             if match:
                 job=app.repo.get('jobs',match.group(1))
@@ -502,6 +504,14 @@ def make_handler(app: Application):
                 try:result=json.loads(result_path.read_text(encoding='utf-8'))
                 except (OSError,ValueError):return self._error('Повреждён результат Smart Reframing.',422)
                 return self._json({'ok':True,'result':result})
+            match = re.fullmatch(r'/api/exports/([a-f0-9]{12})/clean-video', path)
+            if match:
+                artifact=app.repo.get_export(match.group(1))
+                if not artifact:return self._error('Результат не найден.',404)
+                from .short_captions import editable_master
+                master=editable_master(Path(artifact['path']))
+                if not master.is_file():return self._error('Чистый мастер отсутствует.',404)
+                return self._stream_media(master)
             match = re.fullmatch(r'/api/exports/([a-f0-9]{12})/video', path)
             if match:
                 artifact=app.repo.get_export(match.group(1))

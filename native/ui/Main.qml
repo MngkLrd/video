@@ -11,7 +11,7 @@ ApplicationWindow {
     height: 900
     minimumWidth: 960
     minimumHeight: 640
-    title: "Clipper · Native 0.50.0 alpha 7.3"
+    title: "Clipper · Native 0.50.0 alpha 7.4"
     color: "#15171b"
     palette.window: "#15171b"
     palette.windowText: "#e5e8ed"
@@ -31,6 +31,8 @@ ApplicationWindow {
     property int navIndex:0
     property bool batchMode:false
     property int analysisTool:0
+    property string subtitleExportId:""
+    function openSubtitleEditor(id){if(subtitlePage.dirty&&subtitleExportId!==id){subtitlePage.askSwitch(id);return}subtitleExportId=id;navigate(8)}
     property int productionFilter: 0
     property bool rangeExpanded: false
     property bool editorMediaVisible: true
@@ -199,8 +201,8 @@ ApplicationWindow {
         page=0;sourceMode.currentIndex=1;output.currentIndex=0
         let shorts=productionOptions();sourceMode.currentIndex=0;output.currentIndex=1;longMode.currentIndex=1
         let longOptions=productionOptions();page=2;chooseTool(2);let sound=inspectorMode===1;chooseTool(5);let captionsOk=inspectorMode===2;chooseTool(0)
-        page=4;let aiOk=page===4;page=7;let toolsOk=page===7;page=0
-        return shorts.output==="shorts"&&longOptions.output==="long"&&longOptions.long_mode==="digest"&&sound&&captionsOk&&aiOk&&toolsOk
+        page=4;let aiOk=page===4;page=7;let toolsOk=page===7;page=8;let subtitlesOk=page===8;page=0
+        return shorts.output==="shorts"&&longOptions.output==="long"&&longOptions.long_mode==="digest"&&sound&&captionsOk&&aiOk&&toolsOk&&subtitlesOk
     }
     function navigate(p) {
         if (p !== 2) { player.pause(); composition.stop(); backend.stopDsp() }
@@ -307,7 +309,7 @@ ApplicationWindow {
                     onClicked: win.navigate(index)
                 }
             }
-            ActionButton{text:"Инструменты";onClicked:toolsMenu.open();Menu{id:toolsMenu;MenuItem{text:"Ручной поиск Twitch";onTriggered:{win.analysisTool=0;win.navigate(7)}}MenuItem{text:"Анализ моментов";onTriggered:{win.analysisTool=1;win.navigate(7)}}MenuItem{text:"Монологи и отбор";onTriggered:{win.analysisTool=2;win.navigate(7)}}MenuItem{text:"AI Director";onTriggered:{win.analysisTool=3;win.navigate(7)}}MenuItem{text:"Пакетная нарезка";onTriggered:{win.batchMode=true;win.navigate(2)}}}}
+            ActionButton{text:"Инструменты";onClicked:toolsMenu.open();Menu{id:toolsMenu;MenuItem{text:"Ручной поиск Twitch";onTriggered:{win.analysisTool=0;win.navigate(7)}}MenuItem{text:"Анализ моментов";onTriggered:{win.analysisTool=1;win.navigate(7)}}MenuItem{text:"Монологи и отбор";onTriggered:{win.analysisTool=2;win.navigate(7)}}MenuItem{text:"AI Director";onTriggered:{win.analysisTool=3;win.navigate(7)}}MenuItem{text:"Пакетная нарезка";onTriggered:{win.batchMode=true;win.navigate(2)}}MenuItem{text:"Субтитры готовых видео";onTriggered:win.navigate(8)}}}
             Item { Layout.fillWidth: true }
             Rectangle {
                 width: 8; height: 8; radius: 4
@@ -625,6 +627,7 @@ ApplicationWindow {
                                         CheckBox { visible: modelData.kind === "short"; enabled: backend.savedIds.indexOf(modelData.id) < 0; checked: backend.savedIds.indexOf(modelData.id) >= 0 || win.selectedShorts.indexOf(modelData.id) >= 0; onClicked: win.selectedShorts = checked ? win.selectedShorts.concat([modelData.id]) : win.selectedShorts.filter(x => x !== modelData.id) }
                                         Label { text: modelData.name || modelData.title || modelData.path || modelData.id; Layout.fillWidth: true; elide: Text.ElideRight }
                                         ActionButton { text: "Смотреть"; onClicked: win.showPreview(modelData.id, modelData.name || modelData.title || modelData.id, true) }
+                                        ActionButton{text:"SRT";enabled:backend.connected;onClicked:win.openSubtitleEditor(modelData.id)}
                                         ActionButton { text: "В монтаж"; enabled: backend.connected && !backend.busy; onClicked: { win.navigate(2); backend.resultToSource(modelData.id) } }
                                     }
                                 }
@@ -829,6 +832,7 @@ ApplicationWindow {
         LiveScout { active:win.page===5 }
         SettingsPage { active:win.page===6 }
         AnalysisPage{active:win.page===7;tool:win.analysisTool;onToolChanged:win.analysisTool=tool;onOpenMoment:function(id,name,a,b,add){win.batchMode=false;win.showPreview(id,name,false);win.pendingSeek=a*1000;win.sourceIn=a;win.sourceOut=b;if(add)editorTimeline.addSegment(editorTimeline.source(id),a,b)}}
+        ExportSubtitlePage{id:subtitlePage;active:win.page===8;exportId:win.subtitleExportId;onSelectExport:function(id){win.subtitleExportId=id;win.navigate(8)}}
     }
     component JobRow: Rectangle {
         required property var modelData
@@ -861,6 +865,6 @@ ApplicationWindow {
     footer: Rectangle {
         height: 34; color: "#1d2025"
         Hint { anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 18; text: backend.notice; width: parent.width - 160; elide: Text.ElideRight; wrapMode: Text.NoWrap }
-        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"0.50.0 Alpha 7.3"}
+        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"0.50.0 Alpha 7.4"}
     }
 }

@@ -10,7 +10,7 @@ Item{
     property bool active:false
     property bool showWaveform:true
     property bool showThumbnail:true
-    readonly property var data:backend.waveforms[sourceId]||({})
+    readonly property var waveData:backend.waveforms[sourceId]||({})
     function requestWave(){if(active&&showWaveform&&audio&&sourceId)backend.loadWaveform(sourceId)}
     onActiveChanged:requestWave()
     onShowWaveformChanged:requestWave()
@@ -26,7 +26,7 @@ Item{
         onVisibleChanged:requestPaint()
         onPaint:{
             let ctx=getContext("2d");ctx.clearRect(0,0,width,height)
-            let bins=root.data.bins||[],duration=Number(root.data.duration||0)
+            let bins=root.waveData.bins||[],duration=Number(root.waveData.duration||0)
             if(!bins.length||!duration||width<=0||height<=0)return
             let count=Math.min(900,Math.max(1,Math.floor(width/2))),step=width/count
             ctx.fillStyle=root.video?"#b5d7fa":"#b3eed3"
@@ -37,6 +37,6 @@ Item{
                 let h=Math.max(1,Math.min(height,peak*height));ctx.fillRect(i*step,(height-h)/2,Math.max(1,step-1),h)
             }
         }
-        Connections{target:root;function onDataChanged(){wave.requestPaint()}function onFromSecondsChanged(){wave.requestPaint()}function onToSecondsChanged(){wave.requestPaint()}}
+        Connections{target:root;function onWaveDataChanged(){wave.requestPaint()}function onFromSecondsChanged(){wave.requestPaint()}function onToSecondsChanged(){wave.requestPaint()}}
     }
 }

@@ -1,4 +1,4 @@
-# Clipper Native — 0.50.0 alpha 7.3
+# Clipper Native — 0.50.0 alpha 7.4
 
 Restores production source/output cards, duration presets, job filters, results actions, editor media browser and tool tabs, expanded timeline controls, source in/out trim, real highlight browser, drag-to-track and a full AI component dashboard. Native loopback HTTP bypasses system proxies and records diagnostics. Restores global adjustment/effects tracks with static masks, including native draft preview and existing FFmpeg export. Full feature parity and exact mask-keyframe preview are not claimed.
 
@@ -50,5 +50,8 @@ Baseline: main 1865fd61 (0.41.3). Native implementation restores production card
 ## Additional parity pass
 Fixed invalid Flow implicitHeight assignment found by QML startup gate. Restored Native tools for remote discovery/refinement/export, local highlight analysis, monologue discovery and editorial decisions, Director plan display and handoff to timeline. Batch now exposes layout, SRT/burned captions, language, model, gray tint and webcam crop via existing camera dialog. Added project FPS choices (new/empty project only to protect existing timestamps) and corrected automatic-transition preset persistence. Remaining gaps include complete batch preset management, saved-media editing, native desktop capture, full frame-accurate playback, waveform thumbnails, light theme and editor layout polish. New UI and real workflows require validation.
 
-## Alpha 7.3 editor ergonomics
+## Alpha 7.4 editor ergonomics
 Native batch export presets use the existing global/source-scoped repository API with apply, create/update, default and confirmed deletion; presets store export options, not time ranges. Restored source thumbnails, cached real audio waveform peaks, track and clip context menus, and three draggable editor panel separators. Waveform decoding is serial, bounded and automatic only for sources up to 30 minutes; longer sources require explicit action. Source thumbnails are representative, not frame-accurate filmstrips. Split Screen and original-webcam masking exposed in batch tools. Full legacy UI equivalence, light theme and saved-result editor are still pending.
+
+## Alpha 7.4
+Fixed ClipVisual reserved Item.data collision. Added separate exported-video Subtitle Studio with SRT import/edit/save/export, preview using clean master when available, caption style/presets, and re-render via existing backend. New clean-video route serves only registered exports' existing editable masters. Original published MP4 is not overwritten; no promise of removal of already burned captions when the clean master is absent. Live capture, light theme and full preview fidelity remain open. Real export-subtitle workflow still needs validation.
