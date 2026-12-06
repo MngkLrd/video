@@ -59,7 +59,7 @@ StudioDialog {
         function onCameraQueued(t,id){
             root.requestInFlight=false;
             if(t!==root.token||!root.visible){
-                backend.cancelCamera(id)
+                backend.cancelCamera(id);
                 if(root.visible&&root.requestPending)Qt.callLater(function(){root.requestFrame()})
                 return
             }
