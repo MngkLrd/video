@@ -18,13 +18,14 @@ Item {
     Timer{interval:4000;repeat:true;running:root.active;onTriggered:backend.refreshAi()}
     component Hint:Label{color:root.muted;wrapMode:Text.WordWrap;font.pixelSize:13;Layout.fillWidth:true}
     component Card:Rectangle{
+        id:card
         default property alias body:content.data
         property string heading:""
         property string detail:""
         Layout.fillWidth:true;implicitHeight:content.implicitHeight+28;radius:7;color:"#20242b";border.color:"#343b45"
         ColumnLayout{id:content;anchors.fill:parent;anchors.margins:14;spacing:9
-            Label{text:parent.parent.heading;font.pixelSize:17;font.bold:true;Layout.fillWidth:true}
-            Hint{text:parent.parent.detail;visible:text!==""}}
+            Label{text:card.heading;font.pixelSize:17;font.bold:true;Layout.fillWidth:true}
+            Hint{text:card.detail;visible:text!==""}}
     }
     component Action:Button{
         id:btn

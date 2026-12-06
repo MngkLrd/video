@@ -219,6 +219,20 @@ Rectangle {
         checkpoint(); let t={id:uid(kind),type:kind,name:(kind==="video"?"Видео ":"Аудио ")+(tracks.filter(x=>x.type===kind).length+1),clips:[]}
         tracks=tracks.concat([t]);activeTrack=t.id
     }
+    function addSegment(s,a,b,preferAudio,at,targetId) {
+        if(!s||!s.local_path||!(s.duration>0)||!Number.isFinite(a)||!Number.isFinite(b)){message="Нужен локальный материал.";return}
+        if(["saved_short","saved_short_unpinned"].includes(s.kind)){message="Сначала добавьте сохранённый Shorts целиком для восстановления субтитров и цензуры.";return}
+        a=Math.max(0,a);b=Math.min(b,s.duration)
+        if(b-a<1/30||tracks.reduce((n,t)=>n+t.clips.length,0)>=600){message="Неверные границы отрезка.";return}
+        let kind=preferAudio||s.kind==="editor_audio"?"audio":"video"
+        if(kind==="audio"&&!s.audio){message="В источнике нет звука.";return}
+        let copy=clone(tracks),t=targetId?copy.find(x=>x.id===targetId&&x.type===kind&&!x.locked):copy.find(x=>x.id===activeTrack&&x.type===kind&&!x.locked)||copy.find(x=>x.type===kind&&!x.locked)
+        if(!t||t.clips.length>=300){message="Выберите свободную дорожку нужного типа.";return}
+        let c={id:uid("clip"),source_id:s.id,title:s.name,source_in:a,source_out:b,timeline_start:frame(at===undefined?cursor:at),audio_enabled:!!s.audio}
+        c.source_in=sourceFrame(c,a);c.source_out=Math.min(s.duration,sourceFrame(c,b))
+        if(!fits(t,c)){message="Отрезок пересекается с клипом или выходит за границы.";return}
+        checkpoint();t.clips.push(c);tracks=copy;activeTrack=t.id;selected=c.id;cursor=c.timeline_start;previewRequested(s.id,s.name,c.source_in)
+    }
     function addSource(s,preferAudio) {
         if(!s || !s.local_path || !(s.duration>0)) {message="Нужен локальный материал с известной длительностью.";return}
         if(tracks.reduce((n,t)=>n+t.clips.length,0)>=600) {message="Лимит 600 клипов.";return}
@@ -459,6 +473,7 @@ Rectangle {
                             id: lane
                             x:125;width:parent.width-125;height:46;color:"#20242b";radius:3
                             Label{anchors.left:parent.left;anchors.leftMargin:8;anchors.verticalCenter:parent.verticalCenter;visible:row.modelData.clips.length===0;text:"Выберите материал и добавьте на дорожку";font.pixelSize:11;color:"#8994a4"}
+                            DropArea{anchors.fill:parent;enabled:!row.modelData.locked;onDropped:function(drop){let id=drop.getDataAsString("application/x-clipper-source-id");let s=root.source(id);if(!s)return;root.addSegment(s,0,Math.min(s.duration,s.kind==="editor_image"?5:14400),row.modelData.type==="audio",root.snapTime(drop.x/root.pixelsPerSecond,""),row.modelData.id);drop.acceptProposedAction()}}
                             MouseArea{anchors.fill:parent;onClicked:mouse=>{root.activeTrack=row.modelData.id;root.seek(mouse.x/root.pixelsPerSecond)}}
                             Repeater {
                                 model:row.modelData.clips

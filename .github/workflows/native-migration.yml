@@ -57,7 +57,7 @@ jobs:
           $env:CLIPPER_QT_LOG = Join-Path $PWD 'native/build/qt-capture.log'
           $screens = Join-Path $PWD 'native/build/screenshots'
           $p = Start-Process -FilePath ./native/build/app/ClipperStudio.exe -ArgumentList @('--smoke','--screenshots',"`"$screens`"") -PassThru
-          if (-not $p.WaitForExit(20000)) { $p.Kill(); throw 'Screenshot capture timeout' }
+          if (-not $p.WaitForExit(25000)) { $p.Kill(); throw 'Screenshot capture timeout' }
           if (Test-Path $env:CLIPPER_QT_LOG) { Get-Content $env:CLIPPER_QT_LOG }
           if ($p.ExitCode -ne 0) { throw "Screenshot capture exited with $($p.ExitCode)" }
           Get-ChildItem $screens

@@ -10,6 +10,8 @@ with tempfile.TemporaryDirectory(prefix='native-qa-') as temp:
          'CLIPPER_PYTHON':str(runtime/'python.exe'),'CLIPPER_QT_LOG':str(temp/'qt.log'),
          'QT_QPA_PLATFORM':'offscreen','QT_QUICK_BACKEND':'software',
          'PATH':str(runtime/'ffmpeg')+os.pathsep+str(runtime)+os.pathsep+os.environ.get('PATH','')}
+    # Verify that a system proxy cannot hijack native loopback requests.
+    env['HTTP_PROXY']='http://127.0.0.1:1';env['HTTPS_PROXY']='http://127.0.0.1:1';env['NO_PROXY']=''
     # Native Rust launcher -> actual packaged backend -> Qt async connection.
     p=subprocess.run([str(pkg/'ClipperNative.exe'),'--package-smoke'],env=env,cwd=pkg,timeout=55,capture_output=True,text=True)
     print(p.stdout,p.stderr)

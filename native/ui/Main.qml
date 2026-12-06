@@ -30,6 +30,12 @@ ApplicationWindow {
     property bool timelineExpanded: false
     property int editorTool: 0
     property string mediaSearch: ""
+    property int mediaTab:0
+    property string momentSource:""
+    property string deleteJobId:""
+    property real sourceIn:0
+    property real sourceOut:0
+    property bool toolsCompact:width<1250
     readonly property var visibleJobs: backend.jobs.filter(j=>productionFilter===0 || (productionFilter===1 ? ["queued","running"].includes(j.status) : j.status==="completed"))
     function chooseTool(i) {
         editorTool=i;editorInspectorVisible=true
@@ -128,12 +134,13 @@ ApplicationWindow {
     readonly property color borderColor: "#343941"
 
     component SectionTitle: RowLayout {
+        id:sectionTitle
         property string number: ""
         property string heading: ""
         property string description: ""
         Layout.fillWidth:true;spacing:10
-        Rectangle {width:27;height:27;radius:5;color:"#304b70";Label{anchors.centerIn:parent;text:parent.parent.number;color:"#b6d2ff";font.bold:true}}
-        ColumnLayout {Layout.fillWidth:true;spacing:2;Label{text:parent.parent.heading;font.pixelSize:16;font.bold:true} Hint{text:parent.parent.description;Layout.fillWidth:true}}
+        Rectangle {width:27;height:27;radius:5;color:"#304b70";Label{anchors.centerIn:parent;text:sectionTitle.number;color:"#b6d2ff";font.bold:true}}
+        ColumnLayout {Layout.fillWidth:true;spacing:2;Label{text:sectionTitle.heading;font.pixelSize:16;font.bold:true} Hint{text:sectionTitle.description;Layout.fillWidth:true}}
     }
     component ChoiceButton: Button {
         id: choice
@@ -161,8 +168,8 @@ ApplicationWindow {
         font.pixelSize: 14
         font.weight: primary ? Font.DemiBold : Font.Normal
         implicitHeight: 38
-        leftPadding: 16
-        rightPadding: 16
+        leftPadding: win.toolsCompact?9:14
+        rightPadding: win.toolsCompact?9:14
         background: Rectangle {
             radius: 7
             color: !action.enabled ? "#30343b" : action.primary ? (action.hovered ? "#a3c6ff" : win.accent)
@@ -177,6 +184,13 @@ ApplicationWindow {
             verticalAlignment: Text.AlignVCenter
         }
     }
+    function uiSmoke(){
+        page=0;sourceMode.currentIndex=1;output.currentIndex=0
+        let shorts=productionOptions();sourceMode.currentIndex=0;output.currentIndex=1;longMode.currentIndex=1
+        let long=productionOptions();page=2;chooseTool(2);let sound=inspectorMode===1;chooseTool(5);let captionsOk=inspectorMode===2;chooseTool(0)
+        page=4;let aiOk=page===4;page=0
+        return shorts.output==="shorts"&&long.output==="long"&&long.long_mode==="digest"&&sound&&captionsOk&&aiOk
+    }
     function navigate(p) {
         if (p !== 2) { player.pause(); composition.stop(); backend.stopDsp() }
         page = p
@@ -189,6 +203,7 @@ ApplicationWindow {
         previewId = id
         previewTitle = name
         previewExport = output
+        sourceIn=0;sourceOut=0
         page = 2
     }
     function timecode(value) {
@@ -218,6 +233,7 @@ ApplicationWindow {
         Label{text:"Файл и исходные данные сохранятся. Материал больше не будет закреплён.";wrapMode:Text.WordWrap;width:330}
     }
     ProductionPlan {id:planDialog}
+    Dialog{id:deleteJobDialog;title:"Удалить работу и её файлы?";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel;onAccepted:backend.deleteProduction(win.deleteJobId);Label{width:350;wrapMode:Text.WordWrap;text:"Будут удалены результаты этой работы. Закреплённые Shorts сохраняются в общей медиатеке."}}
     Dialog {
         id:productionStyle;title:"Оформление Shorts";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel
         property var draft:({})
@@ -277,6 +293,7 @@ ApplicationWindow {
                 width: 8; height: 8; radius: 4
                 color: backend.connected ? win.accent : "#c49b58"
             }
+            ProgressBar{visible:backend.jobs.some(j=>j.status==="running");Layout.preferredWidth:win.toolsCompact?65:100;from:0;to:100;value:Number((backend.jobs.find(j=>j.status==="running")||{}).progress||0);ToolTip.visible:progressHover.hovered;ToolTip.text:(backend.jobs.find(j=>j.status==="running")||{}).message||"Обработка";HoverHandler{id:progressHover}}
             Hint { text: backend.connected ? "Движок подключён" : "Нет соединения"; ToolTip.visible: statusHover.hovered; ToolTip.text:backend.notice;HoverHandler{id:statusHover} }
             ActionButton{text:"Повторить";visible:!backend.connected;onClicked:backend.refresh()}
             ActionButton{text:"+ Импорт";primary:true;enabled:backend.connected&&!backend.busy;onClicked:win.page===2?editorTimeline.openImport():fileDialog.open()}
@@ -625,12 +642,36 @@ ApplicationWindow {
                         visible:win.editorMediaVisible;Layout.preferredWidth:220;Layout.minimumWidth:170;Layout.fillHeight:true;color:"#1a1e26";border.color:win.borderColor;radius:5
                         ColumnLayout{anchors.fill:parent;anchors.margins:8;spacing:8
                             RowLayout{Label{text:"Медиабраузер";font.bold:true;Layout.fillWidth:true}ActionButton{text:"+";enabled:backend.connected&&!backend.busy;onClicked:editorTimeline.openImport()}}
-                            Hint{text:"Файлы · "+backend.sources.length}
-                            TextField{Layout.fillWidth:true;placeholderText:"Найти материал";onTextChanged:win.mediaSearch=text}
-                            ListView{Layout.fillWidth:true;Layout.fillHeight:true;clip:true;spacing:4;model:backend.sources.filter(s=>s.local_path&&s.duration>0&&String(s.name||"").toLowerCase().includes(win.mediaSearch.toLowerCase()))
-                                delegate:Rectangle{required property var modelData;width:ListView.view.width;height:70;color:"#272e38";radius:4
-                                    ColumnLayout{anchors.fill:parent;anchors.margins:5;Label{Layout.fillWidth:true;text:modelData.name||modelData.id;elide:Text.ElideRight}RowLayout{ActionButton{text:"▶";enabled:modelData.kind!=="editor_image";onClicked:win.showPreview(modelData.id,modelData.name,false)}ActionButton{text:"+ на шкалу";onClicked:editorTimeline.addSource(modelData,false)}}}}}
-                            Hint{Layout.fillWidth:true;text:backend.sources.length?"Выберите файл для просмотра или добавьте на шкалу.":"Нет файлов. Импортируйте видео, чтобы начать монтаж."}
+                            RowLayout{Layout.fillWidth:true;ChoiceButton{text:"Файлы";selected:win.mediaTab===0;onClicked:win.mediaTab=0}ChoiceButton{text:"Моменты";selected:win.mediaTab===1;onClicked:{win.mediaTab=1;if(win.momentSource)backend.loadMoments(win.momentSource)}}}
+                            TextField{visible:win.mediaTab===0;Layout.fillWidth:true;placeholderText:"Найти материал";onTextChanged:win.mediaSearch=text}
+                            ComboBox{visible:win.mediaTab===1;Layout.fillWidth:true;model:backend.sources.filter(s=>s.kind!=="editor_audio"&&s.kind!=="editor_image");textRole:"name";valueRole:"id";onCurrentValueChanged:{win.momentSource=String(currentValue||"");if(win.mediaTab===1&&win.momentSource)backend.loadMoments(win.momentSource)}}
+                            ListView{visible:win.mediaTab===0;Layout.fillWidth:true;Layout.fillHeight:true;clip:true;spacing:4;model:backend.sources.filter(s=>s.local_path&&s.duration>0&&String(s.name||"").toLowerCase().includes(win.mediaSearch.toLowerCase()))
+                                delegate:Rectangle{
+                                    id:mediaTile
+                                    required property var modelData;width:ListView.view.width;height:70;color:"#272e38";radius:4
+                                    ColumnLayout{anchors.fill:parent;anchors.margins:5
+                                        Label{id:dragTitle;Layout.fillWidth:true;text:mediaTile.modelData.name||mediaTile.modelData.id;elide:Text.ElideRight
+                                            Drag.active:mediaDrag.active;Drag.dragType:Drag.Automatic;Drag.supportedActions:Qt.CopyAction
+                                            Drag.mimeData:{"application/x-clipper-source-id":String(mediaTile.modelData.id)}
+                                            DragHandler{id:mediaDrag;target:null}
+                                            ToolTip.visible:dragHover.hovered;ToolTip.text:"Перетащите материал на дорожку";HoverHandler{id:dragHover}
+                                        }
+                                        RowLayout{ActionButton{text:"▶";enabled:mediaTile.modelData.kind!=="editor_image";onClicked:win.showPreview(mediaTile.modelData.id,mediaTile.modelData.name,false)}ActionButton{text:"+ на шкалу";onClicked:editorTimeline.addSource(mediaTile.modelData,false)}}
+                                    }
+                                }
+                            }
+                            ListView{visible:win.mediaTab===1;Layout.fillWidth:true;Layout.fillHeight:true;clip:true;spacing:4;model:backend.moments
+                                delegate:Rectangle{required property var modelData;width:ListView.view.width;height:88;radius:4;color:"#272e38"
+                                    ColumnLayout{anchors.fill:parent;anchors.margins:5
+                                        Label{Layout.fillWidth:true;text:modelData.title||"Момент";elide:Text.ElideRight}
+                                        Hint{text:win.timecode(modelData.start*1000)+" – "+win.timecode(modelData.end*1000)+" · "+Math.round(modelData.score||0)}
+                                        RowLayout{ActionButton{text:"▶";enabled:!!editorTimeline.source(win.momentSource)&&!!editorTimeline.source(win.momentSource).local_path;onClicked:{let s=editorTimeline.source(win.momentSource);win.showPreview(s.id,s.name,false);win.pendingSeek=modelData.start*1000;win.sourceIn=modelData.start;win.sourceOut=modelData.end}}
+                                            ActionButton{text:"+";enabled:!!editorTimeline.source(win.momentSource)&&!!editorTimeline.source(win.momentSource).local_path;onClicked:editorTimeline.addSegment(editorTimeline.source(win.momentSource),modelData.start,modelData.end)}}
+                                    }
+                                }
+                            }
+                            Hint{Layout.fillWidth:true;visible:win.mediaTab===1&&backend.moments.length===0;text:"Найденные при анализе эпизоды появятся здесь. Выберите проанализированный источник."}
+                            Hint{Layout.fillWidth:true;visible:win.mediaTab===0;text:backend.sources.length?"Выберите файл для просмотра или перетащите на шкалу.":"Нет файлов. Импортируйте видео, чтобы начать монтаж."}
                             ActionButton{Layout.fillWidth:true;text:"Медиатека";onClicked:win.navigate(1)}
                         }
                     }
@@ -661,7 +702,16 @@ ApplicationWindow {
                             }
                             StackLayout {
                                 Layout.fillWidth:true;Layout.fillHeight:true;currentIndex:win.inspectorMode
-                                ClipInspector {timeline:editorTimeline;section:win.editorTool===3?2:win.editorTool===4?1:0}
+                                ColumnLayout{
+                                    spacing:7
+                                    ColumnLayout{visible:win.editorTool===0&&!win.compositionMode;Layout.fillWidth:true;spacing:5
+                                        Hint{text:"Границы фрагмента";Layout.fillWidth:true}
+                                        RowLayout{Layout.fillWidth:true;ActionButton{text:"Начало по курсору";Layout.fillWidth:true;enabled:!!win.previewId;onClicked:win.sourceIn=player.position/1000}ActionButton{text:"Конец";enabled:!!win.previewId;onClicked:win.sourceOut=player.position/1000}}
+                                        RowLayout{Layout.fillWidth:true;TextField{id:trimIn;Layout.fillWidth:true;text:win.sourceIn.toFixed(2);validator:DoubleValidator{bottom:0;top:14400;decimals:3;locale:"C"};onEditingFinished:if(acceptableInput)win.sourceIn=Number(text)}TextField{id:trimOut;Layout.fillWidth:true;text:win.sourceOut.toFixed(2);validator:DoubleValidator{bottom:0;top:14400;decimals:3;locale:"C"};onEditingFinished:if(acceptableInput)win.sourceOut=Number(text)}}
+                                        ActionButton{Layout.fillWidth:true;primary:true;text:"Добавить отрезок";enabled:!!win.previewId&&!win.previewExport&&win.sourceOut>win.sourceIn;onClicked:editorTimeline.addSegment(editorTimeline.source(win.previewId),win.sourceIn,win.sourceOut)}
+                                    }
+                                    ClipInspector {Layout.fillWidth:true;Layout.fillHeight:true;timeline:editorTimeline;section:win.editorTool===3?2:win.editorTool===4?1:0}
+                                }
                                 AudioStudio {timeline:editorTimeline}
                                 CaptionStudio {timeline:editorTimeline}
                             }
@@ -706,6 +756,7 @@ ApplicationWindow {
                 id: player
                 source: win.previewId ? backend.mediaUrl(win.previewId, win.previewExport) : ""
                 videoOutput: video
+                onDurationChanged: if(win.sourceOut===0&&duration>0)win.sourceOut=Math.min(14400,duration/1000)
                 onSeekableChanged: if (seekable && win.pendingSeek >= 0) { position = win.pendingSeek; win.pendingSeek = -1 }
                 onMediaStatusChanged: if (seekable && win.pendingSeek >= 0) { position = win.pendingSeek; win.pendingSeek = -1 }
                 audioOutput: AudioOutput { id: audio; volume: 0.8 }
@@ -748,6 +799,7 @@ ApplicationWindow {
             }
             ActionButton {text:"План";visible:backend.connected && ["completed","running"].includes(modelData.status) && ["production","local_auto","remote_auto","batch","segment_batch","long","compilation"].some(k=>String(modelData.kind||"").includes(k));onClicked:planDialog.showPlan(modelData.id)}
             ActionButton {text:"Папка";visible:modelData.status==="completed"&&!!modelData.output_path;onClicked:backend.openFolder("job",modelData.id)}
+            ActionButton{text:"Удалить";visible:!["running","queued"].includes(modelData.status)&&["local_auto","remote_auto","segment_batch"].includes(modelData.kind);enabled:backend.connected&&!backend.busy;onClicked:{win.deleteJobId=modelData.id;deleteJobDialog.open()}}
             ActionButton {
                 text: "Отменить"
                 visible: ["queued", "running"].indexOf(modelData.status) >= 0

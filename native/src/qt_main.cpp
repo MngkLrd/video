@@ -104,6 +104,7 @@ class Backend final : public QObject {
     Q_PROPERTY(QVariantMap components READ components NOTIFY componentsChanged)
     Q_PROPERTY(QVariantMap dependencies READ dependencies NOTIFY componentsChanged)
     Q_PROPERTY(QVariantMap browserStatus READ browserStatus NOTIFY componentsChanged)
+    Q_PROPERTY(QVariantList moments READ moments NOTIFY momentsChanged)
     Q_PROPERTY(QVariantList captionFonts READ captionFonts NOTIFY captionCatalogChanged)
     Q_PROPERTY(QVariantList captionPresets READ captionPresets NOTIFY captionCatalogChanged)
     Q_PROPERTY(QVariantMap settings READ settings NOTIFY settingsChanged)
@@ -376,6 +377,13 @@ public:
     QVariantMap components() const { return components_; }
     QVariantMap dependencies() const { return dependencies_; }
     QVariantMap browserStatus() const { return browserStatus_; }
+    QVariantList moments() const {return moments_;}
+    Q_INVOKABLE void loadMoments(const QString &source){
+        momentsSource_=source;moments_.clear();emit momentsChanged();
+        if(!connected_||!validId(source))return;
+        request("/api/highlights?source_id="+source,{},false,[this,source](const QJsonObject&o,const QString&e){if(source!=momentsSource_)return;if(!e.isEmpty()){setNotice(e);return;}moments_=o.value("highlights").toArray().toVariantList();emit momentsChanged();});
+    }
+    Q_INVOKABLE void deleteProduction(const QString &id){if(validId(id))mutate("/api/production/jobs/delete",{{"job_id",id},{"confirmed",true}});}
     bool connected() const { return connected_; }
     bool busy() const { return busy_; }
     QString notice() const { return notice_; }
@@ -500,6 +508,7 @@ signals:
     void cameraReady(QString token,QVariantMap result);
     void cameraFailed(QString token,QString error);
     void componentsChanged();
+    void momentsChanged();
     void shortsSaved(QVariantList ids);
     void busyChanged();
     void noticeChanged();
@@ -578,6 +587,7 @@ private:
     QTimer poll_, componentPoll_;
     QVariantList sources_, jobs_, exports_, savedIds_;
     QVariantMap components_,dependencies_,browserStatus_;
+    QVariantList moments_;QString momentsSource_;
     bool componentsPolling_=false,aiPolling_=false;
     bool connected_=false, busy_=false, polling_=false;
     QString notice_ = "Подключение к движку…";
@@ -634,11 +644,13 @@ int main(int argc, char **argv) {
         QTimer::singleShot(1200,&app,[&app,window,capture]{
             if(!capture("01-production")){app.exit(4);return;}
             window->setProperty("page",2);
-            QTimer::singleShot(1200,&app,[&app,capture]{
-                app.exit(capture("02-editor")?0:4);
+            QTimer::singleShot(1200,&app,[&app,window,capture]{
+                if(!capture("02-editor")){app.exit(4);return;}
+                window->setProperty("page",4);
+                QTimer::singleShot(900,&app,[&app,capture]{app.exit(capture("03-ai")?0:4);});
             });
         });
-    } else if (smoke) QTimer::singleShot(500, &app, &QCoreApplication::quit);
+    } else if (smoke) QTimer::singleShot(500, &app,[&app,&engine]{QVariant result;bool ok=QMetaObject::invokeMethod(engine.rootObjects().first(),"uiSmoke",Q_RETURN_ARG(QVariant,result));app.exit(ok&&result.toBool()?0:6);});
     if(parser.isSet("connected-smoke")) {
         QTimer::singleShot(2500,&app,[&backend]{backend.refreshAi();});
         QTimer::singleShot(9000,&app,[&app,&backend,fontId]{app.exit(backend.connected()&&fontId>=0&&backend.dependencies().value("ffmpeg").toBool()?0:5);});
