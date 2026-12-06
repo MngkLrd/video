@@ -12,6 +12,7 @@ Item {
     readonly property bool ready:backend.connected&&!backend.busy&&!!source.id
     readonly property var rows:backend.reviewItems.filter(v=>(tool===2||v.kind==="highlight")&&(tool!==2||decisionFilter.currentIndex===0||v.decision===["","pending","approved","rejected"][decisionFilter.currentIndex]))
     signal openMoment(string id,string name,real a,real b,bool add)
+    function selectSource(id){let i=src.indexOfValue(id);if(i>=0){src.currentIndex=i;refresh()}}
     function refresh(){if(source.id)backend.refreshReview(source.id)}
     function options(){return {source_id:source.id,whisper_model:whisper.currentText,language:language.currentText,ollama_model:modelName.text.trim(),min_seconds:minLen.value,max_seconds:maxLen.value,limit:limit.value}}
     function submit(){

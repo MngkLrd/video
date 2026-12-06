@@ -574,6 +574,18 @@ public:
         if (ids.isEmpty() || ids.size() > 100) { setNotice("Выберите от 1 до 100 Shorts."); return; }
         mutate("/api/library/save-shorts", {{"export_ids", QJsonArray::fromVariantList(ids)}});
     }
+    Q_INVOKABLE void deleteSource(const QString&id){
+        if(!connected_||busy_||!validId(id))return;
+        busy_=true;emit busyChanged();
+        QNetworkRequest req(base_.resolved(QUrl("/api/sources/"+id)));req.setTransferTimeout(10000);req.setAttribute(QNetworkRequest::RedirectPolicyAttribute,QNetworkRequest::ManualRedirectPolicy);
+        auto *reply=net_.deleteResource(req);
+        connect(reply,&QNetworkReply::finished,this,[this,reply]{
+            auto data=QJsonDocument::fromJson(reply->readAll()).object();
+            bool ok=reply->error()==QNetworkReply::NoError&&data.value("ok").toBool();
+            setNotice(ok?QStringLiteral("Исходник удалён из медиатеки. Файл сохранён."):data.value("error").toString(reply->errorString()));
+            reply->deleteLater();busy_=false;emit busyChanged();refresh();
+        });
+    }
     Q_INVOKABLE void unpin(const QString &id) {
         mutate("/api/library/unpin", {{"source_id",id},{"confirmed",true}});
     }
@@ -632,7 +644,9 @@ private:
         QVariantMap p; p["theme"]=raw.value("theme").toString()=="light"?QStringLiteral("light"):QStringLiteral("dark");
         auto bounded=[&](const QString&key,double fallback,double low,double high){bool ok=false;double v=raw.value(key).toDouble(&ok);return ok&&std::isfinite(v)?std::clamp(v,low,high):fallback;};
         p["media_width"]=bounded("media_width",220,170,700);p["inspector_width"]=bounded("inspector_width",330,230,800);p["timeline_ratio"]=bounded("timeline_ratio",.30,.22,.62);
-        p["media_visible"]=raw.value("media_visible",true).toBool();p["inspector_visible"]=raw.value("inspector_visible",true).toBool();return p;
+        p["media_visible"]=raw.value("media_visible",true).toBool();p["inspector_visible"]=raw.value("inspector_visible",true).toBool();
+        QVariantList collapsed;for(const auto &item:raw.value("collapsed_production").toList()){auto id=item.toString();if(validId(id)&&!collapsed.contains(id))collapsed.append(id);if(collapsed.size()>=300)break;}p["collapsed_production"]=collapsed;
+        p["production_filter"]=int(bounded("production_filter",0,0,2));p["library_filter"]=int(bounded("library_filter",0,0,2));p["export_filter"]=int(bounded("export_filter",0,0,3));return p;
     }
     QString uiPreferencesPath()const{auto dir=qEnvironmentVariable("CLIPPER_NATIVE_DATA_DIR");return dir.isEmpty()||!QDir(dir).exists()?QString():QDir(dir).filePath("native-ui-preferences.json");}
     void loadUiPreferences(){QVariantMap raw;auto path=uiPreferencesPath();if(!path.isEmpty()){QFile file(path);if(file.open(QIODevice::ReadOnly)&&file.size()<=32768)raw=QJsonDocument::fromJson(file.readAll()).object().toVariantMap();}uiPreferences_=checkedUiPreferences(raw);}
