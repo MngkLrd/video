@@ -12,7 +12,7 @@ ApplicationWindow {
     height: 900
     minimumWidth: 960
     minimumHeight: 640
-    title: "Clipper · Native 0.50.0 alpha 7.12"
+    title: "Clipper · Native 0.50.0 alpha 7.13"
     color: (backend.lightTheme ? "#e9edf3" : "#15171b")
     palette.window: (backend.lightTheme ? "#e9edf3" : "#15171b")
     palette.windowText: (backend.lightTheme ? "#202a39" : "#e5e8ed")
@@ -821,7 +821,7 @@ ApplicationWindow {
                                     }
                                     ClipInspector {Layout.fillWidth:true;Layout.fillHeight:true;timeline:editorTimeline;section:win.editorTool===3?2:win.editorTool===4?1:0}
                                 }
-                                AudioStudio {timeline:editorTimeline}
+                                AudioStudio {timeline:editorTimeline;monitorPlaying:win.compositionMode&&composition.playing;onToggleMonitor:{player.pause();backend.stopDsp();win.compositionMode=true;composition.toggle()}}
                                 CaptionStudio {timeline:editorTimeline}
                             }
                         }
@@ -986,6 +986,6 @@ ApplicationWindow {
     footer: Rectangle {
         height: 34; color: (backend.lightTheme ? "#f6f8fc" : "#1d2025")
         Hint { anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 18; text: backend.notice; width: parent.width - 160; elide: Text.ElideRight; wrapMode: Text.NoWrap }
-        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"0.50.0 Alpha 7.12"}
+        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"0.50.0 Alpha 7.13"}
     }
 }

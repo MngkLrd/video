@@ -55,3 +55,5 @@ function trackPeaks(voices){
     }
     return result
 }
+
+function boundedGeometry(g){let w=Math.max(.01,Math.min(1,Number(g.w)||.01)),h=Math.max(.01,Math.min(1,Number(g.h)||.01));return {x:Math.max(0,Math.min(1-w,Number(g.x)||0)),y:Math.max(0,Math.min(1-h,Number(g.y)||0)),w:w,h:h}}
