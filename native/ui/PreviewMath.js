@@ -73,3 +73,22 @@ function captionParts(text,words,time,highlight){
     let parts=String(text||"").match(/\S+|\s+/g)||[],tokens=parts.filter(s=>/\S/.test(s)),valid=highlight&&Array.isArray(words)&&words.length>0&&words.length===tokens.length,active=valid?words.findIndex(w=>time>=w.start&&time<w.end):-1,n=0
     return parts.map(s=>({text:s,active:/\S/.test(s)?n++===active:false}))
 }
+
+ // Group edits are planned on a copy; either all clips fit or none are committed.
+function groupPlacement(tracks,ids,delta,fps,duplicate,newIds){
+    let out=JSON.parse(JSON.stringify(tracks)),picked=new Set(ids),rows=[]
+    for(let tr of out)for(let c of tr.clips)if(picked.has(c.id))rows.push({track:tr,clip:c})
+    if(!rows.length||rows.length!==picked.size||rows.some(r=>r.track.locked))return null
+    if(duplicate&&out.reduce((n,t)=>n+t.clips.length,0)+rows.length>600)return null
+    if(!duplicate)for(let tr of out)tr.clips=tr.clips.filter(c=>!picked.has(c.id))
+    let assigned=[]
+    for(let i=0;i<rows.length;i++){
+        let r=rows[i],c=Object.assign({},r.clip),start=Math.round((c.timeline_start+delta)*fps)/fps
+        if(duplicate){if(!newIds||!newIds[i])return null;c.id=newIds[i]}
+        c.timeline_start=start
+        let end=start+c.source_out-c.source_in
+        if(start<-.00001||end>14400.01||end<=start||r.track.clips.length>=300||r.track.clips.some(x=>x.timeline_start<end-.0001&&x.timeline_start+x.source_out-x.source_in>start+.0001))return null
+        r.track.clips.push(c);assigned.push(c.id)
+    }
+    return {tracks:out,ids:assigned}
+}

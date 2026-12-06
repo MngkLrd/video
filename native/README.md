@@ -1,4 +1,4 @@
-# Clipper Native — 0.50.0 alpha 7.16
+# Clipper Native — 0.50.0 alpha 7.17
 
 Restores production source/output cards, duration presets, job filters, results actions, editor media browser and tool tabs, expanded timeline controls, source in/out trim, real highlight browser, drag-to-track and a full AI component dashboard. Native loopback HTTP bypasses system proxies and records diagnostics. Restores global adjustment/effects tracks with static masks, including native draft preview and existing FFmpeg export. Full feature parity and exact mask-keyframe preview are not claimed.
 
@@ -91,3 +91,6 @@ Fixed invalid semicolon following inline validator object in Alpha 7.14. Reused 
 
 ## Alpha 7.16 — production and library parity
 Persistent collapsed job IDs and library/production/export filters use atomic bounded UI preferences. Restored job timings, cache hits, webcam warnings, shortage notices, result metadata, new-version and moments routing; no automatic new job on reuse. Library source status, resolution, size, compact actions, context menu, full VOD download, source details and guarded non-destructive deletion via existing API. Export details and job folder action. Current timeline and unresolved recovery protect referenced sources; other saved projects may require reimport. Unregistered legacy results and direct batch-from-export remain pending. CI smoke covers statistics, preferences and filters; real workflow validation pending.
+
+## Alpha 7.17 — multi-selection and atomic group editing
+Ctrl-click toggle, Shift-click range on one track, Ctrl+A, Delete, Escape, group duplicate and horizontal move with shared drag offset. Group placement uses a copy, checks track locks, overlap, duration and clip limits before one undo checkpoint. Single-clip trim/split/extract remain single-selection operations; group vertical move and clipboard are pending. CI smoke checks atomic placement, collision rejection, duplication and original preservation. Pointer interaction on real Windows still pending.

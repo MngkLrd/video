@@ -23,6 +23,47 @@ Rectangle {
     property var undoStack: []
     property var redoStack: []
     property string selected: ""
+    property var groupIds:[]
+    property string selectionAnchor:""
+    property real groupDragOffset:0
+    readonly property var selectionIds:groupIds.includes(selected)?groupIds:(selected?[selected]:[])
+    readonly property var selectedRows:tracks.flatMap(tr=>tr.clips.filter(c=>selectionIds.includes(c.id)).map(c=>({track:tr,clip:c})))
+    readonly property bool canGroupEdit:selectedRows.length>0&&selectedRows.length===selectionIds.length&&selectedRows.every(r=>!r.track.locked)&&!recoveryPending
+    property bool keyboardAllowed:false
+    onSelectedChanged:if(!groupIds.includes(selected))groupIds=[]
+    function selectOnly(id){groupIds=[];selected=id||"";selectionAnchor=selected}
+    function selectGroup(ids,primary){groupIds=Array.from(new Set(ids));selected=groupIds.includes(primary)?primary:(groupIds[groupIds.length-1]||"");if(!selected)groupIds=[]}
+    function selectClip(tid,id,modifiers){
+        let tr=tracks.find(t=>t.id===tid);if(!tr)return;activeTrack=tid
+        if(modifiers&Qt.ShiftModifier){
+            let ordered=tr.clips.slice().sort((a,b)=>a.timeline_start-b.timeline_start),a=ordered.findIndex(c=>c.id===selectionAnchor),b=ordered.findIndex(c=>c.id===id)
+            if(a>=0&&b>=0){let ids=ordered.slice(Math.min(a,b),Math.max(a,b)+1).map(c=>c.id);selectGroup((modifiers&Qt.ControlModifier)?selectionIds.concat(ids):ids,id);return}
+        }
+        if(modifiers&Qt.ControlModifier){let ids=selectionIds.slice();if(ids.includes(id))ids=ids.filter(x=>x!==id);else ids.push(id);selectGroup(ids,ids.includes(id)?id:ids[ids.length-1]);selectionAnchor=id;return}
+        selectOnly(id)
+    }
+    function selectAll(){let ids=tracks.flatMap(t=>t.clips.map(c=>c.id));selectGroup(ids,selected);selectionAnchor=selected}
+    function groupSnap(delta){
+        if(!selection||!snap)return delta
+        let proposed=selection.clip.timeline_start+delta,best=proposed,threshold=9/pixelsPerSecond
+        for(let tr of tracks)for(let c of tr.clips)if(!selectionIds.includes(c.id))for(let edge of [c.timeline_start,endOf(c)])if(Math.abs(edge-proposed)<threshold){best=edge;threshold=Math.abs(edge-proposed)}
+        if(Math.abs(cursor-proposed)<threshold)best=cursor
+        return Math.round((best-selection.clip.timeline_start)*fpsValue)/fpsValue
+    }
+    function moveGroup(delta){
+        if(!canGroupEdit)return
+        delta=groupSnap(delta);if(Math.abs(delta)<.00001)return
+        let plan=PreviewMath.groupPlacement(tracks,selectionIds,delta,fpsValue,false,[])
+        if(!plan){message="Группа пересекает другой клип или выходит за границы.";return}
+        pauseRequested();checkpoint();tracks=plan.tracks;message=""
+    }
+    function duplicateGroup(){
+        if(!canGroupEdit)return
+        let start=Math.min(...selectedRows.map(r=>r.clip.timeline_start)),end=Math.max(...selectedRows.map(r=>endOf(r.clip))),delta=Math.ceil((end-start)*fpsValue-.00001)/fpsValue
+        let newIds=selectedRows.map(r=>uid("clip")),plan=PreviewMath.groupPlacement(tracks,selectionIds,delta,fpsValue,true,newIds)
+        if(!plan){message="Недостаточно места для копии группы.";return}
+        pauseRequested();checkpoint();tracks=plan.tracks;selectGroup(plan.ids,plan.ids[0]);message=""
+    }
     property string activeTrack: "video-1"
     property real cursor: 0
     property real pixelsPerSecond: 20
@@ -185,13 +226,14 @@ Rectangle {
     function removeAudioVoice(id){let next=Object.assign({},voiceLevels);delete next[id];voiceLevels=next;audioLevels=PreviewMath.trackPeaks(next)}
     function resetAudioLevels(){voiceLevels={};audioLevels={}}
     function duplicateSelected() {
+        if(selectionIds.length>1){duplicateGroup();return}
         if(!selection||selection.track.locked)return
         let t=selection.track,c=selection.clip,n=Object.assign({},clone(c),{id:uid("clip"),timeline_start:frame(endOf(c))})
         if(!fits(t,n)||t.clips.length>=300||tracks.reduce((v,x)=>v+x.clips.length,0)>=600){message="Нет места для копии.";return}
         checkpoint();let copy=clone(tracks);copy.find(x=>x.id===t.id).clips.push(n);tracks=copy;selected=n.id
     }
     function extractAudio() {
-        if(!selection||selection.track.type!=="video"||selection.track.locked)return
+        if(selectionIds.length!==1||!selection||selection.track.type!=="video"||selection.track.locked)return
         let c=selection.clip,s=source(c.source_id);if(!s||!s.audio){message="В клипе нет аудио.";return}
         let copy=clone(tracks),n=Object.assign({},clone(c),{id:uid("audio"),audio_enabled:true,masks:[],effects:[],transition:"cut",webcam:null})
         let t=copy.find(x=>x.type==="audio"&&!x.locked&&fits(x,n))
@@ -226,7 +268,7 @@ Rectangle {
         let p=JSON.parse(s);projectFps=fpsLabels.includes(String(p.fps))?String(p.fps):"30"; tracks=p.tracks; aspect=p.aspect; snap=p.snap;projectQuality=["fast","balanced","high"].includes(p.quality)?p.quality:"balanced"
         autoTransitions=normalizedAuto(p.auto_transitions);subtitles=p.subtitles || {cues:[]}; censorRanges=p.censor_ranges || []; sidecarAnchor=p.sidecar_anchor||"";captionAnchor=p.caption_anchor||sidecarAnchor;censorAnchor=p.censor_anchor||sidecarAnchor
         if (!tracks.some(t=>t.id===activeTrack)) activeTrack=tracks[0].id
-        if (!selection) selected=""
+        selectOnly(selection?selected:"")
         dirty=true
     }
     function checkpoint() { undoStack=undoStack.concat([snapshot()]).slice(-60); redoStack=[]; dirty=true }
@@ -328,17 +370,17 @@ Rectangle {
         tracks=copy;selected=cid;activeTrack=dest.id;message=""
     }
     function moveSelected(direction) {
-        if(!selection)return
+        if(selectionIds.length!==1||!selection)return
         let t=selection.track,c=selection.clip, n=tracks.findIndex(x=>x.id===t.id)+direction
         while(n>=0&&n<tracks.length&&tracks[n].type!==t.type)n+=direction
         if(n>=0&&n<tracks.length) updateClip(t.id,c.id,c.timeline_start,c.source_in,c.source_out,tracks[n].id)
     }
     function removeSelected() {
-        if(!selection||selection.track.locked)return
-        checkpoint();let copy=clone(tracks),t=copy.find(x=>x.id===selection.track.id);t.clips=t.clips.filter(c=>c.id!==selected);tracks=copy;selected=""
+        if(!canGroupEdit)return
+        pauseRequested();checkpoint();let ids=selectionIds.slice(),copy=clone(tracks);for(let t of copy)t.clips=t.clips.filter(c=>!ids.includes(c.id));tracks=copy;selectOnly("");message=""
     }
     function splitSelected() {
-        if(!selection||selection.track.locked)return
+        if(selectionIds.length!==1||!selection||selection.track.locked)return
         let c=selection.clip,offset=cursor-c.timeline_start
         let cut=sourceFrame(c,c.source_in+offset)
         if(cut-c.source_in<1/fpsValue||c.source_out-cut<1/fpsValue){message="Поставьте курсор внутри клипа.";return}
@@ -363,7 +405,7 @@ Rectangle {
     function seek(v) {
         pauseRequested();cursor=frame(Math.min(14400,Math.max(0,v)))
         let t=tracks.find(x=>x.id===activeTrack),c=t?t.clips.find(x=>cursor>=x.timeline_start&&cursor<endOf(x)):null
-        if(c) {selected=c.id;previewRequested(c.source_id,c.title,c.source_in+cursor-c.timeline_start)}
+        if(c) {if(selectionIds.length<=1)selectOnly(c.id);previewRequested(c.source_id,c.title,c.source_in+cursor-c.timeline_start)}
     }
     function project() {
         let ts=clone(tracks);for(let tr of ts)if(tr.type==="effects")for(let c of tr.clips)c.duration=c.source_out-c.source_in
@@ -397,12 +439,12 @@ Rectangle {
         MenuItem{text:"Удалить пустую дорожку";enabled:root.tracks.length>1&&root.tracks.some(t=>t.id===root.menuTrack&&!t.locked&&!t.clips.length);onTriggered:root.removeEmptyTrack(root.menuTrack)}
     }
     Menu{id:clipMenu
-        MenuItem{text:"Разделить по курсору";enabled:!!root.selection&&!root.selection.track.locked;onTriggered:root.splitSelected()}
-        MenuItem{text:"Дублировать";enabled:!!root.selection&&!root.selection.track.locked;onTriggered:root.duplicateSelected()}
-        MenuItem{text:"Извлечь звук";enabled:!!root.selection&&root.selection.track.type==="video"&&!root.selection.track.locked;onTriggered:root.extractAudio()}
+        MenuItem{text:"Разделить по курсору";enabled:root.selectionIds.length===1&&root.canGroupEdit;onTriggered:root.splitSelected()}
+        MenuItem{text:root.selectionIds.length>1?"Дублировать группу":"Дублировать";enabled:root.canGroupEdit;onTriggered:root.duplicateSelected()}
+        MenuItem{text:"Извлечь звук";enabled:root.selectionIds.length===1&&root.canGroupEdit&&root.selection.track.type==="video";onTriggered:root.extractAudio()}
         MenuItem{text:"Построить аудиоволну";enabled:!!root.selection&&root.selection.track.type!=="effects";onTriggered:backend.loadWaveform(root.selection.clip.source_id,true)}
         MenuSeparator{}
-        MenuItem{text:"Удалить клип";enabled:!!root.selection&&!root.selection.track.locked;onTriggered:root.removeSelected()}
+        MenuItem{text:root.selectionIds.length>1?"Удалить группу":"Удалить клип";enabled:root.canGroupEdit;onTriggered:root.removeSelected()}
     }
     Dialog{id:clearProjectDialog;title:"Очистить монтажную шкалу?";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel;onAccepted:root.clearProject();Label{text:"Исходники сохранятся. Действие можно отменить."}}
     Dialog{id:projectOptions;title:"Настройки проекта";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel
@@ -472,7 +514,10 @@ Rectangle {
     }
     Shortcut { sequences:[StandardKey.Undo]; enabled:root.visible&&root.undoStack.length>0; onActivated:root.undo() }
     Shortcut { sequences:[StandardKey.Redo]; enabled:root.visible&&root.redoStack.length>0; onActivated:root.redo() }
-    Shortcut { sequence:"Ctrl+D"; enabled:root.visible&&!!root.selection; onActivated:root.duplicateSelected() }
+    Shortcut { sequence:"Ctrl+D"; enabled:root.visible&&root.keyboardAllowed&&root.canGroupEdit; onActivated:root.duplicateSelected() }
+    Shortcut { sequence:"Ctrl+A"; enabled:root.visible&&root.keyboardAllowed; onActivated:root.selectAll() }
+    Shortcut { sequence:"Delete"; enabled:root.visible&&root.keyboardAllowed&&root.canGroupEdit; onActivated:root.removeSelected() }
+    Shortcut { sequence:"Escape"; enabled:root.visible&&root.keyboardAllowed&&root.selectionIds.length>0; onActivated:root.selectOnly("") }
     Shortcut { sequence:StandardKey.Save; enabled:root.visible; onActivated:saveDialog.open() }
     ColumnLayout {
         anchors.fill:parent; anchors.margins:8; spacing:6
@@ -495,10 +540,11 @@ Rectangle {
             StudioButton {text:"Отмена";help:"Отменить действие · Ctrl+Z";enabled:root.undoStack.length>0;onClicked:root.undo()}
             StudioButton {text:"Повтор";help:"Повторить действие";enabled:root.redoStack.length>0;onClicked:root.redo()}
             StudioButton{text:"Переходы на дорожку";enabled:!!root.selection&&root.selection.track.type==="video";onClicked:root.applyTransitions()}
-            StudioButton {text:"Разрез";help:"Разрезать клип по курсору";enabled:!!root.selection;onClicked:root.splitSelected()}
-            StudioButton {text:"Удалить";enabled:!!root.selection;onClicked:root.removeSelected()}
-            StudioButton {text:"Дубль";help:"Дублировать клип · Ctrl+D";enabled:!!root.selection;onClicked:root.duplicateSelected()}
-            StudioButton {text:"Извлечь звук";enabled:!!root.selection&&root.selection.track.type==="video";onClicked:root.extractAudio()}
+            StudioButton {text:"Разрез";help:"Разрезать клип по курсору";enabled:root.selectionIds.length===1&&root.canGroupEdit;onClicked:root.splitSelected()}
+            StudioButton {text:"Удалить";help:"Удалить выделенные клипы · Delete";enabled:root.canGroupEdit;onClicked:root.removeSelected()}
+            StudioButton {text:"Дубль";help:"Дублировать выделение · Ctrl+D";enabled:root.canGroupEdit;onClicked:root.duplicateSelected()}
+            StudioButton {text:"Извлечь звук";enabled:root.selectionIds.length===1&&root.canGroupEdit&&root.selection.track.type==="video";onClicked:root.extractAudio()}
+            StudioButton{text:"Все";help:"Выделить все клипы · Ctrl+A";enabled:!root.emptyProject;onClicked:root.selectAll()}
             CheckBox{text:"Привязка";checked:root.snap;onClicked:{root.checkpoint();root.snap=checked}}
             StudioCombo {width:74;model:["9:16","16:9","1:1"];currentIndex:model.indexOf(root.aspect);onActivated:{root.checkpoint();root.aspect=currentText}}
             Label{text:root.cursor.toFixed(2)+" с";height:30;verticalAlignment:Text.AlignVCenter}
@@ -556,7 +602,7 @@ Rectangle {
                             x:125;width:parent.width-125;height:46;color:(backend.lightTheme ? "#ffffff" : "#20242b");radius:3
                             Label{anchors.left:parent.left;anchors.leftMargin:8;anchors.verticalCenter:parent.verticalCenter;visible:row.modelData.clips.length===0;text:row.modelData.type==="effects"?"Добавьте общую маску":"Выберите материал и добавьте на дорожку";font.pixelSize:11;color:(backend.lightTheme ? "#627088" : "#8994a4")}
                             DropArea{anchors.fill:parent;enabled:!row.modelData.locked&&row.modelData.type!=="effects";onDropped:function(drop){let id=drop.getDataAsString("application/x-clipper-source-id");let s=root.source(id);if(!s)return;root.addSegment(s,0,Math.min(s.duration,s.kind==="editor_image"?5:14400),row.modelData.type==="audio",root.snapTime(drop.x/root.pixelsPerSecond,""),row.modelData.id);drop.acceptProposedAction()}}
-                            MouseArea{anchors.fill:parent;onClicked:mouse=>{root.activeTrack=row.modelData.id;root.seek(mouse.x/root.pixelsPerSecond)}}
+                            MouseArea{anchors.fill:parent;onClicked:mouse=>{root.forceActiveFocus();root.selectOnly("");root.activeTrack=row.modelData.id;root.seek(mouse.x/root.pixelsPerSecond)}}
                             Repeater {
                                 model:row.modelData.clips
                                 delegate:Rectangle {
@@ -565,11 +611,11 @@ Rectangle {
                                     property real offset:0
                                     property real trimLeft:0
                                     property real trimRight:0
-                                    x:modelData.timeline_start*root.pixelsPerSecond+offset+trimLeft
+                                    x:modelData.timeline_start*root.pixelsPerSecond+offset+trimLeft+(root.selectionIds.length>1&&root.selectionIds.includes(modelData.id)?root.groupDragOffset:0)
                                     width:Math.max(3,(modelData.source_out-modelData.source_in)*root.pixelsPerSecond-trimLeft+trimRight)
                                     height:40;y:3;radius:4;clip:true
                                     color:row.modelData.type==="audio"?"#35644e":row.modelData.type==="effects"?"#6a507b":"#345d94"
-                                    border.color:root.selected===modelData.id?"#e8ffff":"#6da4a5";border.width:root.selected===modelData.id?2:1
+                                    border.color:root.selectionIds.includes(modelData.id)?"#e8ffff":"#6da4a5";border.width:root.selectionIds.includes(modelData.id)?2:1
                                     ClipVisual{
                                         anchors.fill:parent;anchors.margins:2
                                         sourceId:clipBox.modelData.source_id
@@ -582,21 +628,24 @@ Rectangle {
                                     }
                                     Label{anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top;anchors.margins:4;text:clipBox.modelData.title||"Клип";elide:Text.ElideRight;font.pixelSize:11;color:"#ffffff";style:Text.Outline;styleColor:"#1b2736"}
                                     MouseArea {
-                                        anchors.fill:parent;acceptedButtons:Qt.LeftButton;enabled:!row.modelData.locked;cursorShape:Qt.OpenHandCursor
+                                        anchors.fill:parent;acceptedButtons:Qt.LeftButton;cursorShape:row.modelData.locked?Qt.ArrowCursor:Qt.OpenHandCursor
                                         property real startGlobal:0
                                         property real startY:0
-                                        onPressed:mouse=>{root.pauseRequested();root.selected=clipBox.modelData.id;root.activeTrack=row.modelData.id;startGlobal=mapToItem(lane,mouse.x,mouse.y).x-clipBox.offset;startY=mapToItem(timelineCanvas,mouse.x,mouse.y).y}
-                                        onPositionChanged:mouse=>{if(pressed)clipBox.offset=mapToItem(lane,mouse.x,mouse.y).x-startGlobal}
+                                        property bool modifierClick:false
+                                        onPressed:mouse=>{root.forceActiveFocus();root.pauseRequested();modifierClick=!!(mouse.modifiers&(Qt.ControlModifier|Qt.ShiftModifier));if(modifierClick||!root.selectionIds.includes(clipBox.modelData.id))root.selectClip(row.modelData.id,clipBox.modelData.id,mouse.modifiers);else {root.selected=clipBox.modelData.id;root.activeTrack=row.modelData.id}startGlobal=mapToItem(lane,mouse.x,mouse.y).x;startY=mapToItem(timelineCanvas,mouse.x,mouse.y).y}
+                                        onPositionChanged:mouse=>{if(!pressed||modifierClick||!root.canGroupEdit)return;let dx=mapToItem(lane,mouse.x,mouse.y).x-startGlobal;if(root.selectionIds.length>1)root.groupDragOffset=dx;else clipBox.offset=dx}
                                         onReleased:mouse=>{
-                                            let c=clipBox.modelData,dx=clipBox.offset;clipBox.offset=0
-                                            let y=mapToItem(timelineCanvas,mouse.x,mouse.y).y,dy=y-startY,target=root.destinationTrack(y,row.modelData.type)
+                                            if(modifierClick)return
+                                            let c=clipBox.modelData,dx=root.selectionIds.length>1?root.groupDragOffset:clipBox.offset;let y=mapToItem(timelineCanvas,mouse.x,mouse.y).y,dy=y-startY,target=root.destinationTrack(y,row.modelData.type);clipBox.offset=0;root.groupDragOffset=0
+                                            if(root.selectionIds.length>1){if(Math.abs(dx)>2)root.moveGroup(dx/root.pixelsPerSecond);return}
+                                            if(row.modelData.locked)return
                                             if(Math.abs(dx)>2||Math.abs(dy)>12){if(target)root.updateClip(row.modelData.id,c.id,root.snapTime(c.timeline_start+dx/root.pixelsPerSecond,c.id),c.source_in,c.source_out,target);else root.message="Выберите незаблокированную дорожку того же типа."}
                                             else {root.cursor=c.timeline_start;root.previewRequested(c.source_id,c.title,c.source_in)}
                                         }
-                                        onCanceled:clipBox.offset=0
+                                        onCanceled:{clipBox.offset=0;root.groupDragOffset=0}
                                     }
-                                    MouseArea{anchors.fill:parent;acceptedButtons:Qt.RightButton;onClicked:{root.selected=clipBox.modelData.id;root.activeTrack=row.modelData.id;clipMenu.popup()}}
-                                    Repeater{model:["left","right"];delegate:Rectangle{id:edgeHandle;required property string modelData;visible:clipBox.width>=16&&!row.modelData.locked;width:6;height:clipBox.height;x:modelData==="left"?0:clipBox.width-width;color:edgeDrag.containsMouse||edgeDrag.pressed?"#e8ffff":"#ffffff55";z:4
+                                    MouseArea{anchors.fill:parent;acceptedButtons:Qt.RightButton;onClicked:{if(!root.selectionIds.includes(clipBox.modelData.id))root.selectOnly(clipBox.modelData.id);else root.selected=clipBox.modelData.id;root.activeTrack=row.modelData.id;clipMenu.popup()}}
+                                    Repeater{model:["left","right"];delegate:Rectangle{id:edgeHandle;required property string modelData;visible:clipBox.width>=16&&!row.modelData.locked&&root.selectionIds.length<=1;width:6;height:clipBox.height;x:modelData==="left"?0:clipBox.width-width;color:edgeDrag.containsMouse||edgeDrag.pressed?"#e8ffff":"#ffffff55";z:4
                                         MouseArea{id:edgeDrag;anchors.fill:parent;hoverEnabled:true;cursorShape:Qt.SizeHorCursor;property real origin:0;onPressed:mouse=>{root.pauseRequested();root.selected=clipBox.modelData.id;root.activeTrack=row.modelData.id;origin=mapToItem(lane,mouse.x,mouse.y).x}
                                             onPositionChanged:mouse=>{if(!pressed)return;let d=mapToItem(lane,mouse.x,mouse.y).x-origin;if(edgeHandle.modelData==="left")clipBox.trimLeft=Math.min((clipBox.modelData.source_out-clipBox.modelData.source_in)*root.pixelsPerSecond-4,d);else clipBox.trimRight=Math.max(4-(clipBox.modelData.source_out-clipBox.modelData.source_in)*root.pixelsPerSecond,d)}
                                             onReleased:{let d=(edgeHandle.modelData==="left"?clipBox.trimLeft:clipBox.trimRight)/root.pixelsPerSecond;clipBox.trimLeft=0;clipBox.trimRight=0;if(Math.abs(d)>0.001)root.trimClip(row.modelData.id,clipBox.modelData.id,edgeHandle.modelData,d)}
@@ -612,7 +661,7 @@ Rectangle {
             }
         }
         RowLayout {
-            Layout.fillWidth:true;visible:!!root.selection
+            Layout.fillWidth:true;visible:root.selectionIds.length===1&&!!root.selection
             Label{text:"Клип:"}
             Label{text:root.selection?root.selection.clip.title:"";Layout.fillWidth:true;elide:Text.ElideRight}
             Label{text:"In, с"}
@@ -620,9 +669,13 @@ Rectangle {
             Label{text:"Out, с"}
             StudioField {id:outField;Layout.preferredWidth:85;text:root.selection?root.selection.clip.source_out.toFixed(3):"";validator:DoubleValidator{bottom:0;top:14400;decimals:3;locale:"C"}}
             StudioButton {text:"Обрезать";enabled:!!root.selection&&inField.acceptableInput&&outField.acceptableInput;onClicked:{let x=root.selection;root.updateClip(x.track.id,x.clip.id,x.clip.timeline_start,Number(inField.text),Number(outField.text))}}
-            StudioButton {text:"Извлечь звук";enabled:!!root.selection&&root.selection.track.type==="video";onClicked:root.extractAudio()}
+            StudioButton {text:"Извлечь звук";enabled:root.selectionIds.length===1&&root.canGroupEdit&&root.selection.track.type==="video";onClicked:root.extractAudio()}
             StudioButton {text:"Выше";onClicked:root.moveSelected(-1)}
             StudioButton {text:"Ниже";onClicked:root.moveSelected(1)}
+        }
+        RowLayout{Layout.fillWidth:true;visible:root.selectionIds.length>1
+            Label{Layout.fillWidth:true;text:"Выделено: "+root.selectionIds.length+(root.canGroupEdit?" · Перетащите группу по времени":" · Есть заблокированные дорожки")}
+            StudioButton{text:"Снять выделение";onClicked:root.selectOnly("")}
         }
         RowLayout {
             Layout.fillWidth:true
