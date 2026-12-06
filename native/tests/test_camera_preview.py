@@ -117,7 +117,7 @@ class WebcamPreviewLifecycleTests(unittest.TestCase):
         }
         manager.events[OLD_ID] = old_event
 
-        with self.assertRaisesRegex(ValueError, "аналогичную задачу"):
+        with self.assertRaisesRegex(ValueError, "аналогичная задача"):
             manager.submit(SOURCE_ID, "smart_reframe_scan", {"production_webcam_preview": True})
 
         self.assertFalse(old_event.is_set())
