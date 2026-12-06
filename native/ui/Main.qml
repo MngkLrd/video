@@ -644,7 +644,7 @@ ApplicationWindow {
                                 visible: output.currentIndex !== 1 && sourceMode.currentIndex !== 2 && webcam.checked
                                 ActionButton {
                                     glyph:"camera"
-                                    text: win.productionCrop && win.productionCropKey === win.cameraKey() ? "Изменить синюю рамку" : "Найти / выделить вебку"
+                                    text: win.productionCrop && win.productionCropKey === win.cameraKey() ? "Изменить область" : "Указать вручную"
                                     enabled: backend.connected && !backend.busy
                                     onClicked: {
                                         let key=win.cameraKey(), at=win.rangeValue(startTime.text)
@@ -720,6 +720,8 @@ ApplicationWindow {
                     }
                 }
                 Rectangle {
+                    Layout.preferredWidth: Math.max(420,Math.round((win.width-40)*.54))
+                    Layout.minimumWidth: 420
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     color: win.panel; radius: 12; border.color: win.borderColor

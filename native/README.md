@@ -124,3 +124,6 @@ Windows display-class hardware IDs select the adapter without launching NVIDIA/R
 
 ## Alpha 8.1 — mixed editorial analysis
 Default local moment analysis now uses the event-anchored episode engine with transcript-only dialogue/monologue classification combined with audio and low-resolution visual activity. Balanced first-pass Whisper uses beam-size 1; full-quality ASR remains selectable with `fast_asr=false`. Qwen remains optional and is restricted to a source-wide shortlist of 12 candidates by default (hard cap 24), batched four candidates per request. This iteration changes source and analysis logic only; the normal Windows package job is skipped for `[source-only]` commits. No full application build or distributable is produced.
+
+## Alpha 8.1 — UI recovery build
+Restored the Create page's two-column layout with the Production panel on the right, including the output summary, start action, job filters and result list. The left-side controls retain the compact ordering used by the earlier layout. Webcam manual selection now queues its preview scan only after the dialog is opened; a delayed queue response is cancelled only when its request token is stale, not because the dialog is still becoming visible. Added UI contract tests for both regressions. The Windows package workflow runs QML startup/capture checks and the packaged application smoke test.

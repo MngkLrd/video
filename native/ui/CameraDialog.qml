@@ -23,9 +23,14 @@ Dialog {
     property string imageData:""
     signal cropConfirmed(string key,var crop)
     function valid(c){return c&&[c.x,c.y,c.w,c.h].every(Number.isFinite)&&c.x>=0&&c.y>=0&&c.w>=.02&&c.h>=.02&&c.x+c.w<=1.000001&&c.y+c.h<=1.000001}
+    function requestFrame(){
+        if(!visible||!token)return
+        backend.requestCamera(Object.assign({},requestSource,{start_seconds:frameSeconds,webcam_hint:requestHint}),token)
+    }
     function start(k,source,at,hint,old){
-        key=k;token=Date.now().toString()+":"+k;jobId="";loading=true;reading=false;crop=old;suggestedCrop=null;imageData="";requestSource=source;requestHint=hint;frameSeconds=at;frameAt.text=String(at);status="Запрашиваем кадр…";open()
-        backend.requestCamera(Object.assign({},source,{start_seconds:at,webcam_hint:hint}),token)
+        key=k;token=Date.now().toString()+":"+k;jobId="";loading=true;reading=false;crop=old;suggestedCrop=null;imageData="";requestSource=source;requestHint=hint;frameSeconds=at;frameAt.text=String(at);status="Запрашиваем кадр…"
+        if(visible)requestFrame()
+        else open()
     }
     function clamp(v){return Math.max(0,Math.min(1,v))}
     function checkJob(){
@@ -36,14 +41,14 @@ Dialog {
         if(j.status==="completed"){reading=true;backend.cameraResult(jobId,token)}
         else if(!["queued","running"].includes(j.status)){loading=false;jobId="";status=j.error||j.message||"Не удалось получить кадр."}
     }
-    onOpened:standardButton(Dialog.Ok).enabled=false
+    onOpened:{standardButton(Dialog.Ok).enabled=false;root.requestFrame()}
     onClosed:{if(jobId&&loading)backend.cancelCamera(jobId);token="";jobId="";loading=false;reading=false}
     onAccepted:if(valid(crop)&&image.status===Image.Ready)cropConfirmed(key,crop)
     onCropChanged:if(visible)standardButton(Dialog.Ok).enabled=!!valid(crop)&&image.status===Image.Ready&&!loading
     onLoadingChanged:if(visible)standardButton(Dialog.Ok).enabled=!!valid(crop)&&image.status===Image.Ready&&!loading
     Connections {
         target:backend
-        function onCameraQueued(t,id){if(t!==root.token||!root.visible){backend.cancelCamera(id);return}root.jobId=id;root.checkJob()}
+        function onCameraQueued(t,id){if(t!==root.token){backend.cancelCamera(id);return}root.jobId=id;root.checkJob()}
         function onCameraReady(t,result){if(t!==root.token||!root.visible)return;root.loading=false;root.jobId="";root.reading=false
             root.imageData=result.preview_image?"data:image/jpeg;base64,"+result.preview_image:""
             root.suggestedCrop=result.suggested_webcam_crop||null
