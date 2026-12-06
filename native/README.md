@@ -1,4 +1,4 @@
-# Clipper Native — 0.50.0 alpha 8.3
+# Clipper Native — 0.50.0 alpha 8.4
 
 Restores production source/output cards, duration presets, job filters, results actions, editor media browser and tool tabs, expanded timeline controls, source in/out trim, real highlight browser, drag-to-track and a full AI component dashboard. Native loopback HTTP bypasses system proxies and records diagnostics. Restores global adjustment/effects tracks with static masks, including native draft preview and existing FFmpeg export. Full feature parity and exact mask-keyframe preview are not claimed.
 
@@ -147,3 +147,10 @@ Manual webcam preview requests are serialized across dialog close/reopen. If an 
 The backend treats a new manual preview for the same source as a replacement: queued previews are cancelled immediately; running previews receive their cancellation event and unwind in the single sequential worker before the replacement runs. This does not bypass duplicate protection for ordinary Smart Reframing jobs or for other sources.
 
 Focused tests cover queued/running replacement, preservation of ordinary Smart Reframing conflict protection, and isolation between sources. CI build and QML startup smoke do not prove physical webcam capture or a real Twitch preview; those still require a Windows user-session check.
+
+
+## Alpha 8.4 — QML startup and unified dark controls
+
+Fixed the nested DoubleValidator binding in the manual webcam dialog that prevented QML from loading. Added a shared dark/light theme palette for the Native window and the core controls. Buttons, combo boxes and their popup delegates, text fields, checkboxes, spin boxes, labels and modal surfaces now use the same palette, focus/hover/disabled states, corner radii and control sizing. Main window surfaces and the webcam crop preview consume the same tokens.
+
+This is a shared-control and main-window visual pass, not a claim that every individual screen has received a pixel-by-pixel redesign. QML startup and generated screenshots must pass before the package is considered ready. Physical webcam behavior still requires a Windows user-session test.

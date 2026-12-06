@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Window
 import "PreviewMath.js" as PreviewMath
 import "StudioStyle.js" as StudioStyle
+import "StudioTheme.js" as Theme
 import QtQml.Models
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -17,21 +18,21 @@ ApplicationWindow {
     height: 900
     minimumWidth: 960
     minimumHeight: 640
-    title: "Clipper · Native 0.50.0 alpha 8.3"
-    color: (backend.lightTheme ? "#e9edf3" : "#15171b")
-    palette.window: (backend.lightTheme ? "#e9edf3" : "#15171b")
-    palette.windowText: (backend.lightTheme ? "#202a39" : "#e5e8ed")
-    palette.base: (backend.lightTheme ? "#ffffff" : "#20242b")
-    palette.alternateBase: (backend.lightTheme ? "#edf1f7" : "#282d35")
-    palette.text: (backend.lightTheme ? "#202a39" : "#e5e8ed")
-    palette.placeholderText: (backend.lightTheme ? "#627088" : "#8793a6")
-    palette.mid: (backend.lightTheme ? "#c6cfdd" : "#424b59")
-    palette.dark: (backend.lightTheme ? "#c6cfdd" : "#343b45")
-    palette.light: (backend.lightTheme ? "#9babc0" : "#737f91")
-    palette.button: (backend.lightTheme ? "#edf1f7" : "#2b3038")
-    palette.buttonText: (backend.lightTheme ? "#202a39" : "#e5e8ed")
-    palette.highlight: (backend.lightTheme ? "#2864af" : "#80adf7")
-    palette.highlightedText: (backend.lightTheme ? "#ffffff" : "#14263e")
+    title: "Clipper · Native 0.50.0 alpha 8.4"
+    color: Theme.color("window",backend.lightTheme)
+    palette.window: Theme.color("window",backend.lightTheme)
+    palette.windowText: Theme.color("text",backend.lightTheme)
+    palette.base: Theme.color("panel",backend.lightTheme)
+    palette.alternateBase: Theme.color("raised",backend.lightTheme)
+    palette.text: Theme.color("text",backend.lightTheme)
+    palette.placeholderText: Theme.color("muted",backend.lightTheme)
+    palette.mid: Theme.color("border",backend.lightTheme)
+    palette.dark: Theme.color("borderStrong",backend.lightTheme)
+    palette.light: Theme.color("muted",backend.lightTheme)
+    palette.button: Theme.color("button",backend.lightTheme)
+    palette.buttonText: Theme.color("text",backend.lightTheme)
+    palette.highlight: Theme.color("accent",backend.lightTheme)
+    palette.highlightedText: Theme.color("accentText",backend.lightTheme)
     property bool uiReady:false
     function restoreUi(){let p=backend.uiPreferences;mediaWidth=Number(p.media_width||220);inspectorWidth=Number(p.inspector_width||330);timelineRatio=Number(p.timeline_ratio||.30);editorMediaVisible=p.media_visible!==false;editorInspectorVisible=p.inspector_visible!==false;let collapsed={};for(let id of (p.collapsed_production||[]))collapsed[id]=true;collapsedProduction=collapsed;productionFilter=Number(p.production_filter||0);libraryFilter=Number(p.library_filter||0);exportFilter=Number(p.export_filter||0);uiReady=true}
     function storeUi(){backend.saveUiPreferences({media_width:mediaWidth,inspector_width:inspectorWidth,timeline_ratio:timelineRatio,media_visible:editorMediaVisible,inspector_visible:editorInspectorVisible,collapsed_production:Object.keys(collapsedProduction).filter(id=>collapsedProduction[id]).slice(-300),production_filter:productionFilter,library_filter:libraryFilter,export_filter:exportFilter})}
@@ -223,10 +224,10 @@ ApplicationWindow {
     property string unpinSourceId: ""
     property var productionCrop: null
     property string productionCropKey: ""
-    readonly property color accent: (backend.lightTheme ? "#2864af" : "#80adf7")
-    readonly property color muted: (backend.lightTheme ? "#4a566a" : "#a1a9b5")
-    readonly property color panel: (backend.lightTheme ? "#ffffff" : "#20242b")
-    readonly property color borderColor: (backend.lightTheme ? "#c6cfdd" : "#343b45")
+    readonly property color accent: Theme.color("accent",backend.lightTheme)
+    readonly property color muted: Theme.color("muted",backend.lightTheme)
+    readonly property color panel: Theme.color("panel",backend.lightTheme)
+    readonly property color borderColor: Theme.color("border",backend.lightTheme)
 
     component SectionTitle: RowLayout {
         id:sectionTitle
@@ -253,14 +254,14 @@ ApplicationWindow {
         property int ratioStyle:0
         implicitHeight:ratioStyle?88:detail?64:38
         Layout.fillWidth:true
-        background:Rectangle {radius:5;color:choice.selected?(backend.lightTheme ? "#dce8fa" : "#2d4566"):choice.hovered?(backend.lightTheme ? "#dee6f2" : "#2b313b"):(backend.lightTheme ? "#e8edf4" : "#1c2026");border.color:choice.selected?win.accent:win.borderColor}
+        background:Rectangle {radius:5;color:choice.selected?Theme.color("selected",backend.lightTheme):choice.hovered?Theme.color("hover",backend.lightTheme):Theme.color("button",backend.lightTheme);border.color:choice.selected?win.accent:win.borderColor}
         contentItem:ColumnLayout {spacing:3;Item{visible:choice.ratioStyle>0;Layout.alignment:Qt.AlignHCenter;Layout.preferredWidth:36;Layout.preferredHeight:26;Rectangle{anchors.centerIn:parent;width:choice.ratioStyle===2?14:32;height:choice.ratioStyle===2?24:18;radius:2;color:"transparent";border.width:2;border.color:choice.selected?win.accent:win.muted}Rectangle{visible:choice.ratioStyle===3;anchors.right:parent.right;anchors.bottom:parent.bottom;width:12;height:22;radius:2;color:win.panel;border.width:2;border.color:choice.selected?win.accent:win.muted}}StudioLabel{text:choice.text;Layout.fillWidth:true;horizontalAlignment:Text.AlignHCenter;color:choice.selected?win.accent:(backend.lightTheme ? "#202a39" : "#e5e8ed");font.bold:true;wrapMode:Text.WordWrap}
             StudioLabel{visible:choice.detail!=="";text:choice.detail;Layout.fillWidth:true;horizontalAlignment:Text.AlignHCenter;font.pixelSize:11;color:win.muted;wrapMode:Text.WordWrap}}
     }
     component Heading: StudioLabel {
         font.pixelSize: 21
         font.weight: Font.DemiBold
-        color: (backend.lightTheme ? "#202a39" : "#f1f3f5")
+        color: Theme.color("text",backend.lightTheme)
     }
     component Hint: StudioLabel {
         color: win.muted
@@ -767,7 +768,7 @@ ApplicationWindow {
                 SplitView {
                     Layout.fillWidth: true; Layout.fillHeight: true
                     Rectangle {
-                        color: (backend.lightTheme ? "#e8edf4" : "#191c21"); radius: 8
+                        color: Theme.color("surface",backend.lightTheme); radius: 8
                         SplitView.fillWidth: true
                         ColumnLayout {
                             anchors.fill: parent; anchors.margins: 12
@@ -780,7 +781,7 @@ ApplicationWindow {
                                 delegate: Rectangle {
                                     required property var modelData
                                     id:sourceCard
-                                    width: ListView.view.width; height: 108; radius: 6; color: (backend.lightTheme ? "#ffffff" : "#282d34");border.color:win.borderColor
+                                    width: ListView.view.width; height: 108; radius: 6; color: Theme.color("raised",backend.lightTheme);border.color:win.borderColor
                                     ColumnLayout{anchors.fill:parent;anchors.margins:8;spacing:5
                                         RowLayout{Layout.fillWidth:true
                                             Rectangle{Layout.preferredWidth:76;Layout.preferredHeight:45;radius:4;color:"#171b21";clip:true;Image{id:sourceThumb;anchors.fill:parent;source:!!sourceCard.modelData.local_path&&sourceCard.modelData.kind!=="editor_audio"?backend.thumbnailUrl(sourceCard.modelData.id):"";fillMode:Image.PreserveAspectFit;asynchronous:true;cache:true;visible:status===Image.Ready}Image{anchors.centerIn:parent;width:20;height:20;source:win.iconUrl(sourceCard.modelData.kind==="editor_audio"?"audio":sourceCard.modelData.kind==="vod"?"radio":"film","#a1a9b5");visible:sourceThumb.status!==Image.Ready}}
@@ -801,7 +802,7 @@ ApplicationWindow {
                         }
                     }
                     Rectangle {
-                        color: (backend.lightTheme ? "#e8edf4" : "#191c21"); radius: 8
+                        color: Theme.color("surface",backend.lightTheme); radius: 8
                         SplitView.preferredWidth: 550; SplitView.minimumWidth: 300
                         ColumnLayout {
                             anchors.fill: parent; anchors.margins: 12
@@ -1084,7 +1085,7 @@ ApplicationWindow {
     }
     component JobRow: Rectangle {
         required property var modelData
-        height: 86; radius: 8; color: (backend.lightTheme ? "#edf1f7" : "#292d34");border.width:win.page===3&&win.queueJobId===modelData.id?1:0;border.color:win.accent
+        height: 86; radius: 8; color: Theme.color("raised",backend.lightTheme);border.width:win.page===3&&win.queueJobId===modelData.id?1:0;border.color:win.accent
         RowLayout {
             anchors.fill: parent; anchors.margins: 12
             ColumnLayout {
@@ -1128,8 +1129,8 @@ ApplicationWindow {
         ResizeGrip{anchors.right:parent.right;anchors.bottom:parent.bottom;width:7;height:7;edges:Qt.RightEdge|Qt.BottomEdge;cursorShape:Qt.SizeFDiagCursor}
     }
     footer: Rectangle {
-        height: 26; color: (backend.lightTheme ? "#f6f8fc" : "#1d2025")
+        height: 26; color: Theme.color("surface",backend.lightTheme)
         Hint { anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 18; text: backend.notice; width: parent.width - 160; elide: Text.ElideRight; wrapMode: Text.NoWrap }
-        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"0.50.0 Alpha 8.3"}
+        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"0.50.0 Alpha 8.4"}
     }
 }

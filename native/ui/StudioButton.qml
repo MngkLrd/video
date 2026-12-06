@@ -2,29 +2,30 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "StudioStyle.js" as StudioStyle
+import "StudioTheme.js" as Theme
 Button {
     id:control
     property string help:StudioStyle.explain(text)
     property bool primary:false
     property string glyph:StudioStyle.actionGlyph(text)
-    readonly property color ink:!enabled?(backend.lightTheme?"#627088":"#858e9d"):primary?(backend.lightTheme?"#ffffff":"#14263e"):checked?(backend.lightTheme?"#225da8":"#dceaff"):(backend.lightTheme?"#202a39":"#e5e8ed")
-    ToolTip.visible: hovered && help!==""
-    ToolTip.delay: 450
-    ToolTip.text: help
-    font.pixelSize:12
+    readonly property color ink:!enabled?Theme.color("disabledText",backend.lightTheme):primary?Theme.color("accentText",backend.lightTheme):checked?Theme.color("selectedText",backend.lightTheme):Theme.color("text",backend.lightTheme)
+    ToolTip.visible:hovered&&help!==""
+    ToolTip.delay:450
+    ToolTip.text:help
+    font.pixelSize:13
     font.weight:primary?Font.DemiBold:Font.Normal
-    implicitWidth:Math.max(29,contentItem.implicitWidth+leftPadding+rightPadding)
-    implicitHeight:32
-    leftPadding:8;rightPadding:8;topPadding:3;bottomPadding:3
+    implicitWidth:Math.max(32,contentItem.implicitWidth+leftPadding+rightPadding)
+    implicitHeight:34
+    leftPadding:10;rightPadding:10;topPadding:4;bottomPadding:4
     background:Rectangle{
-        radius:6
-        color:!control.enabled?(backend.lightTheme?"#e8edf4":"#292d35"):control.primary?(control.down?(backend.lightTheme?"#1b4e92":"#6c9ce9"):control.hovered?(backend.lightTheme?"#2359a0":"#a3c6ff"):(backend.lightTheme?"#2864af":"#80adf7")):control.checked?(backend.lightTheme?"#dce8fa":"#30486a"):control.down?(backend.lightTheme?"#cbdcf1":"#38485e"):control.hovered?(backend.lightTheme?"#dee6f2":"#353c45"):(backend.lightTheme?"#edf1f7":"#292e35")
-        border.color:control.enabled&&(control.primary||control.checked||control.activeFocus)?(backend.lightTheme?"#2864af":"#80adf7"):(backend.lightTheme?"#c6cfdd":"#3a414c")
+        radius:7
+        color:!control.enabled?Theme.color("disabledSurface",backend.lightTheme):control.primary?(control.down?Theme.color("accentPressed",backend.lightTheme):control.hovered?Theme.color("accentHover",backend.lightTheme):Theme.color("accent",backend.lightTheme)):control.checked?Theme.color("selected",backend.lightTheme):control.down?Theme.color("raised",backend.lightTheme):control.hovered?Theme.color("hover",backend.lightTheme):Theme.color("button",backend.lightTheme)
+        border.color:control.enabled&&(control.primary||control.checked||control.activeFocus)?Theme.color("accent",backend.lightTheme):Theme.color("border",backend.lightTheme)
         Behavior on color{ColorAnimation{duration:110}}
     }
     contentItem:RowLayout{
-        spacing:5
-        Image{visible:control.glyph!=="";source:StudioStyle.iconUrl(control.glyph,control.ink);Layout.preferredWidth:14;Layout.preferredHeight:14;sourceSize.width:28;sourceSize.height:28;fillMode:Image.PreserveAspectFit}
+        spacing:6
+        Image{visible:control.glyph!=="";source:StudioStyle.iconUrl(control.glyph,control.ink);Layout.preferredWidth:15;Layout.preferredHeight:15;sourceSize.width:30;sourceSize.height:30;fillMode:Image.PreserveAspectFit}
         Text{Layout.fillWidth:true;text:control.text;font:control.font;color:control.ink;horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter;elide:Text.ElideRight}
     }
 }

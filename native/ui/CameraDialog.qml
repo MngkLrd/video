@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "StudioTheme.js" as Theme
 
 StudioDialog {
     id:root
@@ -89,14 +90,19 @@ StudioDialog {
         RowLayout{
             Layout.fillWidth:true
             StudioLabel{text:"Кадр, сек."}
-            StudioField{id:frameAt;Layout.preferredWidth:110;validator:DoubleValidator{bottom:0;top:1000000;locale:"C"};help:"Укажи секунду исходного видео, из которой нужно взять кадр для выбора веб-камеры."}
+            StudioField {
+                id:frameAt
+                Layout.preferredWidth:110
+                validator: DoubleValidator { bottom:0; top:1000000; locale:"C" }
+                help:"Укажи секунду исходного видео, из которой нужно взять кадр для выбора веб-камеры."
+            }
             StudioButton{text:"Другой кадр";glyph:"refresh";help:"Загружает другой кадр исходника для ручного выделения веб-камеры.";enabled:!root.loading&&frameAt.acceptableInput&&!!frameAt.text;onClicked:root.start(root.key,root.requestSource,Number(frameAt.text),root.requestHint,root.crop)}
             StudioButton{text:"Авторамка";glyph:"wand";help:"Подставляет рамку, которую автоматический анализатор предложил для этого кадра.";enabled:!root.loading&&root.valid(root.suggestedCrop);onClicked:root.crop=root.suggestedCrop}
             Item{Layout.fillWidth:true}
         }
         BusyIndicator{running:root.loading;visible:running;Layout.alignment:Qt.AlignHCenter}
         Rectangle {
-            Layout.fillWidth:true;Layout.preferredHeight:360;color:"#121417";clip:true
+            Layout.fillWidth:true;Layout.preferredHeight:360;color:Theme.color("window",backend.lightTheme);clip:true
             Image {
                 id:image;anchors.fill:parent;anchors.margins:4
                 source:root.imageData;fillMode:Image.PreserveAspectFit;cache:false
@@ -106,7 +112,7 @@ StudioDialog {
                     x:(image.width-image.paintedWidth)/2+(root.crop?root.crop.x:0)*image.paintedWidth
                     y:(image.height-image.paintedHeight)/2+(root.crop?root.crop.y:0)*image.paintedHeight
                     width:(root.crop?root.crop.w:0)*image.paintedWidth;height:(root.crop?root.crop.h:0)*image.paintedHeight
-                    color:"#3380adf7";border.width:2;border.color:"#80adf7"
+                    color:"#3383b6ff";border.width:2;border.color:Theme.color("accent",backend.lightTheme)
                 }
                 MouseArea {
                     anchors.fill:parent;enabled:image.status===Image.Ready&&!root.loading;cursorShape:Qt.CrossCursor
@@ -120,6 +126,6 @@ StudioDialog {
                 }
             }
         }
-        StudioLabel{text:root.valid(root.crop)?("Область: X "+(root.crop.x*100).toFixed(1)+"% · Y "+(root.crop.y*100).toFixed(1)+"% · "+(root.crop.w*100).toFixed(1)+"% × "+(root.crop.h*100).toFixed(1)+"%"):"Выделите прямоугольник вокруг веб-камеры мышью";color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
+        StudioLabel{text:root.valid(root.crop)?("Область: X "+(root.crop.x*100).toFixed(1)+"% · Y "+(root.crop.y*100).toFixed(1)+"% · "+(root.crop.w*100).toFixed(1)+"% × "+(root.crop.h*100).toFixed(1)+"%"):"Выделите прямоугольник вокруг веб-камеры мышью";color:Theme.color("muted",backend.lightTheme)}
     }
 }

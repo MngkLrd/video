@@ -59,6 +59,31 @@ class MainScreenContracts(unittest.TestCase):
         self.assertIn("Предпросмотр ждёт текущую задачу", CAMERA)
         self.assertIn("cropConfirmed(key,crop)", compact)
 
+    def test_camera_validator_object_binding_is_valid_qml(self):
+        compact = "".join(CAMERA.split())
+        self.assertNotIn('locale:"C"};help:', compact)
+        self.assertIn('validator:DoubleValidator{bottom:0;top:1000000;locale:"C"}help:', compact)
+
+    def test_shared_dark_theme_is_used_by_core_controls(self):
+        theme = (UI / "StudioTheme.js").read_text(encoding="utf-8")
+        button = (UI / "StudioButton.qml").read_text(encoding="utf-8")
+        combo = (UI / "StudioCombo.qml").read_text(encoding="utf-8")
+        field = (UI / "StudioField.qml").read_text(encoding="utf-8")
+        checkbox = (UI / "StudioCheckBox.qml").read_text(encoding="utf-8")
+        spinbox = (UI / "StudioSpinBox.qml").read_text(encoding="utf-8")
+        dialog = (UI / "StudioDialog.qml").read_text(encoding="utf-8")
+        cmake = (ROOT / "native" / "CMakeLists.txt").read_text(encoding="utf-8")
+        self.assertIn('window: "#0b0d10"', theme)
+        self.assertIn('window: "#e9edf3"', theme)
+        self.assertIn('Theme.color("window",backend.lightTheme)', "".join(MAIN.split()))
+        self.assertIn("Theme.color", button)
+        self.assertIn("popup:Popup", "".join(combo.split()))
+        self.assertIn("Theme.color", field)
+        self.assertIn("indicator:Rectangle", "".join(checkbox.split()))
+        self.assertIn("up.indicator:Rectangle", "".join(spinbox.split()))
+        self.assertIn("background:Rectangle", "".join(dialog.split()))
+        self.assertIn("ui/StudioTheme.js", cmake)
+
     def test_contextual_help_is_available_on_shared_controls_and_production_rows(self):
         style = (UI / "StudioStyle.js").read_text(encoding="utf-8")
         button = (UI / "StudioButton.qml").read_text(encoding="utf-8")
@@ -77,7 +102,7 @@ class MainScreenContracts(unittest.TestCase):
         self.assertIn("HoverHandler", label)
         self.assertIn("Включает поиск веб-камеры", style)
         self.assertIn("help:", MAIN)
-        self.assertIn('title: "Clipper · Native 0.50.0 alpha 8.3"', MAIN)
+        self.assertIn('title: "Clipper · Native 0.50.0 alpha 8.4"', MAIN)
         for component in ("StudioDialog.qml", "StudioLabel.qml", "StudioCheckBox.qml", "StudioSpinBox.qml"):
             self.assertIn("ui/" + component, cmake)
 
