@@ -17,10 +17,10 @@ Item{
     readonly property real paintRight:Math.max(paintLeft,Math.min(width,viewportRight))
     property var tiles:[]
     function updateTiles(){let next=active&&video&&showThumbnail&&width>35?PreviewMath.visibleTiles(width,paintLeft,paintRight,fromSeconds,toSeconds,84,24):[];if(JSON.stringify(next)!==JSON.stringify(tiles))tiles=next}
-    function scheduleTiles(){if(!active||!video||!showThumbnail){tiles=[];tileTimer.stop()}else tileTimer.restart()}
+    function scheduleTiles(){if(!tileTimer)return;if(!active||!video||!showThumbnail){tiles=[];tileTimer.stop()}else tileTimer.restart()}
     Timer{id:tileTimer;interval:140;repeat:false;onTriggered:root.updateTiles()}
-    onPaintLeftChanged:{scheduleTiles();wave.requestPaint()}
-    onPaintRightChanged:{scheduleTiles();wave.requestPaint()}
+    onPaintLeftChanged:{scheduleTiles();if(wave)wave.requestPaint()}
+    onPaintRightChanged:{scheduleTiles();if(wave)wave.requestPaint()}
     onWidthChanged:scheduleTiles()
     onFromSecondsChanged:scheduleTiles()
     onToSecondsChanged:scheduleTiles()
@@ -39,6 +39,7 @@ Item{
         id:wave
         x:root.paintLeft;width:Math.min(4096,Math.max(0,root.paintRight-root.paintLeft));anchors.bottom:parent.bottom;height:root.video?parent.height*.48:parent.height*.70
         visible:root.active&&root.audio&&root.showWaveform
+        onXChanged:requestPaint()
         onWidthChanged:requestPaint()
         onHeightChanged:requestPaint()
         onVisibleChanged:requestPaint()

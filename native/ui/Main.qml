@@ -17,7 +17,7 @@ ApplicationWindow {
     height: 900
     minimumWidth: 960
     minimumHeight: 640
-    title: "Clipper · Native 0.50.0 alpha 7.24"
+    title: "Clipper · Native 0.50.0 alpha 7.25"
     color: (backend.lightTheme ? "#e9edf3" : "#15171b")
     palette.window: (backend.lightTheme ? "#e9edf3" : "#15171b")
     palette.windowText: (backend.lightTheme ? "#202a39" : "#e5e8ed")
@@ -269,6 +269,27 @@ ApplicationWindow {
         leftPadding:win.toolsCompact?6:11
         rightPadding:win.toolsCompact?6:11
     }
+    function editorRegressionSmoke(){
+        let t=editorTimeline,original=t.snapshot(),originalTrack=t.activeTrack,originalCursor=t.cursor,originalDirty=t.dirty,originalUndo=t.undoStack,originalRedo=t.redoStack,originalClipboard=t.clipClipboard
+        function check(ok,label){if(!ok)throw Error("Editor regression: "+label)}
+        function clip(id,start){return {id:id,source_id:"",title:id,source_in:0,source_out:2,timeline_start:start,masks:[]}}
+        try{
+            page=2;batchMode=false;compositionMode=false;t.snap=false;t.projectFps="30";t.selectOnly("");t.undoStack=[];t.redoStack=[];t.censorRanges=[];t.subtitles={cues:[]};t.tracks=[{id:"e1",type:"effects",name:"Effects 1",clips:[clip("a",0),clip("b",2)]},{id:"e2",type:"effects",name:"Effects 2",clips:[]},{id:"v1",type:"video",name:"Video",clips:[]}];t.activeTrack="e1"
+            t.selectAll();check(t.selectionIds.length===2&&t.selectedRows.length===2&&t.canGroupEdit,"select all")
+            t.selectClip("e1","a",Qt.ControlModifier);check(t.selectionIds.length===1&&t.selected==="b","ctrl toggle")
+            t.selectOnly("a");t.selectClip("e1","b",Qt.ShiftModifier);check(t.selectionIds.length===2,"shift range")
+            t.moveGroup(1,1);check(t.tracks[0].clips.length===0&&t.tracks[1].clips.length===2&&t.tracks[1].clips[0].timeline_start===1,"group move")
+            t.undo();check(t.tracks[0].clips.length===2&&t.tracks[1].clips.length===0,"undo move")
+            t.redo();check(t.tracks[1].clips.length===2,"redo move")
+            t.selectAll();check(t.copySelection()&&t.canPaste,"copy");t.cursor=6;t.activeTrack="e1";t.pasteSelection();check(t.tracks[0].clips.length===2&&t.tracks[0].clips[0].timeline_start===6,"paste")
+            t.cutSelection();check(t.tracks[0].clips.length===0&&t.clipClipboard.rows.length===2,"cut");t.undo();check(t.tracks[0].clips.length===2,"undo cut")
+            t.selectAll();t.toggleTrack("e2","locked");check(!t.canGroupEdit,"locked group");let before=t.snapshot();t.removeSelected();check(t.snapshot()===before,"locked deletion rejected")
+            t.toggleTrack("e2","locked");t.selectOnly("");t.cursor=1;t.addCensor();check(t.censorRanges.length===1&&t.censorLaneVisible&&t.censorRanges[0].start===.9&&t.censorRanges[0].end===1.1,"censor insert")
+            t.editCensor(0,{start:1.2,end:1.4});check(t.censorRanges[0].start===1.2&&t.selectedCensor===0,"censor edit");t.deleteSelection();check(!t.censorLaneVisible,"censor delete");t.undo();check(t.censorRanges.length===1,"censor undo")
+            console.log("Editor regression actions passed");return true
+        }catch(e){console.error(String(e));return false}
+        finally{t.restore(original);t.activeTrack=originalTrack;t.cursor=originalCursor;t.dirty=originalDirty;t.undoStack=originalUndo;t.redoStack=originalRedo;t.clipClipboard=originalClipboard;t.selectOnly("");compositionMode=false;page=0}
+    }
     function uiSmoke(){
         page=0;sourceMode.currentIndex=1;output.currentIndex=0
         let shorts=productionOptions();sourceMode.currentIndex=0;output.currentIndex=1;longMode.currentIndex=1
@@ -287,7 +308,8 @@ ApplicationWindow {
         let aiModelsOk=aiPage.whisperReady("all")===["tiny","base","small"].every(n=>aiPage.whisperModels.includes(n))&&aiPage.compatibility(false,[]).includes("без моделей")&&!aiPage.progressKnown(null)&&aiPage.progressKnown(0)
         let liveKeyOk=liveScoutPage.recoveryKey("a",{},15,"",25,60,100,5,8,false,[])!==liveScoutPage.recoveryKey("a",{},16,"",25,60,100,5,8,false,[])&&liveScoutPage.recoveryKey("a",{},15,"",25,60,100,5,8,false,[])!==liveScoutPage.recoveryKey("a",{},15,"3",25,60,100,5,8,false,[])&&taskRows([],{},[{id:"l",status:"capturing"}])[0].page===5&&liveScoutPage.matchesEvent({kind:"manual_marker",evidence:{manual_note:"test"}},"test",1)
         let batchOk=batchPage.seconds(61)==="1:01"&&batchPage.segmentOptions()===null
-        return batchOk&&liveKeyOk&&aiModelsOk&&clipboardOk&&censorOk&&groupOk&&statsOk&&persistOk&&timelineUiOk&&manifestOk&&activityOk&&libraryOk&&editorRouteOk&&lightOk&&shorts.output==="shorts"&&longOptions.output==="long"&&longOptions.long_mode==="digest"&&sound&&captionsOk&&aiOk&&toolsOk&&subtitlesOk&&liveOk
+        let editorActionsOk=editorRegressionSmoke()
+        return editorActionsOk&&batchOk&&liveKeyOk&&aiModelsOk&&clipboardOk&&censorOk&&groupOk&&statsOk&&persistOk&&timelineUiOk&&manifestOk&&activityOk&&libraryOk&&editorRouteOk&&lightOk&&shorts.output==="shorts"&&longOptions.output==="long"&&longOptions.long_mode==="digest"&&sound&&captionsOk&&aiOk&&toolsOk&&subtitlesOk&&liveOk
     }
     function navigate(p) {
         if (p !== 2) { player.pause(); composition.stop(); backend.stopDsp() }
@@ -1099,6 +1121,6 @@ ApplicationWindow {
     footer: Rectangle {
         height: 26; color: (backend.lightTheme ? "#f6f8fc" : "#1d2025")
         Hint { anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 18; text: backend.notice; width: parent.width - 160; elide: Text.ElideRight; wrapMode: Text.NoWrap }
-        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"0.50.0 Alpha 7.24"}
+        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"0.50.0 Alpha 7.25"}
     }
 }

@@ -34,7 +34,7 @@ Rectangle {
     function pasteSelection(){if(!canPaste)return;let plan=PreviewMath.clipboardPlacement(tracks,clipClipboard,frame(cursor),fpsValue,clipClipboard.rows.map(()=>uid("clip")),activeTrack,id=>!!source(id));if(!plan){message="Вставка невозможна: пересечение, исходник или дорожка недоступны.";return}pauseRequested();checkpoint();tracks=plan.tracks;selectGroup(plan.ids,plan.ids[0]);message="Вставлено клипов: "+plan.ids.length}
     function trackShiftFor(y,tid){return Math.floor((y-27)/48)-tracks.findIndex(t=>t.id===tid)}
     readonly property var selectionIds:groupIds.includes(selected)?groupIds:(selected?[selected]:[])
-    readonly property var selectedRows:tracks.flatMap(tr=>tr.clips.filter(c=>selectionIds.includes(c.id)).map(c=>({track:tr,clip:c})))
+    readonly property var selectedRows: { let rows=[];for(let tr of tracks)for(let c of tr.clips)if(selectionIds.includes(c.id))rows.push({track:tr,clip:c});return rows }
     readonly property bool canGroupEdit:selectedRows.length>0&&selectedRows.length===selectionIds.length&&selectedRows.every(r=>!r.track.locked)&&!recoveryPending
     property bool keyboardAllowed:false
     onSelectedChanged:if(!groupIds.includes(selected))groupIds=[]
@@ -49,7 +49,7 @@ Rectangle {
         if(modifiers&Qt.ControlModifier){let ids=selectionIds.slice();if(ids.includes(id))ids=ids.filter(x=>x!==id);else ids.push(id);selectGroup(ids,ids.includes(id)?id:ids[ids.length-1]);selectionAnchor=id;return}
         selectOnly(id)
     }
-    function selectAll(){let ids=tracks.flatMap(t=>t.clips.map(c=>c.id));selectGroup(ids,selected);selectionAnchor=selected}
+    function selectAll(){let ids=[];for(let tr of tracks)for(let c of tr.clips)ids.push(c.id);selectGroup(ids,selected);selectionAnchor=selected}
     function groupSnap(delta){
         if(!selection||!snap)return delta
         let proposed=selection.clip.timeline_start+delta,best=proposed,threshold=9/pixelsPerSecond
@@ -105,7 +105,7 @@ Rectangle {
     readonly property bool emptyProject:tracks.every(t=>!t.clips.length)&&!(subtitles.cues||[]).length&&!censorRanges.length
     property var autoTransitions:({enabled:false,preset:"fade",seconds:.35})
     function normalizedAuto(v){v=v||{};return {enabled:!!v.enabled,preset:v.preset||v.type||"fade",seconds:v.seconds||.35}}
-    function clearProject(){checkpoint();tracks=tracks.map(t=>Object.assign({},t,{clips:[]}));selected="";cursor=0;subtitles={cues:[]};censorRanges=[];captionAnchor="";censorAnchor="";message="Шкала очищена. Ctrl+Z отменяет действие."}
+    function clearProject(){pauseRequested();checkpoint();tracks=tracks.map(t=>Object.assign({},t,{clips:[]}));selected="";cursor=0;subtitles={cues:[]};censorRanges=[];captionAnchor="";censorAnchor="";message="Шкала очищена. Ctrl+Z отменяет действие."}
     function markAutomaticTransitions(){checkpoint();let ts=clone(tracks);for(let tr of ts)if(tr.type==="video"&&!tr.locked)for(let clip of tr.clips)if(!clip.transition||clip.transition==="cut")clip.transition_auto=true;tracks=ts}
     function applyTransitions(){if(!selection||selection.track.type!=="video"||selection.track.locked)return;checkpoint();let ts=clone(tracks),tr=ts.find(x=>x.id===selection.track.id);for(let clip of tr.clips){clip.transition=selection.clip.transition||"fade";clip.transition_seconds=selection.clip.transition_seconds||.35;clip.transition_auto=false}tracks=ts}
     function renameTrack(id,name){if(name.trim())patchTrack(id,{name:name.trim().slice(0,80)})}
@@ -122,7 +122,7 @@ Rectangle {
     signal censorPreviewRequested()
     function selectCensor(i){if(i<0||i>=censorRanges.length)return;selectOnly("");selectedCensor=i;pauseRequested();cursor=frame(Math.min(duration,censorRanges[i].start));censorPreviewRequested()}
     function editCensor(i,row){if(!censorEditable)return;let next=PreviewMath.editedCensor(censorRanges,i,row,duration);if(!next){message="Проверьте границы интервала.";return}
-        pauseRequested();checkpoint();censorRanges=next;censorAnchor=timingSignature();selectOnly("");selectedCensor=next.indexOf(row);censorPreviewRequested();message="Интервал цензуры обновлён."
+        pauseRequested();checkpoint();censorRanges=next;censorAnchor=timingSignature();selectOnly("");selectedCensor=next.findIndex(c=>c.start===row.start&&c.end===row.end);censorPreviewRequested();message="Интервал цензуры обновлён."
     }
     function editCensorDialog(i){if(!censorEditable||i<0||i>=censorRanges.length)return;selectCensor(i);censorDialog.targetIndex=i;censorDialog.anchor=snapshot();censorStart.text=censorRanges[i].start.toFixed(3);censorEnd.text=censorRanges[i].end.toFixed(3);censorDialog.open()}
     function deleteSelection(){if(selectedCensor>=0&&selectedCensor<censorRanges.length){removeCensor(selectedCensor);return}removeSelected()}
@@ -291,11 +291,13 @@ Rectangle {
     }
     function checkpoint() { undoStack=undoStack.concat([snapshot()]).slice(-60); redoStack=[]; dirty=true }
     function undo() {
-        if (!undoStack.length) return
+        if (!undoStack.length||recoveryPending) return
+        pauseRequested();
         redoStack=redoStack.concat([snapshot()]); let s=undoStack[undoStack.length-1]; undoStack=undoStack.slice(0,-1); restore(s)
     }
     function redo() {
-        if (!redoStack.length) return
+        if (!redoStack.length||recoveryPending) return
+        pauseRequested();
         undoStack=undoStack.concat([snapshot()]); let s=redoStack[redoStack.length-1]; redoStack=redoStack.slice(0,-1); restore(s)
     }
     function source(id) { return backend.sources.find(s=>s.id===id) || null }
@@ -571,7 +573,7 @@ Rectangle {
             StudioButton {text:"Повтор";help:"Повторить действие";enabled:root.redoStack.length>0;onClicked:root.redo()}
             StudioButton{text:"Переходы на дорожку";enabled:!!root.selection&&root.selection.track.type==="video";onClicked:root.applyTransitions()}
             StudioButton {text:"Разрез";help:"Разрезать клип по курсору";enabled:root.selectionIds.length===1&&root.canGroupEdit;onClicked:root.splitSelected()}
-            StudioButton {text:"Удалить";help:"Удалить выделенные клипы · Delete";enabled:root.canGroupEdit;onClicked:root.removeSelected()}
+            StudioButton {text:"Удалить";help:"Удалить выделение · Delete";enabled:root.canGroupEdit||root.selectedCensor>=0;onClicked:root.deleteSelection()}
             StudioButton {text:"Дубль";help:"Дублировать выделение · Ctrl+D";enabled:root.canGroupEdit;onClicked:root.duplicateSelected()}
             StudioButton {text:"Извлечь звук";enabled:root.selectionIds.length===1&&root.canGroupEdit&&root.selection.track.type==="video";onClicked:root.extractAudio()}
             StudioButton{text:"+ Пик";glyph:"audio";help:"Приглушить 0,2 с вокруг курсора · Ctrl+B";enabled:root.censorEditable;onClicked:root.addCensor()}

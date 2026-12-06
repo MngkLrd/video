@@ -50,7 +50,7 @@ jobs:
           $env:CLIPPER_QT_LOG = Join-Path $PWD 'native/build/qt-smoke.log'
           $p = Start-Process -FilePath ./native/build/app/ClipperStudio.exe -ArgumentList '--smoke' -PassThru
           if (-not $p.WaitForExit(15000)) { $p.Kill(); throw 'Native UI did not exit after smoke' }
-          if (Test-Path $env:CLIPPER_QT_LOG) { Get-Content $env:CLIPPER_QT_LOG }
+          if (Test-Path $env:CLIPPER_QT_LOG) { Get-Content $env:CLIPPER_QT_LOG; if (Select-String -Path $env:CLIPPER_QT_LOG -Pattern 'qrc:/ui/.*(TypeError|ReferenceError|Binding loop|Cannot assign|is not a function)' -Quiet) { throw 'QML runtime regression detected' } }
           if ($p.ExitCode -ne 0) { throw "Native UI exited with $($p.ExitCode)" }
       - name: Capture actual Qt windows
         shell: pwsh
@@ -61,12 +61,12 @@ jobs:
           $screens = Join-Path $PWD 'native/build/screenshots'
           $p = Start-Process -FilePath ./native/build/app/ClipperStudio.exe -ArgumentList @('--smoke','--screenshots',"`"$screens`"") -PassThru
           if (-not $p.WaitForExit(25000)) { $p.Kill(); throw 'Screenshot capture timeout' }
-          if (Test-Path $env:CLIPPER_QT_LOG) { Get-Content $env:CLIPPER_QT_LOG }
+          if (Test-Path $env:CLIPPER_QT_LOG) { Get-Content $env:CLIPPER_QT_LOG; if (Select-String -Path $env:CLIPPER_QT_LOG -Pattern 'qrc:/ui/.*(TypeError|ReferenceError|Binding loop|Cannot assign|is not a function)' -Quiet) { throw 'QML capture regression detected' } }
           if ($p.ExitCode -ne 0) { throw "Screenshot capture exited with $($p.ExitCode)" }
           Get-ChildItem $screens
       - uses: actions/upload-artifact@v4
         with:
-          name: Clipper-Native-Alpha7.24-screenshots
+          name: Clipper-Native-Alpha7.25-screenshots
           path: native/build/screenshots/*.png
           if-no-files-found: error
           retention-days: 7
@@ -80,7 +80,7 @@ jobs:
       - name: Publish complete Native Windows ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: Clipper_Native_0.50.0-alpha.7.24_Windows_x64
+          name: Clipper_Native_0.50.0-alpha.7.25_Windows_x64
           path: native/build/package/
           compression-level: 1
           if-no-files-found: error
