@@ -1,4 +1,5 @@
 import "PreviewMath.js" as PreviewMath
+import "StudioTheme.js" as Theme
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -6,9 +7,9 @@ import QtQuick.Dialogs
 
 Rectangle {
     id: root
-    color: (backend.lightTheme ? "#e9edf3" : "#171a1f")
+    color: Theme.color("window",backend.lightTheme)
     radius: 8
-    border.color: (backend.lightTheme ? "#c6cfdd" : "#343941")
+    border.color: (Theme.color("border",backend.lightTheme))
     signal previewRequested(string sourceId, string name, real seconds)
     readonly property bool canExport:backend.connected&&!backend.busy&&!backend.recording&&!exportToken&&!sidecarsStale&&tracks.some(t=>t.type==="video"&&t.clips.length)
     function openImport(){if(backend.connected&&!backend.busy)mediaDialog.open()}
@@ -562,7 +563,7 @@ Rectangle {
             StudioCombo {id:media;Layout.fillWidth:true;model:backend.sources.filter(s=>s.local_path&&s.duration>0);textRole:"name";valueRole:"id"}
             StudioButton {text:"+ Видео";enabled:!!media.currentValue;onClicked:root.addSource(root.source(media.currentValue),false)}
             StudioButton {text:"+ Звук";enabled:!!media.currentValue;onClicked:root.addSource(root.source(media.currentValue),true)}
-            StudioLabel{text:root.tracks.length+" дорожки · "+root.duration.toFixed(1)+" с";color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
+            StudioLabel{text:root.tracks.length+" дорожки · "+root.duration.toFixed(1)+" с";color:(Theme.color("muted",backend.lightTheme))}
         }
         Flow {
             Layout.fillWidth:true;Layout.preferredHeight:implicitHeight;spacing:4
@@ -600,13 +601,13 @@ Rectangle {
                 id:timelineCanvas
                 width:scroll.contentWidth;height:scroll.contentHeight
                 Rectangle {
-                    x:125;width:parent.width-125;height:25;color:(backend.lightTheme ? "#edf1f7" : "#242930")
+                    x:125;width:parent.width-125;height:25;color:Theme.color("raised",backend.lightTheme)
                     Repeater {
                         model:Math.min(2000,Math.ceil(parent.width/(root.pixelsPerSecond*(root.pixelsPerSecond<8?30:root.pixelsPerSecond<25?5:1))))
                         delegate:StudioLabel {
                             required property int index
                             property int step:root.pixelsPerSecond<8?30:root.pixelsPerSecond<25?5:1
-                            x:index*step*root.pixelsPerSecond+2;y:3;text:root.rulerTime(index*step);font.pixelSize:11;color:(backend.lightTheme ? "#627088" : "#9fa8b5")
+                            x:index*step*root.pixelsPerSecond+2;y:3;text:root.rulerTime(index*step);font.pixelSize:11;color:(Theme.color("muted",backend.lightTheme))
                         }
                     }
                     MouseArea{anchors.fill:parent;onPressed:mouse=>root.seek(mouse.x/root.pixelsPerSecond);onPositionChanged:mouse=>{if(pressed)root.seek(mouse.x/root.pixelsPerSecond)}}
@@ -634,7 +635,7 @@ Rectangle {
                         }
                         Rectangle {
                             id: lane
-                            x:125;width:parent.width-125;height:46;color:(backend.lightTheme ? "#ffffff" : "#20242b");radius:3
+                            x:125;width:parent.width-125;height:46;color:(Theme.color("panel",backend.lightTheme));radius:3
                             StudioLabel{anchors.left:parent.left;anchors.leftMargin:8;anchors.verticalCenter:parent.verticalCenter;visible:row.modelData.clips.length===0;text:row.modelData.type==="effects"?"Добавьте общую маску":"Выберите материал и добавьте на дорожку";font.pixelSize:11;color:(backend.lightTheme ? "#627088" : "#8994a4")}
                             DropArea{anchors.fill:parent;enabled:!row.modelData.locked&&row.modelData.type!=="effects";onDropped:function(drop){let id=drop.getDataAsString("application/x-clipper-source-id");let s=root.source(id);if(!s)return;root.addSegment(s,0,Math.min(s.duration,s.kind==="editor_image"?5:14400),row.modelData.type==="audio",root.snapTime(drop.x/root.pixelsPerSecond,""),row.modelData.id);drop.acceptProposedAction()}}
                             MouseArea{anchors.fill:parent;onClicked:mouse=>{root.forceActiveFocus();root.selectOnly("");root.activeTrack=row.modelData.id;root.seek(mouse.x/root.pixelsPerSecond)}}
@@ -649,8 +650,9 @@ Rectangle {
                                     x:modelData.timeline_start*root.pixelsPerSecond+offset+trimLeft+(root.selectionIds.length>1&&root.selectionIds.includes(modelData.id)?root.groupDragOffset:0)
                                     width:Math.max(3,(modelData.source_out-modelData.source_in)*root.pixelsPerSecond-trimLeft+trimRight)
                                     height:40;y:3;radius:4;clip:true
-                                    color:row.modelData.type==="audio"?"#35644e":row.modelData.type==="effects"?"#6a507b":"#345d94"
-                                    border.color:root.selectionIds.includes(modelData.id)?"#e8ffff":"#6da4a5";border.width:root.selectionIds.includes(modelData.id)?2:1
+                                    color:Theme.trackColor(row.modelData.type,row.index,backend.lightTheme)
+                                    border.color:root.selectionIds.includes(modelData.id)?Theme.color("accent",backend.lightTheme):Theme.color("borderStrong",backend.lightTheme);border.width:root.selectionIds.includes(modelData.id)?2:1
+                                    Behavior on border.color{ColorAnimation{duration:130}}
                                     ClipVisual{
                                         anchors.fill:parent;anchors.margins:2
                                         sourceId:clipBox.modelData.source_id
@@ -695,19 +697,19 @@ Rectangle {
                     }
                 }
                 Item{id:censorLane;visible:root.censorLaneVisible;x:0;y:27+root.tracks.length*48;width:parent.width;height:46
-                    Rectangle{width:123;height:46;radius:4;color:backend.lightTheme?"#fae8db":"#47332f"
+                    Rectangle{width:123;height:46;radius:4;color:Theme.trackColor("censor",0,backend.lightTheme)
                         Column{anchors.fill:parent;anchors.margins:4;spacing:0
                             StudioLabel{text:"Цензура · "+root.censorRanges.length;font.pixelSize:11;font.bold:true}
                             StudioButton{text:"+ Пик";glyph:"audio";height:23;width:105;enabled:root.censorEditable;help:"Приглушение 0,2 с · Ctrl+B";onClicked:root.addCensor()}
                         }
                     }
-                    Rectangle{id:censorBody;x:125;width:parent.width-125;height:46;radius:3;color:backend.lightTheme?"#fff3e8":"#2c2526";clip:true
+                    Rectangle{id:censorBody;x:125;width:parent.width-125;height:46;radius:3;color:Theme.color("surface",backend.lightTheme);clip:true
                         MouseArea{anchors.fill:parent;onClicked:mouse=>{root.forceActiveFocus();root.selectOnly("");root.pauseRequested();root.cursor=root.frame(Math.min(root.duration,Math.max(0,mouse.x/root.pixelsPerSecond)));root.censorPreviewRequested()}}
                         Repeater{model:root.censorRanges
                             delegate:Rectangle{id:span;required property var modelData;required property int index
                                 property real dragOffset:0
                                 x:modelData.start*root.pixelsPerSecond+dragOffset;y:5;height:36;width:Math.max(6,(modelData.end-modelData.start)*root.pixelsPerSecond);radius:3
-                                color:root.censorEditable?"#bd7947":"#806b5e";border.color:root.selectedCensor===index?"#fff4e8":"#e8b17b";border.width:root.selectedCensor===index?2:1
+                                color:Theme.trackColor("censor",0,backend.lightTheme);border.color:root.selectedCensor===index?Theme.color("accent",backend.lightTheme):Theme.color("borderStrong",backend.lightTheme);border.width:root.selectedCensor===index?2:1
                                 StudioLabel{anchors.centerIn:parent;visible:span.width>34;text:"Пик";font.pixelSize:10;color:"white"}
                                 MouseArea{id:spanMouse;anchors.fill:parent;hoverEnabled:true;acceptedButtons:Qt.LeftButton|Qt.RightButton;cursorShape:root.censorEditable?Qt.OpenHandCursor:Qt.ArrowCursor;property real origin:0
                                     onPressed:mouse=>{root.forceActiveFocus();root.selectCensor(span.index);origin=mapToItem(censorBody,mouse.x,mouse.y).x;if(mouse.button===Qt.RightButton)censorMenu.popup()}
@@ -721,7 +723,7 @@ Rectangle {
                         }
                     }
                 }
-                Rectangle{x:125+root.cursor*root.pixelsPerSecond;y:0;width:1;height:parent.height;color:backend.lightTheme?"#2864af":"#e9f4f4";z:10;Rectangle{anchors.horizontalCenter:parent.horizontalCenter;width:9;height:8;radius:2;color:parent.color}}
+                Rectangle{x:125+root.cursor*root.pixelsPerSecond;y:0;width:1;height:parent.height;color:Theme.color("accent",backend.lightTheme);z:10;Rectangle{anchors.horizontalCenter:parent.horizontalCenter;width:9;height:8;radius:2;color:parent.color}}
             }
         }
         RowLayout {
@@ -747,7 +749,7 @@ Rectangle {
         }
         RowLayout {
             Layout.fillWidth:true
-            StudioLabel{Layout.fillWidth:true;text:root.sidecarsStale?"Таймкоды субтитров/цензуры устарели. Отмените правки или удалите эти данные из проекта.":root.message||"Черновой предпросмотр; точные DSP и эффекты при экспорте.";font.pixelSize:11;color:root.sidecarsStale?(backend.lightTheme ? "#87500c" : "#e8b17b"):(backend.lightTheme ? "#4a566a" : "#a1a9b5");elide:Text.ElideRight}
+            StudioLabel{Layout.fillWidth:true;text:root.sidecarsStale?"Таймкоды субтитров/цензуры устарели. Отмените правки или удалите эти данные из проекта.":root.message||"Черновой предпросмотр; точные DSP и эффекты при экспорте.";font.pixelSize:11;color:root.sidecarsStale?(Theme.color("warning",backend.lightTheme)):(Theme.color("muted",backend.lightTheme));elide:Text.ElideRight}
             StudioButton {visible:root.sidecarsStale;text:"Убрать субтитры/цензуру";onClicked:clearSidecars.open()}
         }
     }

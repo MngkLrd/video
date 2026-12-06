@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "StudioTheme.js" as Theme
 
 ScrollView {
     id:root
@@ -37,18 +38,18 @@ ScrollView {
     component PeakMeter: Rectangle {
         id:meter
         property real peak:0
-        implicitHeight:9;implicitWidth:75;radius:2;color:backend.lightTheme?"#dce3ed":"#171b21";clip:true
-        Rectangle{height:parent.height;width:parent.width*root.meterLevel(meter.peak);radius:2;color:meter.peak>=1?"#d95858":meter.peak>=.708?"#e1ae55":"#58ac88"}
+        implicitHeight:9;implicitWidth:75;radius:2;color:Theme.color("raised",backend.lightTheme);clip:true
+        Rectangle{height:parent.height;width:parent.width*root.meterLevel(meter.peak);radius:2;color:Theme.meterColor(root.meterLevel(meter.peak),backend.lightTheme);Behavior on width{NumberAnimation{duration:110;easing.type:Easing.OutCubic}}}
     }
-    component SmallLabel:StudioLabel{font.pixelSize:12;color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
+    component SmallLabel:StudioLabel{font.pixelSize:12;color:(Theme.color("muted",backend.lightTheme))}
     ColumnLayout {
         width:parent.width;spacing:7
         RowLayout{Layout.fillWidth:true;StudioLabel{text:"Аудиомикшер";font.bold:true;font.pixelSize:17;Layout.fillWidth:true}StudioButton{text:root.monitorPlaying?"Пауза":"Play";help:"Воспроизвести проект";enabled:root.timeline.duration>0;onClicked:root.toggleMonitor()}}
-        Rectangle{Layout.fillWidth:true;implicitHeight:masterBody.implicitHeight+16;radius:6;color:backend.lightTheme?"#edf1f7":"#1a2028";border.color:backend.lightTheme?"#c6cfdd":"#343b45"
+        Rectangle{Layout.fillWidth:true;implicitHeight:masterBody.implicitHeight+16;radius:10;color:Theme.color("surface",backend.lightTheme);border.color:Theme.color("border",backend.lightTheme)
             ColumnLayout{id:masterBody;anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top;anchors.margins:8;spacing:5
                 RowLayout{Layout.fillWidth:true;StudioLabel{text:"MASTER · оценка";font.bold:true;Layout.fillWidth:true}SmallLabel{text:root.levelText(Math.max(root.masterLevels[0],root.masterLevels[1]))}}
                 RowLayout{Layout.fillWidth:true;SmallLabel{text:"L"}PeakMeter{Layout.fillWidth:true;peak:root.masterLevels[0]}SmallLabel{text:"R"}PeakMeter{Layout.fillWidth:true;peak:root.masterLevels[1]}}
-                SmallLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;visible:Math.max(root.masterLevels[0],root.masterLevels[1])>=1;color:backend.lightTheme?"#a83232":"#f19999";text:"Возможная перегрузка · сумма пиков, не измеренный мастер"}
+                SmallLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;visible:Math.max(root.masterLevels[0],root.masterLevels[1])>=1;color:Theme.color("error",backend.lightTheme);text:"Возможная перегрузка · сумма пиков, не измеренный мастер"}
             }
         }
         RowLayout{

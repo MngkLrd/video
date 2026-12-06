@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Effects
 import "PreviewMath.js" as PreviewMath
+import "StudioTheme.js" as Theme
 
 Item {
     id: root

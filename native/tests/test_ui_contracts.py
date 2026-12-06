@@ -73,8 +73,8 @@ class MainScreenContracts(unittest.TestCase):
         spinbox = (UI / "StudioSpinBox.qml").read_text(encoding="utf-8")
         dialog = (UI / "StudioDialog.qml").read_text(encoding="utf-8")
         cmake = (ROOT / "native" / "CMakeLists.txt").read_text(encoding="utf-8")
-        self.assertIn('window: "#0b0d10"', theme)
-        self.assertIn('window: "#e9edf3"', theme)
+        self.assertIn('window: "#08090b"', theme)
+        self.assertIn('window: "#e8ebef"', theme)
         self.assertIn('Theme.color("window",backend.lightTheme)', "".join(MAIN.split()))
         self.assertIn("Theme.color", button)
         self.assertIn("popup:Popup", "".join(combo.split()))
@@ -83,6 +83,28 @@ class MainScreenContracts(unittest.TestCase):
         self.assertIn("up.indicator:Rectangle", "".join(spinbox.split()))
         self.assertIn("background:Rectangle", "".join(dialog.split()))
         self.assertIn("ui/StudioTheme.js", cmake)
+
+    def test_monochrome_theme_keeps_vivid_media_data_accents(self):
+        theme = (UI / "StudioTheme.js").read_text(encoding="utf-8")
+        timeline = (UI / "Timeline.qml").read_text(encoding="utf-8")
+        visual = (UI / "ClipVisual.qml").read_text(encoding="utf-8")
+        self.assertIn('accent: "#eceff3"', theme)
+        for token in ['audioTrack: "#bd55ff"', 'audioAlt: "#ff4fa3"',
+                      'effectsTrack: "#ff9d42"', 'subtitleTrack: "#ffe04b"',
+                      'censorTrack: "#ff4e5e"']:
+            self.assertIn(token, theme)
+        self.assertIn('Theme.trackColor(row.modelData.type,row.index,backend.lightTheme)', "".join(timeline.split()))
+        self.assertIn('Theme.trackColor(root.video?"video":"audio",0,backend.lightTheme)', "".join(visual.split()))
+
+    def test_workspace_has_restrained_motion_and_page_fade(self):
+        button = (UI / "StudioButton.qml").read_text(encoding="utf-8")
+        dialog = (UI / "StudioDialog.qml").read_text(encoding="utf-8")
+        main = MAIN
+        self.assertIn("Behavior on scale", button)
+        self.assertIn("ColorAnimation", button)
+        self.assertIn("NumberAnimation", dialog)
+        self.assertIn("pageFadeTimer", main)
+        self.assertIn("Behavior on opacity", main)
 
     def test_contextual_help_is_available_on_shared_controls_and_production_rows(self):
         style = (UI / "StudioStyle.js").read_text(encoding="utf-8")
@@ -102,7 +124,7 @@ class MainScreenContracts(unittest.TestCase):
         self.assertIn("HoverHandler", label)
         self.assertIn("Включает поиск веб-камеры", style)
         self.assertIn("help:", MAIN)
-        self.assertIn('title: "Clipper · Native 0.50.0 alpha 8.4"', MAIN)
+        self.assertIn('title: "Clipper · Native 0.50.0 alpha 8.5"', MAIN)
         for component in ("StudioDialog.qml", "StudioLabel.qml", "StudioCheckBox.qml", "StudioSpinBox.qml"):
             self.assertIn("ui/" + component, cmake)
 

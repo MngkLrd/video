@@ -11,6 +11,7 @@ import QtMultimedia
 
 ApplicationWindow {
     id: win
+    property real pageOpacity: 1
     visible: true
     flags: Qt.Window | Qt.FramelessWindowHint
     function toggleMaximized(){if(visibility===Window.Maximized)showNormal();else showMaximized()}
@@ -18,7 +19,7 @@ ApplicationWindow {
     height: 900
     minimumWidth: 960
     minimumHeight: 640
-    title: "Clipper · Native 0.50.0 alpha 8.4"
+    title: "Clipper · Native 0.50.0 alpha 8.5"
     color: Theme.color("window",backend.lightTheme)
     palette.window: Theme.color("window",backend.lightTheme)
     palette.windowText: Theme.color("text",backend.lightTheme)
@@ -235,7 +236,7 @@ ApplicationWindow {
         property string heading: ""
         property string description: ""
         Layout.fillWidth:true;spacing:10
-        Rectangle {width:27;height:27;radius:5;color:(backend.lightTheme ? "#dce8fa" : "#304b70");StudioLabel{anchors.centerIn:parent;text:sectionTitle.number;color:(backend.lightTheme ? "#225da8" : "#b6d2ff");font.bold:true}}
+        Rectangle {width:27;height:27;radius:5;color:(Theme.color("selected",backend.lightTheme));StudioLabel{anchors.centerIn:parent;text:sectionTitle.number;color:Theme.color("text",backend.lightTheme);font.bold:true}}
         ColumnLayout {Layout.fillWidth:true;spacing:2;StudioLabel{text:sectionTitle.heading;font.pixelSize:16;font.bold:true} Hint{text:sectionTitle.description;Layout.fillWidth:true}}
     }
     function sourceDuration(s){let n=Number(s.duration||0);return n>0?win.timecode(n*1000):"Длительность неизвестна"}
@@ -255,7 +256,7 @@ ApplicationWindow {
         implicitHeight:ratioStyle?88:detail?64:38
         Layout.fillWidth:true
         background:Rectangle {radius:5;color:choice.selected?Theme.color("selected",backend.lightTheme):choice.hovered?Theme.color("hover",backend.lightTheme):Theme.color("button",backend.lightTheme);border.color:choice.selected?win.accent:win.borderColor}
-        contentItem:ColumnLayout {spacing:3;Item{visible:choice.ratioStyle>0;Layout.alignment:Qt.AlignHCenter;Layout.preferredWidth:36;Layout.preferredHeight:26;Rectangle{anchors.centerIn:parent;width:choice.ratioStyle===2?14:32;height:choice.ratioStyle===2?24:18;radius:2;color:"transparent";border.width:2;border.color:choice.selected?win.accent:win.muted}Rectangle{visible:choice.ratioStyle===3;anchors.right:parent.right;anchors.bottom:parent.bottom;width:12;height:22;radius:2;color:win.panel;border.width:2;border.color:choice.selected?win.accent:win.muted}}StudioLabel{text:choice.text;Layout.fillWidth:true;horizontalAlignment:Text.AlignHCenter;color:choice.selected?win.accent:(backend.lightTheme ? "#202a39" : "#e5e8ed");font.bold:true;wrapMode:Text.WordWrap}
+        contentItem:ColumnLayout {spacing:3;Item{visible:choice.ratioStyle>0;Layout.alignment:Qt.AlignHCenter;Layout.preferredWidth:36;Layout.preferredHeight:26;Rectangle{anchors.centerIn:parent;width:choice.ratioStyle===2?14:32;height:choice.ratioStyle===2?24:18;radius:2;color:"transparent";border.width:2;border.color:choice.selected?win.accent:win.muted}Rectangle{visible:choice.ratioStyle===3;anchors.right:parent.right;anchors.bottom:parent.bottom;width:12;height:22;radius:2;color:win.panel;border.width:2;border.color:choice.selected?win.accent:win.muted}}StudioLabel{text:choice.text;Layout.fillWidth:true;horizontalAlignment:Text.AlignHCenter;color:choice.selected?win.accent:(Theme.color("text",backend.lightTheme));font.bold:true;wrapMode:Text.WordWrap}
             StudioLabel{visible:choice.detail!=="";text:choice.detail;Layout.fillWidth:true;horizontalAlignment:Text.AlignHCenter;font.pixelSize:11;color:win.muted;wrapMode:Text.WordWrap}}
     }
     component Heading: StudioLabel {
@@ -456,7 +457,7 @@ ApplicationWindow {
     }
     header: Rectangle {
         height: win.width<1650?82:44
-        color: (backend.lightTheme ? "#f6f8fc" : "#1d2025")
+        color: Theme.color("surface",backend.lightTheme)
         GridLayout {
             anchors.fill:parent;anchors.leftMargin:8;anchors.rightMargin:5;anchors.topMargin:3;anchors.bottomMargin:3;columns:win.width<1650?1:2;columnSpacing:8;rowSpacing:3
             RowLayout {
@@ -500,7 +501,12 @@ ApplicationWindow {
         }
     }
 
+    Timer { id: pageFadeTimer; interval: 90; repeat: false; onTriggered: win.pageOpacity = 1 }
+    Connections { target: win; function onPageChanged() { win.pageOpacity = 0; pageFadeTimer.restart() } }
+
     StackLayout {
+        opacity: win.pageOpacity
+        Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
         anchors.fill: parent
         anchors.margins: win.page===2?8:12
         currentIndex: win.page
@@ -521,7 +527,7 @@ ApplicationWindow {
                     Layout.minimumWidth:420
                     Layout.fillWidth:true
                     Layout.fillHeight: true
-                    color: win.panel; radius: 12; border.color: win.borderColor
+                    color: win.panel; radius: 14; border.color: win.borderColor
                     ScrollView {
                         id:productionScroll
                         anchors.fill: parent
@@ -687,7 +693,7 @@ ApplicationWindow {
                                 StudioCheckBox { id: textCensor; text: "Цензура текста субтитров"; checked: true; Layout.columnSpan: 2 }
                                 StudioCheckBox { id: refreshAnalysis; text: "Повторить анализ без кеша"; Layout.columnSpan: 2 }
                             }
-                            Hint { id: validation; Layout.fillWidth: true; visible: text.length > 0; color: (backend.lightTheme ? "#87500c" : "#e8b17b"); text: "" }
+                            Hint { id: validation; Layout.fillWidth: true; visible: text.length > 0; color: (Theme.color("warning",backend.lightTheme)); text: "" }
                             ActionButton {
                                 Layout.fillWidth: true
                                 help:"Запускает полный цикл: анализ исходника, поиск и отбор эпизодов, монтаж, обработку звука и экспорт готовых файлов."
@@ -731,7 +737,7 @@ ApplicationWindow {
                     Layout.minimumWidth: 420
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    color: win.panel; radius: 12; border.color: win.borderColor
+                    color: win.panel; radius: 14; border.color: win.borderColor
                     ColumnLayout {
                         anchors.fill: parent
                         anchors.margins: 12
@@ -742,7 +748,7 @@ ApplicationWindow {
                             RowLayout{anchors.fill:parent;anchors.margins:12;ColumnLayout{Layout.fillWidth:true;Hint{text:"Будет создано";color:(backend.lightTheme ? "#4a566a" : "#b4cae5")}StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;font.bold:true;text:(output.currentIndex!==0?"Видео до "+minutes.value+" мин":"")+(output.currentIndex===2?" + ":"")+(output.currentIndex!==1?count.value+" Shorts":"")+" · "+resolution.currentText}}
                                 ActionButton{text:"Собрать нарезку";primary:true;enabled:launchProduction.enabled;onClicked:launchProduction.clicked()}}
                         }
-                        Hint{Layout.fillWidth:true;text:backend.connected?"Анализ и экспорт выполняются автоматически.":"Движок недоступен. "+backend.notice;color:backend.connected?win.muted:(backend.lightTheme ? "#87500c" : "#e8b17b")}
+                        Hint{Layout.fillWidth:true;text:backend.connected?"Анализ и экспорт выполняются автоматически.":"Движок недоступен. "+backend.notice;color:backend.connected?win.muted:(Theme.color("warning",backend.lightTheme))}
                         RowLayout{Layout.fillWidth:true;Repeater{model:["Все","В работе","Готово"];delegate:ChoiceButton{required property int index;required property string modelData;selected:win.productionFilter===index;text:modelData+" "+(index===0?win.productionJobs.length:win.productionJobs.filter(j=>index===1?["running","queued"].includes(j.status):j.status==="completed").length);onClicked:win.productionFilter=index}}}
                         Rectangle{Layout.fillWidth:true;implicitHeight:145;visible:win.visibleJobs.length===0;color:backend.lightTheme?"#e8edf4":"#232833";border.color:win.borderColor;radius:6
                             ColumnLayout{anchors.centerIn:parent;width:parent.width-24;StudioLabel{Layout.alignment:Qt.AlignHCenter;text:"▶";font.pixelSize:24;color:win.accent}StudioLabel{Layout.alignment:Qt.AlignHCenter;text:win.productionFilter===1?"Нет активных задач":win.productionFilter===2?"Пока нет готовых видео":"Здесь будут готовые видео";font.bold:true}Hint{Layout.fillWidth:true;horizontalAlignment:Text.AlignHCenter;text:"Запустите новую нарезку или откройте медиатеку."}}}
@@ -755,7 +761,7 @@ ApplicationWindow {
             }
         }
         Rectangle {
-            color: win.panel; radius: 12; border.color: win.borderColor
+            color: win.panel; radius: 14; border.color: win.borderColor
             ColumnLayout {
                 anchors.fill: parent; anchors.margins: 20; spacing: 12
                 RowLayout {
@@ -786,7 +792,7 @@ ApplicationWindow {
                                         RowLayout{Layout.fillWidth:true
                                             Rectangle{Layout.preferredWidth:76;Layout.preferredHeight:45;radius:4;color:"#171b21";clip:true;Image{id:sourceThumb;anchors.fill:parent;source:!!sourceCard.modelData.local_path&&sourceCard.modelData.kind!=="editor_audio"?backend.thumbnailUrl(sourceCard.modelData.id):"";fillMode:Image.PreserveAspectFit;asynchronous:true;cache:true;visible:status===Image.Ready}Image{anchors.centerIn:parent;width:20;height:20;source:win.iconUrl(sourceCard.modelData.kind==="editor_audio"?"audio":sourceCard.modelData.kind==="vod"?"radio":"film","#a1a9b5");visible:sourceThumb.status!==Image.Ready}}
                                             ColumnLayout{Layout.fillWidth:true;spacing:2;StudioLabel{text:sourceCard.modelData.name||sourceCard.modelData.id;Layout.fillWidth:true;elide:Text.ElideRight;font.bold:true}Hint{text:win.sourceMeta(sourceCard.modelData);Layout.fillWidth:true;elide:Text.ElideRight}}
-                                            StudioLabel{text:win.sourceStatus(sourceCard.modelData);font.pixelSize:11;color:sourceCard.modelData.status==="ready"?(backend.lightTheme?"#23734c":"#7ed4b0"):win.muted}
+                                            StudioLabel{text:win.sourceStatus(sourceCard.modelData);font.pixelSize:11;color:sourceCard.modelData.status==="ready"?(Theme.color("success",backend.lightTheme)):win.muted}
                                         }
                                         RowLayout{Layout.fillWidth:true;spacing:4
                                             ActionButton{text:"Открыть";glyph:"play";enabled:!!sourceCard.modelData.local_path&&sourceCard.modelData.kind!=="editor_image";onClicked:win.showPreview(sourceCard.modelData.id,sourceCard.modelData.name,false)}
@@ -823,7 +829,7 @@ ApplicationWindow {
             }
         }
         Rectangle {
-            color: win.panel; radius: 12; border.color: win.borderColor
+            color: win.panel; radius: 14; border.color: win.borderColor
             ColumnLayout {
                 anchors.fill: parent; anchors.margins: 18; spacing: 10
                 RowLayout {
@@ -853,7 +859,7 @@ ApplicationWindow {
                     Layout.fillWidth:true; Layout.fillHeight:true; Layout.minimumHeight:125;visible:!win.timelineExpanded&&!win.batchMode
                     spacing:8
                     Rectangle {
-                        visible:win.editorMediaVisible;Layout.preferredWidth:Math.min(win.mediaWidth,win.width*.30);Layout.minimumWidth:170;Layout.fillHeight:true;color:(backend.lightTheme ? "#e8edf4" : "#1a1e26");border.color:win.borderColor;radius:5
+                        visible:win.editorMediaVisible;Layout.preferredWidth:Math.min(win.mediaWidth,win.width*.30);Layout.minimumWidth:170;Layout.fillHeight:true;color:(Theme.color("surface",backend.lightTheme));border.color:win.borderColor;radius:5
                         ColumnLayout{anchors.fill:parent;anchors.margins:8;spacing:8
                             RowLayout{StudioLabel{text:"Медиабраузер";font.bold:true;Layout.fillWidth:true}ActionButton{text:"+";enabled:backend.connected&&!backend.busy;onClicked:editorTimeline.openImport()}}
                             RowLayout{Layout.fillWidth:true;ChoiceButton{text:"Файлы";selected:win.mediaTab===0;onClicked:win.mediaTab=0}ChoiceButton{text:"Моменты";selected:win.mediaTab===1;onClicked:{win.mediaTab=1;if(win.momentSource)backend.loadMoments(win.momentSource)}}}
@@ -862,7 +868,7 @@ ApplicationWindow {
                             ListView{visible:win.mediaTab===0;Layout.fillWidth:true;Layout.fillHeight:true;clip:true;spacing:4;model:backend.sources.filter(s=>s.local_path&&s.duration>0&&String(s.name||"").toLowerCase().includes(win.mediaSearch.toLowerCase()))
                                 delegate:Rectangle{
                                     id:mediaTile
-                                    required property var modelData;width:ListView.view.width;height:94;color:(backend.lightTheme ? "#edf1f7" : "#272e38");radius:4
+                                    required property var modelData;width:ListView.view.width;height:94;color:(Theme.color("raised",backend.lightTheme));radius:4
                                     ColumnLayout{anchors.fill:parent;anchors.margins:5
                                         RowLayout{Layout.fillWidth:true;Image{Layout.preferredWidth:60;Layout.preferredHeight:36;source:mediaTile.modelData.kind==="editor_audio"?"":backend.thumbnailUrl(mediaTile.modelData.id);fillMode:Image.PreserveAspectFit;asynchronous:true;cache:true}
                                         StudioLabel{id:dragTitle;Layout.fillWidth:true;text:mediaTile.modelData.name||mediaTile.modelData.id;elide:Text.ElideRight
@@ -876,7 +882,7 @@ ApplicationWindow {
                                 }
                             }
                             ListView{visible:win.mediaTab===1;Layout.fillWidth:true;Layout.fillHeight:true;clip:true;spacing:4;model:backend.moments
-                                delegate:Rectangle{required property var modelData;width:ListView.view.width;height:88;radius:4;color:(backend.lightTheme ? "#edf1f7" : "#272e38")
+                                delegate:Rectangle{required property var modelData;width:ListView.view.width;height:88;radius:4;color:(Theme.color("raised",backend.lightTheme))
                                     ColumnLayout{anchors.fill:parent;anchors.margins:5
                                         StudioLabel{Layout.fillWidth:true;text:modelData.title||"Момент";elide:Text.ElideRight}
                                         Hint{text:win.timecode(modelData.start*1000)+" – "+win.timecode(modelData.end*1000)+" · "+Math.round(modelData.score||0)}
@@ -891,12 +897,12 @@ ApplicationWindow {
                         }
                     }
                     Rectangle{
-                        visible:win.editorMediaVisible;Layout.preferredWidth:5;Layout.fillHeight:true;color:resizeLeft.containsMouse?(backend.lightTheme ? "#2864af" : "#80adf7"):(backend.lightTheme ? "#c6cfdd" : "#343b45");radius:2
+                        visible:win.editorMediaVisible;Layout.preferredWidth:5;Layout.fillHeight:true;color:resizeLeft.containsMouse?(Theme.color("accent",backend.lightTheme)):(Theme.color("border",backend.lightTheme));radius:2
                         MouseArea{id:resizeLeft;anchors.fill:parent;hoverEnabled:true;cursorShape:Qt.SplitHCursor;property real origin:0;property real initial:0;onPressed:mouse=>{origin=mapToItem(win.contentItem,mouse.x,mouse.y).x;initial=win.mediaWidth}onPositionChanged:mouse=>{if(pressed)win.mediaWidth=Math.max(170,Math.min(win.width*.30,initial+mapToItem(win.contentItem,mouse.x,mouse.y).x-origin))}}
                     }
                     Rectangle {
                         Layout.fillWidth: true; Layout.fillHeight: true
-                        color: "#101216"; radius: 8; clip:true
+                        color: Theme.color("window",backend.lightTheme); radius: 10; clip:true
                         VideoOutput { id: video; anchors.fill: parent; anchors.margins: 8; fillMode: VideoOutput.PreserveAspectFit; visible:!win.compositionMode }
                         ColumnLayout{anchors.centerIn:parent;visible:(!win.previewId&&!win.compositionMode)||(win.compositionMode&&editorTimeline.duration===0)
                             StudioLabel{Layout.alignment:Qt.AlignHCenter;text:"Видео";font.pixelSize:28;color:win.muted}
@@ -911,12 +917,12 @@ ApplicationWindow {
                         }
                     }
                     Rectangle{
-                        visible:win.editorInspectorVisible;Layout.preferredWidth:5;Layout.fillHeight:true;color:resizeRight.containsMouse?(backend.lightTheme ? "#2864af" : "#80adf7"):(backend.lightTheme ? "#c6cfdd" : "#343b45");radius:2
+                        visible:win.editorInspectorVisible;Layout.preferredWidth:5;Layout.fillHeight:true;color:resizeRight.containsMouse?(Theme.color("accent",backend.lightTheme)):(Theme.color("border",backend.lightTheme));radius:2
                         MouseArea{id:resizeRight;anchors.fill:parent;hoverEnabled:true;cursorShape:Qt.SplitHCursor;property real origin:0;property real initial:0;onPressed:mouse=>{origin=mapToItem(win.contentItem,mouse.x,mouse.y).x;initial=win.inspectorWidth}onPositionChanged:mouse=>{if(pressed)win.inspectorWidth=Math.max(230,Math.min(win.width*.35,initial+origin-mapToItem(win.contentItem,mouse.x,mouse.y).x))}}
                     }
                     Rectangle {
                         visible:win.editorInspectorVisible;Layout.preferredWidth:Math.min(win.inspectorWidth,win.width*.35);Layout.minimumWidth:230; Layout.fillHeight:true
-                        color:win.panel;radius:8;border.color:win.borderColor
+                        color:win.panel;radius:10;border.color:win.borderColor
                         ColumnLayout {
                             anchors.fill:parent;anchors.margins:4;spacing:4
                             RowLayout {
@@ -965,9 +971,9 @@ ApplicationWindow {
                     StudioLabel { text:win.timecode(editorTimeline.duration*1000) }
                     Hint { text:editorTimeline.projectFps+" FPS · черновой звук" }
                 }
-                Hint { Layout.fillWidth: true; color: (backend.lightTheme ? "#87500c" : "#e8b17b"); visible: !win.batchMode && !win.compositionMode && player.error !== MediaPlayer.NoError; text: player.errorString }
+                Hint { Layout.fillWidth: true; color: (Theme.color("warning",backend.lightTheme)); visible: !win.batchMode && !win.compositionMode && player.error !== MediaPlayer.NoError; text: player.errorString }
                 Rectangle{
-                    visible:!win.batchMode&&!win.timelineExpanded;Layout.fillWidth:true;Layout.preferredHeight:6;color:resizeTimeline.containsMouse?(backend.lightTheme ? "#2864af" : "#80adf7"):(backend.lightTheme ? "#c6cfdd" : "#343b45");radius:2
+                    visible:!win.batchMode&&!win.timelineExpanded;Layout.fillWidth:true;Layout.preferredHeight:6;color:resizeTimeline.containsMouse?(Theme.color("accent",backend.lightTheme)):(Theme.color("border",backend.lightTheme));radius:2
                     MouseArea{id:resizeTimeline;anchors.fill:parent;hoverEnabled:true;cursorShape:Qt.SplitVCursor;property real origin:0;property real initial:0;onPressed:mouse=>{origin=mapToItem(win.contentItem,mouse.x,mouse.y).y;initial=win.timelineRatio}onPositionChanged:mouse=>{if(pressed)win.timelineRatio=Math.max(.22,Math.min(.62,initial+(origin-mapToItem(win.contentItem,mouse.x,mouse.y).y)/win.height))}}
                 }
                 Timeline {
@@ -1002,7 +1008,7 @@ ApplicationWindow {
             }
         }
         Rectangle {
-            color: win.panel; radius: 12; border.color: win.borderColor
+            color: win.panel; radius: 14; border.color: win.borderColor
             ColumnLayout {
                 anchors.fill: parent; anchors.margins: 20
                 RowLayout {
@@ -1039,12 +1045,12 @@ ApplicationWindow {
         readonly property bool collapsed:!!win.collapsedProduction[modelData.id]
         readonly property bool active:["running","queued"].includes(modelData.status)
         readonly property int stage:modelData.status==="completed"?3:modelData.status==="queued"?-1:modelData.production_selection?2:win.taskPercent(modelData.progress)>=70?1:0
-        height:jobBody.implicitHeight+18;radius:7;color:backend.lightTheme?"#edf1f7":"#282d34";border.color:win.borderColor
+        height:jobBody.implicitHeight+18;radius:7;color:Theme.color("raised",backend.lightTheme);border.color:win.borderColor
         ColumnLayout{id:jobBody;anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top;anchors.margins:9;spacing:7
             RowLayout{Layout.fillWidth:true
                 ActionButton{text:jobCard.collapsed?"▸":"▾";help:jobCard.collapsed?"Развернуть работу":"Свернуть работу";onClicked:win.toggleProduction(jobCard.modelData.id)}
                 ColumnLayout{Layout.fillWidth:true;spacing:2;StudioLabel{text:win.jobTitle(jobCard.modelData);font.bold:true;Layout.fillWidth:true;elide:Text.ElideRight}Hint{text:(backend.sources.find(s=>s.id===jobCard.modelData.source_id)||{}).name||"Исходник";Layout.fillWidth:true;elide:Text.ElideRight}}
-                StudioLabel{text:win.jobStatus(jobCard.modelData.status);color:jobCard.modelData.status==="completed"?(backend.lightTheme?"#23734c":"#7ed4b0"):jobCard.modelData.status==="failed"?(backend.lightTheme?"#a83232":"#f19999"):win.muted;font.bold:true}
+                StudioLabel{text:win.jobStatus(jobCard.modelData.status);color:jobCard.modelData.status==="completed"?(Theme.color("success",backend.lightTheme)):jobCard.modelData.status==="failed"?(Theme.color("error",backend.lightTheme)):win.muted;font.bold:true}
             }
             ColumnLayout{Layout.fillWidth:true;visible:!jobCard.collapsed;spacing:6
                 RowLayout{Layout.fillWidth:true;visible:jobCard.active||jobCard.modelData.status==="completed";Repeater{model:["Анализ","Отбор","Экспорт","Готово"];delegate:StudioLabel{required property int index;required property string modelData;Layout.fillWidth:true;horizontalAlignment:Text.AlignHCenter;text:modelData;color:index===jobCard.stage?win.accent:win.muted;font.bold:index===jobCard.stage;font.pixelSize:12}}}
@@ -1131,6 +1137,6 @@ ApplicationWindow {
     footer: Rectangle {
         height: 26; color: Theme.color("surface",backend.lightTheme)
         Hint { anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 18; text: backend.notice; width: parent.width - 160; elide: Text.ElideRight; wrapMode: Text.NoWrap }
-        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"0.50.0 Alpha 8.4"}
+        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"0.50.0 Alpha 8.5"}
     }
 }

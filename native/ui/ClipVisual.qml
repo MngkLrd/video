@@ -1,5 +1,6 @@
 import QtQuick
 import "PreviewMath.js" as PreviewMath
+import "StudioTheme.js" as Theme
 
 Item{
     id:root
@@ -33,7 +34,8 @@ Item{
     onSourceIdChanged:{requestWave();tiles=[];scheduleTiles()}
     Component.onCompleted:{requestWave();scheduleTiles()}
     Repeater{model:root.tiles
-        delegate:Image{required property var modelData;x:modelData.x;width:modelData.w;height:root.height;visible:root.active&&root.showThumbnail;source:visible?backend.thumbnailUrlAt(root.sourceId,modelData.t):"";sourceSize.width:Math.min(160,Math.max(1,Math.ceil(width)));sourceSize.height:Math.min(90,Math.max(1,Math.ceil(height)));fillMode:Image.PreserveAspectCrop;asynchronous:true;cache:true;opacity:.68}
+        delegate:Image{required property var modelData;x:modelData.x;width:modelData.w;height:root.height;visible:root.active&&root.showThumbnail;source:visible?backend.thumbnailUrlAt(root.sourceId,modelData.t):"";sourceSize.width:Math.min(160,Math.max(1,Math.ceil(width)));sourceSize.height:Math.min(90,Math.max(1,Math.ceil(height)));fillMode:Image.PreserveAspectCrop;asynchronous:true;cache:true;opacity: status === Image.Ready ? 0.78 : 0
+            Behavior on opacity{NumberAnimation{duration:180;easing.type:Easing.OutCubic}}}
     }
     Canvas{
         id:wave
@@ -48,12 +50,12 @@ Item{
             let bins=root.waveData.bins||[],duration=Number(root.waveData.duration||0)
             if(!bins.length||!duration||width<=0||height<=0)return
             let count=Math.min(900,Math.max(1,Math.floor(width/2))),step=width/count
-            ctx.fillStyle=root.video?"#b5d7fa":"#b3eed3"
+            ctx.fillStyle=Theme.trackColor(root.video?"video":"audio",0,backend.lightTheme)
             for(let i=0;i<count;i++){
                 let a=Math.floor((root.fromSeconds+(root.toSeconds-root.fromSeconds)*(x+i*step)/Math.max(1,root.width))/duration*bins.length)
                 let b=Math.ceil((root.fromSeconds+(root.toSeconds-root.fromSeconds)*(x+(i+1)*step)/Math.max(1,root.width))/duration*bins.length)
                 let peak=0;for(let j=Math.max(0,a);j<Math.min(bins.length,Math.max(a+1,b));j++)peak=Math.max(peak,Number(bins[j])||0)
-                let h=Math.max(1,Math.min(height,peak*height));ctx.fillRect(i*step,(height-h)/2,Math.max(1,step-1),h)
+                let h=Math.max(1,Math.min(height,peak*height));ctx.globalAlpha=.18;ctx.fillRect(i*step,(height-h)/2,Math.max(1,step),h);ctx.globalAlpha=.92;ctx.fillRect(i*step,(height-h)/2,Math.max(1,step-1),h)
             }
         }
         Connections{target:root;function onWaveDataChanged(){wave.requestPaint()}function onFromSecondsChanged(){wave.requestPaint()}function onToSecondsChanged(){wave.requestPaint()}}

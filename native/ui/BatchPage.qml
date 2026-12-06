@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs
+import "StudioTheme.js" as Theme
 Rectangle{
     id:root
     signal backToEditor()
@@ -54,7 +55,7 @@ Rectangle{
         onAccepted:root.savePreset(update)
         ColumnLayout{width:360;StudioField{id:presetName;Layout.fillWidth:true;placeholderText:"Название";maximumLength:40}StudioCheckBox{id:sourceScope;text:"Для выбранного источника";enabled:!web.checked&&!savePresetDialog.update&&!!src.currentValue}StudioCheckBox{id:makeDefault;text:"По умолчанию"}}
     }
-    color:(backend.lightTheme ? "#ffffff" : "#20242b");radius:6;border.color:(backend.lightTheme ? "#c6cfdd" : "#343b45")
+    color:(Theme.color("panel",backend.lightTheme));radius:6;border.color:(Theme.color("border",backend.lightTheme))
     FileDialog{id:importFile;title:"Добавить видео";nameFilters:["Видео (*.mp4 *.mkv *.mov *.webm *.avi *.ts)"];onAccepted:backend.importLocal(selectedFile)}
     ColumnLayout{anchors.fill:parent;anchors.margins:16;spacing:12
         RowLayout{Layout.fillWidth:true;StudioLabel{text:"Пакетная нарезка";font.pixelSize:22;font.bold:true;Layout.fillWidth:true}StudioButton{text:"Редактор";onClicked:root.backToEditor()}}
@@ -90,7 +91,7 @@ Rectangle{
         }
         StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;visible:root.planNotice!=="";text:root.planNotice+(root.planKey&&root.planKey!==root.currentPlanKey?" · параметры изменились, пересчитайте":"")}
         ListView{Layout.fillWidth:true;Layout.preferredHeight:Math.min(96,contentHeight);visible:root.planValid;clip:true;model:root.planValid?root.planRanges:[];delegate:StudioLabel{required property var modelData;required property int index;width:ListView.view.width;text:(index+1)+". "+root.seconds(modelData.start)+" – "+root.seconds(modelData.end);font.pixelSize:12}}
-        StudioLabel{id:status;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:(backend.lightTheme ? "#4a566a" : "#a1a9b5");text:backend.notice}
+        StudioLabel{id:status;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:(Theme.color("muted",backend.lightTheme));text:backend.notice}
         ListView{Layout.fillWidth:true;Layout.fillHeight:true;clip:true;model:backend.jobs.filter(j=>j.kind==="segment_batch");delegate:RowLayout{required property var modelData;width:ListView.view.width;StudioLabel{Layout.fillWidth:true;text:modelData.message||modelData.status||"";elide:Text.ElideRight}ProgressBar{from:0;to:100;value:Number(modelData.progress||0)}StudioButton{text:"Папка";enabled:modelData.status==="completed";onClicked:backend.openFolder("job",modelData.id)}StudioButton{text:"Отмена";enabled:["queued","running"].includes(modelData.status);onClicked:backend.cancel(modelData.id)}}}
     }
 }

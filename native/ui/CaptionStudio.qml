@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs
+import "StudioTheme.js" as Theme
 
 ScrollView {
     id:root
@@ -62,7 +63,7 @@ ScrollView {
             StudioButton {text:"Распознать";enabled:backend.connected&&!root.timeline.speechToken&&root.timeline.duration>0;onClicked:root.timeline.requestSpeech("captions",whisper.currentText)}
             StudioButton {text:"Автоцензура";enabled:backend.connected&&!root.timeline.speechToken&&root.timeline.duration>0;onClicked:root.timeline.requestSpeech("censor",whisper.currentText)}
         }
-        StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:root.timeline.speechStatus||"Whisper анализирует аудиомикс проекта.";color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
+        StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:root.timeline.speechStatus||"Whisper анализирует аудиомикс проекта.";color:(Theme.color("muted",backend.lightTheme))}
         StudioButton {text:"Отменить анализ";visible:!!root.timeline.speechJob;onClicked:backend.cancel(root.timeline.speechJob)}
         RowLayout{
             StudioButton {text:"Импорт SRT";enabled:root.timeline.duration>0;onClicked:(root.timeline.subtitles.cues||[]).length?replaceSrt.open():srtImport.open()}
@@ -119,7 +120,7 @@ ScrollView {
                 width:ListView.view.width
                 ColumnLayout{
                     Layout.fillWidth:true
-                    StudioLabel{text:modelData.cue.start.toFixed(2)+"–"+modelData.cue.end.toFixed(2)+" с";font.pixelSize:11;color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
+                    StudioLabel{text:modelData.cue.start.toFixed(2)+"–"+modelData.cue.end.toFixed(2)+" с";font.pixelSize:11;color:(Theme.color("muted",backend.lightTheme))}
                     StudioLabel{text:modelData.cue.text;Layout.fillWidth:true;elide:Text.ElideRight}
                 }
                 StudioButton {text:"К реплике";onClicked:{root.timeline.pauseRequested();root.timeline.cursor=Math.min(root.timeline.duration,root.timeline.frame(modelData.cue.start))}}

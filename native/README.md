@@ -1,4 +1,4 @@
-# Clipper Native — 0.50.0 alpha 8.4
+# Clipper Native — 0.50.0 alpha 8.5
 
 Restores production source/output cards, duration presets, job filters, results actions, editor media browser and tool tabs, expanded timeline controls, source in/out trim, real highlight browser, drag-to-track and a full AI component dashboard. Native loopback HTTP bypasses system proxies and records diagnostics. Restores global adjustment/effects tracks with static masks, including native draft preview and existing FFmpeg export. Full feature parity and exact mask-keyframe preview are not claimed.
 
@@ -149,8 +149,6 @@ The backend treats a new manual preview for the same source as a replacement: qu
 Focused tests cover queued/running replacement, preservation of ordinary Smart Reframing conflict protection, and isolation between sources. CI build and QML startup smoke do not prove physical webcam capture or a real Twitch preview; those still require a Windows user-session check.
 
 
-## Alpha 8.4 — QML startup and unified dark controls
+## Alpha 8.5 — monochrome studio redesign
 
-Fixed the nested DoubleValidator binding in the manual webcam dialog that prevented QML from loading. Added a shared dark/light theme palette for the Native window and the core controls. Buttons, combo boxes and their popup delegates, text fields, checkboxes, spin boxes, labels and modal surfaces now use the same palette, focus/hover/disabled states, corner radii and control sizing. Main window surfaces and the webcam crop preview consume the same tokens.
-
-This is a shared-control and main-window visual pass, not a claim that every individual screen has received a pixel-by-pixel redesign. QML startup and generated screenshots must pass before the package is considered ready. Physical webcam behavior still requires a Windows user-session test.
+Rebuilt the Native visual system around a premium black/graphite/white palette. The workspace shell, production, editor, AI, analysis, batch, Live Scout, settings, subtitle tools and shared controls use consistent monochrome surfaces, typography, spacing, focus/hover/disabled states and restrained transitions. Added fade between workspace pages, animated control feedback and modal/popup transitions. Timeline media data keeps high-contrast semantic colors: graphite video, violet/pink audio, orange effects, yellow subtitle markers and red censorship intervals; waveform and peak meters use matching signal colors. These saturated colors are reserved for media information, not primary navigation or buttons. Existing editing, production and AI logic is retained. Visual QA still requires review of generated Windows screenshots and real-user interaction.

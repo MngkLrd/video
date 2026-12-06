@@ -2,12 +2,13 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs
+import "StudioTheme.js" as Theme
 
 Rectangle {
     id:root
     property bool active:false
     signal resetLayoutRequested()
-    color:(backend.lightTheme ? "#ffffff" : "#20242b");radius:12;border.color:(backend.lightTheme ? "#c6cfdd" : "#343b45")
+    color:(Theme.color("panel",backend.lightTheme));radius:12;border.color:(Theme.color("border",backend.lightTheme))
     function apply(){
         let p=backend.settings;if(!p.output_dir)return
         folder.text=p.output_dir
@@ -29,7 +30,7 @@ Rectangle {
             RowLayout{Layout.fillWidth:true;StudioLabel{text:"Тема оформления";Layout.fillWidth:true}StudioCombo{model:["Тёмная","Светлая"];currentIndex:backend.lightTheme?1:0;onActivated:backend.saveUiPreferences({theme:currentIndex?"light":"dark"})}}
             StudioButton{text:"Сбросить размеры панелей";onClicked:root.resetLayoutRequested()}
             StudioLabel{text:"Экспорт";font.bold:true;font.pixelSize:17}
-            StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Кодирование: Auto / NVIDIA NVENC / AMD AMF / Intel Quick Sync / CPU. Выбор доступен в настройках создания видео. Движок проверяет доступность кодировщика и при необходимости использует CPU.";font.pixelSize:12;color:backend.lightTheme?"#4a566a":"#a1a9b5"}
+            StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Кодирование: Auto / NVIDIA NVENC / AMD AMF / Intel Quick Sync / CPU. Выбор доступен в настройках создания видео. Движок проверяет доступность кодировщика и при необходимости использует CPU.";font.pixelSize:12;color:Theme.color("muted",backend.lightTheme)}
             RowLayout{
                 Layout.fillWidth:true
                 StudioField{id:folder;Layout.fillWidth:true;placeholderText:"Папка готовых видео";selectByMouse:true}
@@ -60,8 +61,8 @@ Rectangle {
                 StudioButton{text:"Импорт";enabled:backend.connected;onClicked:backend.openFolder("imports","")}
                 StudioButton{text:"Данные и логи";enabled:backend.connected;onClicked:backend.openFolder("data","")}
             }
-            StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Нативный редактор использует отдельный локальный черновик. Старый WebView-редактор не изменён. Последние параметры AI-нарезки сохраняются отдельно от глобальных настроек.";color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
-            StudioLabel{text:"Clipper Native · 0.50.0 Alpha 8.2";color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
+            StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Нативный редактор использует отдельный локальный черновик. Старый WebView-редактор не изменён. Последние параметры AI-нарезки сохраняются отдельно от глобальных настроек.";color:(Theme.color("muted",backend.lightTheme))}
+            StudioLabel{text:"Clipper Native · 0.50.0 Alpha 8.5";color:(Theme.color("muted",backend.lightTheme))}
         }
     }
 }

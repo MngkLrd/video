@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "StudioTheme.js" as Theme
 
 Rectangle {
     id:root
@@ -46,7 +47,7 @@ Rectangle {
     onSessionChanged:if(selectionSession!==String(session.id||"")){selectionSession=String(session.id||"");selectedEvents=[];previewRanges=[];previewKey="";previewBusy=false;pendingKey="";requestedKey="";eventSearch="";eventFilter=0;offset.text="";vod.text=session.vod_url||""}
     Connections{target:backend;function onLiveRecoveryPreview(token,result,error){if(token!==root.pendingKey)return;root.previewBusy=false;root.previewKey=error?"":root.requestedKey;root.previewRanges=error?[]:(result.ranges||[]);root.previewNotice=error||("Диапазонов: "+root.previewRanges.length+" · "+root.secs((result.summary||{}).duration_seconds))}}
     Shortcut{sequence:"Ctrl+M";enabled:root.active&&root.capturing&&!root.busy&&root.summary.telemetry_health==="healthy";onActivated:root.mark()}
-    color:(backend.lightTheme ? "#ffffff" : "#202329");radius:12;border.color:(backend.lightTheme ? "#c6cfdd" : "#343941")
+    color:(Theme.color("panel",backend.lightTheme));radius:12;border.color:(Theme.color("border",backend.lightTheme))
     function secs(n){n=Math.max(0,Math.floor(Number(n)||0));return Math.floor(n/3600)+":"+String(Math.floor(n/60)%60).padStart(2,"0")+":"+String(n%60).padStart(2,"0")}
     function recovery(){
         let p={playback_delay_seconds:delay.value,min_score:threshold.value,max_total_seconds:budget.value*60,max_segments:segmentLimit.value,extra_handle_seconds:handle.value,merge_gap_seconds:mergeGap.value}
@@ -62,12 +63,12 @@ Rectangle {
             Layout.fillWidth:true
             StudioLabel{text:"Live Scout";font.pixelSize:23;font.bold:true}
             Item{Layout.fillWidth:true}
-            StudioLabel{text:backend.liveBrowser.running?"Chromium открыт":"Chromium не запущен";color:backend.liveBrowser.running?(backend.lightTheme ? "#23734c" : "#62d6c6"):(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
+            StudioLabel{text:backend.liveBrowser.running?"Chromium открыт":"Chromium не запущен";color:backend.liveBrowser.running?(backend.lightTheme ? "#23734c" : "#62d6c6"):(Theme.color("muted",backend.lightTheme))}
             StudioButton{text:"Обновить";onClicked:{backend.refreshLive();backend.refreshLiveCapabilities()}}
         }
-        StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Захват и анализ выбранной Twitch-вкладки выполняются существующим расширением в отдельном Chromium. Откройте эфир, затем выберите вкладку в панели захвата.";color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
-        RowLayout{Layout.fillWidth:true;StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Захват: "+root.healthText(root.summary.telemetry_health)+" · "+(root.session.capture_tab_title||"Вкладка не выбрана")+" · "+(root.summary.telemetry_age_seconds!=null?root.summary.telemetry_age_seconds+" с с последнего пакета":"нет данных");color:root.summary.telemetry_health==="lost"?(backend.lightTheme ? "#87500c" : "#e8b17b"):(backend.lightTheme ? "#4a566a" : "#a1a9b5")}StudioButton{text:"Установить Chromium";visible:root.caps.playwright_chromium_installed===false;enabled:backend.connected&&!backend.busy;onClicked:backend.installComponent("browser","")}}
-        StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:root.captureHint();color:root.summary.telemetry_health==="lost"?(backend.lightTheme?"#a83232":"#f19999"):(backend.lightTheme?"#4a566a":"#a1a9b5")}
+        StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Захват и анализ выбранной Twitch-вкладки выполняются существующим расширением в отдельном Chromium. Откройте эфир, затем выберите вкладку в панели захвата.";color:(Theme.color("muted",backend.lightTheme))}
+        RowLayout{Layout.fillWidth:true;StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Захват: "+root.healthText(root.summary.telemetry_health)+" · "+(root.session.capture_tab_title||"Вкладка не выбрана")+" · "+(root.summary.telemetry_age_seconds!=null?root.summary.telemetry_age_seconds+" с с последнего пакета":"нет данных");color:root.summary.telemetry_health==="lost"?(Theme.color("warning",backend.lightTheme)):(Theme.color("muted",backend.lightTheme))}StudioButton{text:"Установить Chromium";visible:root.caps.playwright_chromium_installed===false;enabled:backend.connected&&!backend.busy;onClicked:backend.installComponent("browser","")}}
+        StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:root.captureHint();color:root.summary.telemetry_health==="lost"?(Theme.color("error",backend.lightTheme)):(Theme.color("muted",backend.lightTheme))}
         RowLayout{
             Layout.fillWidth:true
             StudioField{id:channel;Layout.fillWidth:true;placeholderText:"Логин Twitch (без URL)";help:"Введи имя Twitch-канала без ссылки. Live Scout будет искать эфир этого канала.";maximumLength:25}
@@ -90,17 +91,17 @@ Rectangle {
                     required property var modelData
                     Layout.fillWidth:true;Layout.preferredHeight:65;color:(backend.lightTheme ? "#e8edf4" : "#171b21");radius:7
                     Column{anchors.centerIn:parent;spacing:4
-                        StudioLabel{text:modelData.k;color:(backend.lightTheme ? "#4a566a" : "#a1a9b5");font.pixelSize:12}
+                        StudioLabel{text:modelData.k;color:(Theme.color("muted",backend.lightTheme));font.pixelSize:12}
                         StudioLabel{text:modelData.v;font.pixelSize:18;font.bold:true}
                     }
                 }
             }
         }
-        RowLayout{Layout.fillWidth:true;StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Аудио: "+(root.summary.telemetry_health==="healthy"?(Number(root.signalsData.audio_rms||0)>.0001?"сигнал":"тишина / нет аудио"):"нет свежих данных")+"  |  Чат OCR: "+(root.caps.chat_ocr===true?(root.session.chat_messages||0)+" сообщений":root.caps.chat_ocr===false?"недоступен":"не проверен")+"  |  Аудиоотпечатки: "+(root.fingerprints.usable_count||0);color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}StudioLabel{text:"Без live ASR / LLM";color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}}
+        RowLayout{Layout.fillWidth:true;StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Аудио: "+(root.summary.telemetry_health==="healthy"?(Number(root.signalsData.audio_rms||0)>.0001?"сигнал":"тишина / нет аудио"):"нет свежих данных")+"  |  Чат OCR: "+(root.caps.chat_ocr===true?(root.session.chat_messages||0)+" сообщений":root.caps.chat_ocr===false?"недоступен":"не проверен")+"  |  Аудиоотпечатки: "+(root.fingerprints.usable_count||0);color:(Theme.color("muted",backend.lightTheme))}StudioLabel{text:"Без live ASR / LLM";color:(Theme.color("muted",backend.lightTheme))}}
         SplitView{
             Layout.fillWidth:true;Layout.fillHeight:true
             Rectangle{
-                SplitView.fillWidth:true;color:(backend.lightTheme ? "#e8edf4" : "#191c21");radius:8
+                SplitView.fillWidth:true;color:(Theme.color("surface",backend.lightTheme));radius:8
                 ColumnLayout{
                     anchors.fill:parent;anchors.margins:12;spacing:8
                     StudioLabel{text:"Интересные моменты ("+(root.detail.events||[]).length+")";font.bold:true;font.pixelSize:17}
@@ -122,14 +123,14 @@ Rectangle {
                         delegate:Rectangle{
                             required property var modelData
                             id:eventTile
-                            width:ListView.view.width;height:Math.max(82,eventBody.implicitHeight+14);color:modelData.kind==="manual_marker"?(backend.lightTheme ? "#dce8fa" : "#314862"):(backend.lightTheme ? "#edf1f7" : "#292e35");radius:6
+                            width:ListView.view.width;height:Math.max(82,eventBody.implicitHeight+14);color:modelData.kind==="manual_marker"?(Theme.color("selected",backend.lightTheme)):(Theme.color("raised",backend.lightTheme));radius:6
                             RowLayout{anchors.fill:parent;anchors.margins:7
                                 StudioCheckBox{visible:onlySelected.checked;enabled:!root.capturing&&eventTile.modelData.status==="candidate";checked:root.selectedEvents.includes(eventTile.modelData.id);onClicked:root.selectEvent(eventTile.modelData.id,checked)}
                                 ColumnLayout{id:eventBody;Layout.fillWidth:true
                                     StudioLabel{text:root.eventTitle(eventTile.modelData)+" · "+(eventTile.modelData.kind==="manual_marker"?"Ручное":Math.round(eventTile.modelData.score||0)+"/100");Layout.fillWidth:true;elide:Text.ElideRight;font.bold:true}
-                                    StudioLabel{text:root.secs(eventTile.modelData.start_sec||0)+" – "+root.secs(eventTile.modelData.end_sec||0);color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
-                                    StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:root.proof(eventTile.modelData.evidence||{});color:(backend.lightTheme ? "#4a566a" : "#b9c5d5");font.pixelSize:11}
-                                    StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:root.breakdown(eventTile.modelData);visible:text!=="";color:backend.lightTheme?"#4a566a":"#a1a9b5";font.pixelSize:11}
+                                    StudioLabel{text:root.secs(eventTile.modelData.start_sec||0)+" – "+root.secs(eventTile.modelData.end_sec||0);color:(Theme.color("muted",backend.lightTheme))}
+                                    StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:root.proof(eventTile.modelData.evidence||{});color:(Theme.color("muted",backend.lightTheme));font.pixelSize:11}
+                                    StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:root.breakdown(eventTile.modelData);visible:text!=="";color:Theme.color("muted",backend.lightTheme);font.pixelSize:11}
                                 }
                             }
                         }
@@ -137,13 +138,13 @@ Rectangle {
                 }
             }
             Rectangle {
-                SplitView.preferredWidth:390;SplitView.minimumWidth:300;color:(backend.lightTheme ? "#e8edf4" : "#191c21");radius:8
+                SplitView.preferredWidth:390;SplitView.minimumWidth:300;color:(Theme.color("surface",backend.lightTheme));radius:8
                 ScrollView {
                     id:recoveryScroll;anchors.fill:parent;anchors.margins:12;clip:true;rightPadding:14;ScrollBar.horizontal.policy:ScrollBar.AlwaysOff;contentWidth:availableWidth
                     ColumnLayout{
                         width:recoveryScroll.availableWidth;spacing:9
                         StudioLabel{text:"Восстановление из VOD";font.bold:true;font.pixelSize:17}
-                        StudioLabel{text:root.session.vod_url||"Архив не привязан";Layout.fillWidth:true;wrapMode:Text.WrapAnywhere;color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
+                        StudioLabel{text:root.session.vod_url||"Архив не привязан";Layout.fillWidth:true;wrapMode:Text.WrapAnywhere;color:(Theme.color("muted",backend.lightTheme))}
                         StudioField{id:vod;Layout.fillWidth:true;placeholderText:"https://www.twitch.tv/videos/…";help:"Вставь ссылку на архив Twitch, к которому нужно привязать текущую сессию."}
                         StudioButton{text:"Привязать VOD";Layout.fillWidth:true;enabled:!!root.session.id&&!root.capturing&&!root.busy&&vod.text.trim().length>0;onClicked:backend.liveAction("vod",{url:vod.text.trim()})}
                         GridLayout{
@@ -162,17 +163,17 @@ Rectangle {
                             StudioButton{text:"По аудиоотпечаткам";Layout.fillWidth:true;enabled:!!root.session.alignment&&!root.capturing&&!root.busy&&!!(root.detail.fingerprints||{}).available&&!root.syncJob;onClicked:backend.liveAction("fingerprint-align",{radius_seconds:Number(radius.currentText)})}
                         }
                         RowLayout{visible:!!root.syncJob;Layout.fillWidth:true;ProgressBar{Layout.fillWidth:true;from:0;to:100;value:Number((root.syncJob||{}).progress||0)}StudioButton{text:"Отменить";enabled:!!root.syncJob;onClicked:backend.cancel(root.syncJob.id)}}
-                        StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:root.alignment.vod_duration_seconds?"VOD "+root.secs(root.alignment.vod_duration_seconds)+" · Смещение "+Number(root.alignment.offset_seconds||0).toFixed(1)+" с"+(root.alignment.fingerprint_sync?" · Аудиосинхронизация":""):"Сопоставление ещё не выполнено";color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
-                        StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:root.alignmentInfo(root.alignment);font.pixelSize:11;color:backend.lightTheme?"#4a566a":"#a1a9b5"}
+                        StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:root.alignment.vod_duration_seconds?"VOD "+root.secs(root.alignment.vod_duration_seconds)+" · Смещение "+Number(root.alignment.offset_seconds||0).toFixed(1)+" с"+(root.alignment.fingerprint_sync?" · Аудиосинхронизация":""):"Сопоставление ещё не выполнено";color:(Theme.color("muted",backend.lightTheme))}
+                        StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:root.alignmentInfo(root.alignment);font.pixelSize:11;color:Theme.color("muted",backend.lightTheme)}
                         StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Аудиоотпечатки: "+(root.fingerprints.usable_count||0)+" / "+(root.fingerprints.count||0)+(Number.isFinite(root.fingerprints.coverage)?" · покрытие "+Math.round(root.fingerprints.coverage*100)+"%":"");font.pixelSize:11}
                         StudioButton{text:"Рассчитать диапазоны";Layout.fillWidth:true;enabled:!!root.session.alignment&&!root.capturing&&!root.busy&&!root.previewBusy&&!root.syncJob;onClicked:root.preview()}
-                        StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:root.previewNotice+(root.previewKey&&root.previewKey!==root.currentKey?" · параметры изменились, пересчитайте":"");color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
+                        StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:root.previewNotice+(root.previewKey&&root.previewKey!==root.currentKey?" · параметры изменились, пересчитайте":"");color:(Theme.color("muted",backend.lightTheme))}
                         Repeater{model:root.previewValid?root.previewRanges:[];delegate:StudioLabel{required property var modelData;Layout.fillWidth:true;wrapMode:Text.WordWrap;text:root.secs(modelData.start)+" – "+root.secs(modelData.end)+" · "+Math.round(modelData.score||0)+"/100"}}
                         StudioButton{text:"Загрузить рассчитанные моменты";Layout.fillWidth:true;enabled:root.previewValid&&!root.capturing&&!root.busy&&!root.syncJob;onClicked:{let p=root.recovery();if(p){backend.liveAction("recover",p);root.previewKey=""}}}
                     }
                 }
             }
         }
-        StudioLabel{id:notice;text:backend.liveNotice;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
+        StudioLabel{id:notice;text:backend.liveNotice;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:(Theme.color("muted",backend.lightTheme))}
     }
 }
