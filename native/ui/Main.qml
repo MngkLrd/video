@@ -11,7 +11,7 @@ ApplicationWindow {
     height: 900
     minimumWidth: 960
     minimumHeight: 640
-    title: "Clipper · Native 0.50.0 alpha 7.7"
+    title: "Clipper · Native 0.50.0 alpha 7.8"
     color: (backend.lightTheme ? "#e9edf3" : "#15171b")
     palette.window: (backend.lightTheme ? "#e9edf3" : "#15171b")
     palette.windowText: (backend.lightTheme ? "#202a39" : "#e5e8ed")
@@ -44,6 +44,14 @@ ApplicationWindow {
     property bool batchMode:false
     property int analysisTool:0
     property string subtitleExportId:""
+    function prepareEditor(){batchMode=false;timelineExpanded=false;navigate(2)}
+    function openLibrarySource(s){
+        prepareEditor();showPreview(s.id,s.name,false)
+        if(editorTimeline.recoveryPending){editorTimeline.message="Сначала восстановите или отклоните черновик.";return}
+        if(["saved_short","saved_short_unpinned"].includes(s.kind)&&!editorTimeline.emptyProject){editorTimeline.message="Для редактирования мастера сохраните текущий проект и очистите шкалу. Исходник доступен в медиабраузере.";return}
+        editorTimeline.addSource(s,false)
+    }
+    function openResultForEdit(id){prepareEditor();editorTimeline.importResult(id)}
     function openSubtitleEditor(id){if(subtitlePage.dirty&&subtitleExportId!==id){subtitlePage.askSwitch(id);return}subtitleExportId=id;navigate(8)}
     property int productionFilter: 0
     property bool rangeExpanded: false
@@ -212,10 +220,10 @@ ApplicationWindow {
     function uiSmoke(){
         page=0;sourceMode.currentIndex=1;output.currentIndex=0
         let shorts=productionOptions();sourceMode.currentIndex=0;output.currentIndex=1;longMode.currentIndex=1
-        let longOptions=productionOptions();page=2;chooseTool(2);let sound=inspectorMode===1;chooseTool(5);let captionsOk=inspectorMode===2;chooseTool(0)
+        let longOptions=productionOptions();page=2;batchMode=true;timelineExpanded=true;prepareEditor();let editorRouteOk=!batchMode&&!timelineExpanded&&page===2;chooseTool(2);let sound=inspectorMode===1;chooseTool(5);let captionsOk=inspectorMode===2;chooseTool(0)
         page=4;let aiOk=page===4;page=7;let toolsOk=page===7;page=8;let subtitlesOk=page===8;page=5;let liveOk=page===5;page=0
         let oldTheme=backend.lightTheme;backend.saveUiPreferences({theme:"light"});let lightOk=backend.lightTheme;backend.saveUiPreferences({theme:oldTheme?"light":"dark"});
-        return lightOk&&shorts.output==="shorts"&&longOptions.output==="long"&&longOptions.long_mode==="digest"&&sound&&captionsOk&&aiOk&&toolsOk&&subtitlesOk&&liveOk
+        return editorRouteOk&&lightOk&&shorts.output==="shorts"&&longOptions.output==="long"&&longOptions.long_mode==="digest"&&sound&&captionsOk&&aiOk&&toolsOk&&subtitlesOk&&liveOk
     }
     function navigate(p) {
         if (p !== 2) { player.pause(); composition.stop(); backend.stopDsp() }
@@ -577,7 +585,7 @@ ApplicationWindow {
                         Label{text:"Готовые видео";font.bold:true;visible:backend.exports.length>0&&win.productionFilter!==1}
                         ListView{Layout.fillWidth:true;Layout.fillHeight:true;visible:backend.exports.length>0&&win.productionFilter!==1;clip:true;spacing:5;model:backend.exports
                             delegate:Rectangle{required property var modelData;width:ListView.view.width;height:54;radius:5;color:(backend.lightTheme ? "#edf1f7" : "#282d35")
-                                RowLayout{anchors.fill:parent;anchors.margins:7;Label{Layout.fillWidth:true;text:modelData.title||modelData.name||modelData.id;elide:Text.ElideRight}ActionButton{text:"Смотреть";onClicked:win.showPreview(modelData.id,modelData.title||modelData.name,true)}ActionButton{text:"В монтаж";enabled:backend.connected&&!backend.busy;onClicked:{win.navigate(2);backend.resultToSource(modelData.id)}}}}}
+                                RowLayout{anchors.fill:parent;anchors.margins:7;Label{Layout.fillWidth:true;text:modelData.title||modelData.name||modelData.id;elide:Text.ElideRight}ActionButton{text:"Смотреть";onClicked:win.showPreview(modelData.id,modelData.title||modelData.name,true)}ActionButton{text:"В монтаж";enabled:backend.connected&&!backend.busy;onClicked:win.openResultForEdit(modelData.id)}}}}
                         Item{Layout.fillHeight:true;visible:win.visibleJobs.length===0&&backend.exports.length===0}
                     }
                 }
@@ -615,6 +623,7 @@ ApplicationWindow {
                                             text: "Открыть"; enabled: !!modelData.local_path && modelData.kind !== "editor_image"
                                             onClicked: win.showPreview(modelData.id, modelData.name, false)
                                         }
+                                        ActionButton { text:"В монтаж"; enabled:backend.connected&&!backend.busy&&!!modelData.local_path&&modelData.duration>0; onClicked:win.openLibrarySource(modelData) }
                                         ActionButton { text:"Снять"; visible:modelData.kind==="saved_short"; enabled:backend.connected&&!backend.busy; onClicked:{win.unpinSourceId=modelData.id;unpinDialog.open()} }
                                     }
                                 }
@@ -642,7 +651,7 @@ ApplicationWindow {
                                         Label { text: modelData.name || modelData.title || modelData.path || modelData.id; Layout.fillWidth: true; elide: Text.ElideRight }
                                         ActionButton { text: "Смотреть"; onClicked: win.showPreview(modelData.id, modelData.name || modelData.title || modelData.id, true) }
                                         ActionButton{text:"SRT";enabled:backend.connected;onClicked:win.openSubtitleEditor(modelData.id)}
-                                        ActionButton { text: "В монтаж"; enabled: backend.connected && !backend.busy; onClicked: { win.navigate(2); backend.resultToSource(modelData.id) } }
+                                        ActionButton { text: "В монтаж"; enabled: backend.connected && !backend.busy; onClicked: win.openResultForEdit(modelData.id) }
                                     }
                                 }
                             }
@@ -881,6 +890,6 @@ ApplicationWindow {
     footer: Rectangle {
         height: 34; color: (backend.lightTheme ? "#f6f8fc" : "#1d2025")
         Hint { anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 18; text: backend.notice; width: parent.width - 160; elide: Text.ElideRight; wrapMode: Text.NoWrap }
-        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"0.50.0 Alpha 7.7"}
+        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"0.50.0 Alpha 7.8"}
     }
 }

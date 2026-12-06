@@ -97,6 +97,11 @@ Rectangle {
     property string censorAnchor: sidecarAnchor
     property var recordAnchor: null
     property var pendingSourceRequest: null
+    property var resultImportAnchor: null
+    function importResult(id){
+        if(!backend.connected||backend.busy||pendingSourceRequest||resultImportAnchor||recoveryPending){message="Сначала завершите текущую операцию или восстановление черновика.";return}
+        resultImportAnchor={signature:snapshot(),cursor:cursor,track:activeTrack};message="Импорт результата…";backend.resultToSource(id)
+    }
     property string speechJob: ""
     property string speechToken: ""
     property string speechAction: ""
@@ -264,6 +269,7 @@ Rectangle {
         checkpoint();t.clips.push(c);tracks=copy;activeTrack=t.id;selected=c.id;cursor=c.timeline_start;previewRequested(s.id,s.name,c.source_in)
     }
     function addSource(s,preferAudio) {
+        if(recoveryPending){message="Сначала восстановите или отклоните черновик.";return}
         if(!s || !s.local_path || !(s.duration>0)) {message="Нужен локальный материал с известной длительностью.";return}
         if(tracks.reduce((n,t)=>n+t.clips.length,0)>=600) {message="Лимит 600 клипов.";return}
         if(["saved_short","saved_short_unpinned"].includes(s.kind)&&!Object.prototype.hasOwnProperty.call(pendingSidecars,s.id)) {
@@ -419,9 +425,10 @@ Rectangle {
             else {root.recordAnchor=null;root.message="WAV сохранён. Импортируйте его из папки Recordings."}
         }
         function onRecordingDiscarded(){root.recordAnchor=null}
-        function onBusyChanged(){if(!backend.busy)Qt.callLater(()=>{if(!backend.recording&&root.recordAnchor&&root.recordAnchor.path)root.recordAnchor=null})}
+        function onBusyChanged(){if(!backend.busy){let pending=root.resultImportAnchor;Qt.callLater(()=>{if(!backend.recording&&root.recordAnchor&&root.recordAnchor.path)root.recordAnchor=null;if(pending&&root.resultImportAnchor===pending){root.resultImportAnchor=null;root.message=backend.notice}})}}
         function onEditorImported(s,editData) {
             root.pendingSidecars=Object.assign({},root.pendingSidecars,{[s.id]:editData})
+            if(root.resultImportAnchor){let a=root.resultImportAnchor;root.resultImportAnchor=null;if(a.signature!==root.snapshot()||a.cursor!==root.cursor||a.track!==root.activeTrack||root.recoveryPending){root.message="Результат сохранён в медиатеке. Монтаж изменился; добавьте материал вручную.";return}}
             if(root.recordAnchor&&s.kind==="editor_audio"&&root.recordAnchor.path){
                 let a=root.recordAnchor;root.recordAnchor=null
                 let t=root.tracks.find(x=>x.id===a.track&&!x.locked&&x.type==="audio")
