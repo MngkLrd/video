@@ -30,6 +30,7 @@ ScrollView {
         backend.previewDsp({source_id:c.source_id,start:c.source_in+offset,length:Math.min(15,span-offset),source_start:c.source_in,clip_duration:span,audio_fx:fx,audio_envelope:envelope,volume:c.volume===undefined?1:c.volume,track_db:selection.track.gain_db||0})
     }
     function levelText(n){return n>0?Math.max(-60,20*Math.log10(n)).toFixed(0)+" dBFS":"−∞"}
+    function meterLevel(n){return n>0?Math.max(0,Math.min(1,(20*Math.log10(n)+60)/60)):0}
     component SmallLabel:Label{font.pixelSize:12;color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
     ColumnLayout {
         width:parent.width;spacing:7
@@ -53,9 +54,12 @@ ScrollView {
                     StudioButton {text:"S";checkable:true;checked:!!track.modelData.solo;onClicked:root.timeline.patchTrack(track.modelData.id,{solo:checked})}
                     SpinBox{from:-60;to:12;editable:true;value:Math.round(track.modelData.gain_db||0);onValueModified:root.timeline.patchTrack(track.modelData.id,{gain_db:value})}
                 }
+                Slider{Layout.fillWidth:true;from:-60;to:12;stepSize:1;value:Number(track.modelData.gain_db||0);onPressedChanged:if(!pressed&&Math.round(value)!==Math.round(track.modelData.gain_db||0))root.timeline.patchTrack(track.modelData.id,{gain_db:Math.round(value)});onMoved:if(!pressed)root.timeline.patchTrack(track.modelData.id,{gain_db:Math.round(value)})}
                 RowLayout{
-                    ProgressBar{Layout.fillWidth:true;from:0;to:1;value:track.levels[0]}
-                    ProgressBar{Layout.fillWidth:true;from:0;to:1;value:track.levels[1]}
+                    Label{text:"L";font.pixelSize:10}
+                    ProgressBar{Layout.fillWidth:true;from:0;to:1;value:root.meterLevel(track.levels[0])}
+                    Label{text:"R";font.pixelSize:10}
+                    ProgressBar{Layout.fillWidth:true;from:0;to:1;value:root.meterLevel(track.levels[1])}
                     SmallLabel{text:root.levelText(Math.max(track.levels[0],track.levels[1]))}
                 }
             }

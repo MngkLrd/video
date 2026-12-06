@@ -88,6 +88,10 @@ Rectangle {
                     }
                     RowLayout{Layout.fillWidth:true;StudioButton{text:"+ Ключ на курсоре";onClicked:root.addKey(mask.index)}StudioButton{text:"Сбросить ключи";enabled:(mask.modelData.keyframes||[]).length>0;onClicked:root.setMask(mask.index,{keyframes:[]})}}
                     Repeater{model:mask.modelData.keyframes||[];delegate:RowLayout{required property var modelData;required property int index;Label{Layout.fillWidth:true;text:modelData.t.toFixed(2)+" с"}StudioButton{text:"К ключу";onClicked:root.timeline.cursor=root.clipData.timeline_start+modelData.t}StudioButton{text:"Удалить";onClicked:{let keys=root.timeline.clone(mask.modelData.keyframes||[]);keys.splice(index,1);root.setMask(mask.index,{keyframes:keys})}}}}
+                    Rectangle{id:maskMap;Layout.fillWidth:true;Layout.preferredHeight:92;radius:4;color:"#151920";border.color:"#424b59";clip:true
+                        Rectangle{id:maskShape;x:Math.max(0,mask.modelData.x)*maskMap.width;y:Math.max(0,mask.modelData.y)*maskMap.height;width:Math.max(2,mask.modelData.w*maskMap.width);height:Math.max(2,mask.modelData.h*maskMap.height);radius:mask.modelData.shape==="ellipse"?Math.min(width,height)/2:0;color:"#557eaecc";border.color:"#80adf7";border.width:1}
+                        Label{anchors.left:parent.left;anchors.bottom:parent.bottom;anchors.margins:4;text:"Схема области";font.pixelSize:10;color:"#e5e8ed"}
+                    }
                     GridLayout {
                         columns:2;Layout.fillWidth:true
                         CheckBox{Layout.columnSpan:2;text:"Маска включена";checked:mask.modelData.enabled!==false;onClicked:root.setMask(mask.index,{enabled:checked})}

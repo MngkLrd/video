@@ -2,6 +2,10 @@ import QtQuick
 import QtQuick.Controls
 Button {
     id:control
+    property string help:""
+    ToolTip.visible: hovered && help!==""
+    ToolTip.delay: 450
+    ToolTip.text: help
     font.pixelSize:12
     implicitWidth:Math.max(29,contentItem.implicitWidth+leftPadding+rightPadding)
     implicitHeight:30

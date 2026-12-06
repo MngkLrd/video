@@ -382,7 +382,7 @@ Rectangle {
     Menu{id:clipMenu
         MenuItem{text:"Разделить по курсору";enabled:!!root.selection&&!root.selection.track.locked;onTriggered:root.splitSelected()}
         MenuItem{text:"Дублировать";enabled:!!root.selection&&!root.selection.track.locked;onTriggered:root.duplicateSelected()}
-        MenuItem{text:"Извлечь звук";enabled:!!root.selection&&root.selection.track.type==="video"&&!root.selection.track.locked;onTriggered:root.extractAudio()}
+        MenuItem{text:"Извлечь звук";help:"Создать отдельный аудиоклип";enabled:!!root.selection&&root.selection.track.type==="video"&&!root.selection.track.locked;onTriggered:root.extractAudio()}
         MenuItem{text:"Построить аудиоволну";enabled:!!root.selection&&root.selection.track.type!=="effects";onTriggered:backend.loadWaveform(root.selection.clip.source_id,true)}
         MenuSeparator{}
         MenuItem{text:"Удалить клип";enabled:!!root.selection&&!root.selection.track.locked;onTriggered:root.removeSelected()}
@@ -475,12 +475,12 @@ Rectangle {
             StudioButton {text:"+ Видео";onClicked:root.addTrack("video")}
             StudioButton {text:"+ Аудио";onClicked:root.addTrack("audio")}
             StudioButton {text:"+ Эффекты";onClicked:root.addTrack("effects")}
-            StudioButton {text:"Отмена";enabled:root.undoStack.length>0;onClicked:root.undo()}
-            StudioButton {text:"Повтор";enabled:root.redoStack.length>0;onClicked:root.redo()}
+            StudioButton {text:"Отмена";help:"Отменить действие · Ctrl+Z";enabled:root.undoStack.length>0;onClicked:root.undo()}
+            StudioButton {text:"Повтор";help:"Повторить действие";enabled:root.redoStack.length>0;onClicked:root.redo()}
             StudioButton{text:"Переходы на дорожку";enabled:!!root.selection&&root.selection.track.type==="video";onClicked:root.applyTransitions()}
-            StudioButton {text:"Разрез";enabled:!!root.selection;onClicked:root.splitSelected()}
+            StudioButton {text:"Разрез";help:"Разрезать клип по курсору";enabled:!!root.selection;onClicked:root.splitSelected()}
             StudioButton {text:"Удалить";enabled:!!root.selection;onClicked:root.removeSelected()}
-            StudioButton {text:"Дубль";enabled:!!root.selection;onClicked:root.duplicateSelected()}
+            StudioButton {text:"Дубль";help:"Дублировать клип · Ctrl+D";enabled:!!root.selection;onClicked:root.duplicateSelected()}
             StudioButton {text:"Извлечь звук";enabled:!!root.selection&&root.selection.track.type==="video";onClicked:root.extractAudio()}
             CheckBox{text:"Привязка";checked:root.snap;onClicked:{root.checkpoint();root.snap=checked}}
             StudioCombo {width:74;model:["9:16","16:9","1:1"];currentIndex:model.indexOf(root.aspect);onActivated:{root.checkpoint();root.aspect=currentText}}

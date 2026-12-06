@@ -38,6 +38,7 @@ Item {
         ColumnLayout{
             width:Math.min(parent.width,1550);x:Math.max(0,(parent.width-width)/2);spacing:14
             RowLayout{Layout.fillWidth:true;ColumnLayout{Layout.fillWidth:true;Label{text:"AI-компоненты";font.pixelSize:26;font.bold:true}Hint{text:"Установка движков и моделей на этот компьютер."}}Action{text:"Проверить установку";enabled:backend.connected&&!root.installing&&!backend.busy;onClicked:backend.installComponent("check","")}}
+            RowLayout{Layout.fillWidth:true;Repeater{model:[{title:"Whisper",ready:deps.faster_whisper},{title:"Ollama",ready:comp.ollama_installed},{title:"OpenCV",ready:deps.opencv},{title:"Chromium",ready:browser.chromium_installed}];delegate:Rectangle{required property var modelData;Layout.fillWidth:true;Layout.preferredHeight:58;radius:6;color:backend.lightTheme?"#ffffff":"#20242b";border.color:backend.lightTheme?"#c6cfdd":"#343b45";ColumnLayout{anchors.fill:parent;anchors.margins:7;Label{text:modelData.title;font.bold:true}Label{text:modelData.ready===true?"Готов":modelData.ready===false?"Не установлен":"Не проверен";color:modelData.ready===true?(backend.lightTheme?"#23734c":"#7ed4b0"):root.muted;font.pixelSize:12}}}}}
             Hint{visible:!backend.connected;color:(backend.lightTheme ? "#87500c" : "#e8b17b");text:"Нет связи с движком. "+backend.notice}
             GridLayout{
                 Layout.fillWidth:true;columns:width>=1100?3:2;columnSpacing:12;rowSpacing:12

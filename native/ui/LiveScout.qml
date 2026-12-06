@@ -71,7 +71,7 @@ Rectangle {
         RowLayout{
             Layout.fillWidth:true
             Repeater {
-                model:[{k:"Время",v:root.secs(root.session.last_elapsed)},{k:"Сигнал",v:root.summary.telemetry_health||"—"},{k:"Чат / мин",v:String(Math.round(root.signalsData.chat_rate_per_min||0))},{k:"Речь",v:Math.round((root.signalsData.speech_density_30||0)*100)+"%"},{k:"Громкость",v:"×"+Number(root.signalsData.loudness_ratio||0).toFixed(1)},{k:"Совпадение",v:Number(root.signalsData.active_signals||0)+"/4"}]
+                model:[{k:"Время",v:root.secs(root.session.last_elapsed)},{k:"Сигнал",v:root.summary.telemetry_health||"—"},{k:"Чат / мин",v:root.summary.telemetry_health==="healthy"?String(Math.round(root.signalsData.chat_rate_per_min||0)):"—"},{k:"Речь",v:root.summary.telemetry_health==="healthy"?Math.round((root.signalsData.speech_density_30||0)*100)+"%":"—"},{k:"Громкость",v:root.summary.telemetry_health==="healthy"?"×"+Number(root.signalsData.loudness_ratio||0).toFixed(1):"—"},{k:"Совпадение",v:root.summary.telemetry_health==="healthy"?Number(root.signalsData.active_signals||0)+"/4":"—"}]
                 delegate:Rectangle {
                     required property var modelData
                     Layout.fillWidth:true;Layout.preferredHeight:65;color:(backend.lightTheme ? "#e8edf4" : "#171b21");radius:7

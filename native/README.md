@@ -1,4 +1,4 @@
-# Clipper Native — 0.50.0 alpha 7.9
+# Clipper Native — 0.50.0 alpha 7.10
 
 Restores production source/output cards, duration presets, job filters, results actions, editor media browser and tool tabs, expanded timeline controls, source in/out trim, real highlight browser, drag-to-track and a full AI component dashboard. Native loopback HTTP bypasses system proxies and records diagnostics. Restores global adjustment/effects tracks with static masks, including native draft preview and existing FFmpeg export. Full feature parity and exact mask-keyframe preview are not claimed.
 
@@ -70,3 +70,6 @@ Added direct source-to-editor action in the library, restored edit routing from 
 
 ## Alpha 7.9 — workspace UX restoration
 Restored original workbench SVG navigation glyphs, original section order, source/queue counters, tooltip hints, compact two-row header, clickable live job/AI progress with an active-task menu and queue target highlighting, source search/type filter, and restrained hover animation. The activity model reads existing job/component status only (no added polling); full legacy activity coverage (live sessions and individual API requests), exact original layout, editor glyph coverage, media cards and real Windows UX verification remain pending. Smoke verifies filtering and task ordering/progress semantics.
+
+## Alpha 7.10 — individual workspace polish
+Restored aspect-ratio output cards, selective Shorts saving directly in production, unified result cards, source thumbnails and duration, original editor-tool glyphs, source seek/frame controls, speed and mute, logarithmic PCM peak display and track gain fader, mask geometry schematic, cue/censor navigation, AI dependency summary, and honest no-signal Live Scout metrics. Source seeking is approximate, mask diagram is not exact effect rendering, track gain fader commits on release; no live DSP or full visual parity claimed. Global shell unchanged. Windows validation pending.

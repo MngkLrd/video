@@ -114,6 +114,7 @@ ScrollView {
                     Label{text:modelData.start.toFixed(2)+"–"+modelData.end.toFixed(2)+" с";font.pixelSize:11;color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
                     Label{text:modelData.text;Layout.fillWidth:true;elide:Text.ElideRight}
                 }
+                StudioButton {text:"К реплике";onClicked:{root.timeline.pauseRequested();root.timeline.cursor=Math.min(root.timeline.duration,root.timeline.frame(modelData.start))}}
                 StudioButton {text:"Правка";onClicked:root.edit(index)}
                 StudioButton {text:"×";onClicked:root.timeline.deleteCue(index)}
             }
@@ -130,6 +131,7 @@ ScrollView {
                 required property int index
                 width:ListView.view.width
                 Label{text:modelData.start.toFixed(2)+"–"+modelData.end.toFixed(2)+" с";Layout.fillWidth:true}
+                StudioButton {text:"К интервалу";onClicked:{root.timeline.pauseRequested();root.timeline.cursor=Math.min(root.timeline.duration,root.timeline.frame(modelData.start))}}
                 StudioButton {text:"×";onClicked:root.timeline.removeCensor(index)}
             }
         }
