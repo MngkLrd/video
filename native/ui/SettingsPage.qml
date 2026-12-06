@@ -7,7 +7,7 @@ Rectangle {
     id:root
     property bool active:false
     signal resetLayoutRequested()
-    color:(backend.lightTheme ? "#ffffff" : "#202329");radius:12;border.color:(backend.lightTheme ? "#c6cfdd" : "#343941")
+    color:(backend.lightTheme ? "#ffffff" : "#20242b");radius:12;border.color:(backend.lightTheme ? "#c6cfdd" : "#343b45")
     function apply(){
         let p=backend.settings;if(!p.output_dir)return
         folder.text=p.output_dir
@@ -29,14 +29,15 @@ Rectangle {
             RowLayout{Layout.fillWidth:true;Label{text:"Тема оформления";Layout.fillWidth:true}StudioCombo{model:["Тёмная","Светлая"];currentIndex:backend.lightTheme?1:0;onActivated:backend.saveUiPreferences({theme:currentIndex?"light":"dark"})}}
             StudioButton{text:"Сбросить размеры панелей";onClicked:root.resetLayoutRequested()}
             Label{text:"Экспорт";font.bold:true;font.pixelSize:17}
+            Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Кодирование: Auto / NVIDIA NVENC / AMD AMF / Intel Quick Sync / CPU. Выбор доступен в настройках создания видео. Движок проверяет доступность кодировщика и при необходимости использует CPU.";font.pixelSize:12;color:backend.lightTheme?"#4a566a":"#a1a9b5"}
             RowLayout{
                 Layout.fillWidth:true
-                TextField{id:folder;Layout.fillWidth:true;placeholderText:"Папка готовых видео";selectByMouse:true}
-                Button{text:"Выбрать";onClicked:folderDialog.open()}
+                StudioField{id:folder;Layout.fillWidth:true;placeholderText:"Папка готовых видео";selectByMouse:true}
+                StudioButton{text:"Выбрать";onClicked:folderDialog.open()}
             }
             RowLayout{
-                Button{text:"Папка Export по умолчанию";enabled:backend.connected;onClicked:backend.saveSettings({},true)}
-                Button{text:"Открыть экспорт";enabled:backend.connected;onClicked:backend.openFolder("exports","")}
+                StudioButton{text:"Папка Export по умолчанию";enabled:backend.connected;onClicked:backend.saveSettings({},true)}
+                StudioButton{text:"Открыть экспорт";enabled:backend.connected;onClicked:backend.openFolder("exports","")}
             }
             Label{text:"Параметры по умолчанию";font.bold:true;font.pixelSize:17}
             GridLayout{
@@ -49,15 +50,15 @@ Rectangle {
                 Label{text:"Кадрирование"} ComboBox{id:framing;Layout.fillWidth:true;model:["Вписать","Заполнить"]}
                 Label{text:"Качество"} ComboBox{id:quality;Layout.fillWidth:true;model:["Быстро","Баланс","Высокое"];currentIndex:1}
             }
-            Button{
+            StudioButton{
                 text:"Сохранить настройки";enabled:backend.connected&&folder.text.trim().length>0&&minShort.value<=maxShort.value
                 onClicked:backend.saveSettings({output_dir:folder.text.trim(),short_min_s:minShort.value,short_max_s:maxShort.value,long_target_min:minutes.value,default_genre:["auto","gaming","talk","mixed"][genre.currentIndex],default_aspect:aspect.currentText,default_framing:framing.currentIndex?"crop":"contain",quality:["fast","balanced","high"][quality.currentIndex]},false)
             }
             Label{text:"Хранилище";font.bold:true;font.pixelSize:17}
             RowLayout{
-                Button{text:"Загрузки";enabled:backend.connected;onClicked:backend.openFolder("downloads","")}
-                Button{text:"Импорт";enabled:backend.connected;onClicked:backend.openFolder("imports","")}
-                Button{text:"Данные и логи";enabled:backend.connected;onClicked:backend.openFolder("data","")}
+                StudioButton{text:"Загрузки";enabled:backend.connected;onClicked:backend.openFolder("downloads","")}
+                StudioButton{text:"Импорт";enabled:backend.connected;onClicked:backend.openFolder("imports","")}
+                StudioButton{text:"Данные и логи";enabled:backend.connected;onClicked:backend.openFolder("data","")}
             }
             Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Нативный редактор использует отдельный локальный черновик. Старый WebView-редактор не изменён. Последние параметры AI-нарезки сохраняются отдельно от глобальных настроек.";color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
             Label{text:"Clipper Native · 0.50.0 Alpha 7.7";color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}

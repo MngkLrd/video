@@ -97,7 +97,8 @@ ScrollView {
             Label{text:"Анимация"}
             StudioCombo {Layout.fillWidth:true;model:["Нет","Появление","Pop"];currentIndex:Math.max(0,["none","fade","pop"].indexOf(root.design.animation||"none"));onActivated:root.change({animation:["none","fade","pop"][currentIndex]})}
             Label{text:"Обводка: цвет"}
-            StudioField{Layout.fillWidth:true;text:root.design.outline_color||"#000000";maximumLength:7;validator:RegularExpressionValidator{regularExpression:/^#[0-9a-fA-F]{6}$/};onEditingFinished:if(acceptableInput)root.change({outline_color:text})}
+            StudioField{Layout.fillWidth:true;text:root.design.outline_color||"#000000";maximumLength:7;validator:RegularExpressionValidator{regularExpression:/^#[0-9a-fA-F]{6}$/}
+ onEditingFinished:if(acceptableInput)root.change({outline_color:text})}
             Label{text:"Стиль"}
             StudioCombo{Layout.fillWidth:true;model:["Обычный","Жирный","Подложка"];currentIndex:Math.max(0,["clean","bold","boxed"].indexOf(root.design.style||"clean"));onActivated:root.change({style:["clean","bold","boxed"][currentIndex]})}
             CheckBox{text:"Подсветка слова";checked:!!root.design.highlight;Layout.columnSpan:2;onClicked:root.change({highlight:checked})}

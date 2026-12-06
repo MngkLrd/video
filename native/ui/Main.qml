@@ -1,4 +1,5 @@
 import QtQuick
+import "StudioStyle.js" as StudioStyle
 import QtQml.Models
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -12,7 +13,7 @@ ApplicationWindow {
     height: 900
     minimumWidth: 960
     minimumHeight: 640
-    title: "Clipper · Native 0.50.0 alpha 7.14"
+    title: "Clipper · Native 0.50.0 alpha 7.15"
     color: (backend.lightTheme ? "#e9edf3" : "#15171b")
     palette.window: (backend.lightTheme ? "#e9edf3" : "#15171b")
     palette.windowText: (backend.lightTheme ? "#202a39" : "#e5e8ed")
@@ -61,8 +62,7 @@ ApplicationWindow {
         let vod=["vod","twitch","twitch_vod"].includes(String(s.kind||"").toLowerCase())||/^https?:\/\/(www\.)?twitch\.tv\//i.test(String(s.url||s.original||""))
         return String(s.name||s.id||"").toLowerCase().includes(q.trim().toLowerCase())&&(mode===0||(mode===1?!!s.local_path:vod))
     }
-    readonly property var originalIcons: ({"folder":"<path d=\"M3 7V5h6l2 2h10v12H3z\"/>","film":"<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M7 4v16M17 4v16M3 8h4M3 16h4M17 8h4M17 16h4\"/>","wand":"<path d=\"m5 19 11-11 3 3L8 22zM14 4v4M12 6h4M20 1v4M18 3h4M4 7v4M2 9h4\"/>","search":"<circle cx=\"10.5\" cy=\"10.5\" r=\"6.5\"/><path d=\"m16 16 5 5\"/>","radio":"<circle cx=\"12\" cy=\"12\" r=\"2\"/><path d=\"M7 7a7 7 0 0 0 0 10M17 7a7 7 0 0 1 0 10M3.5 3.5a12 12 0 0 0 0 17M20.5 3.5a12 12 0 0 1 0 17\"/>","activity":"<path d=\"M2 12h4l3-8 5 16 3-8h5\"/>","list":"<path d=\"M9 5h12M9 12h12M9 19h12M3 5h1M3 12h1M3 19h1\"/>","cpu":"<rect x=\"5\" y=\"5\" width=\"14\" height=\"14\" rx=\"2\"/><rect x=\"9\" y=\"9\" width=\"6\" height=\"6\"/><path d=\"M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3\"/>","plus":"<path d=\"M12 5v14M5 12h14\"/>","layers":"<path d=\"m12 3 9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5\"/>","panel-left":"<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M9 4v16\"/>","panel-right":"<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M15 4v16\"/>","reset":"<path d=\"M5 9a8 8 0 1 1 1 9M5 3v6h6\"/>","layout":"<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M3 14h18M9 4v10M16 4v10\"/>","save":"<path d=\"M4 3h13l3 3v15H4z\"/><path d=\"M8 3v6h8V3M8 21v-7h8v7\"/>","upload":"<path d=\"M12 16V3m-5 5 5-5 5 5M4 14v6h16v-6\"/>","keyboard":"<rect x=\"2\" y=\"5\" width=\"20\" height=\"14\" rx=\"2\"/><path d=\"M6 9h1M11 9h1M16 9h1M6 13h1M11 13h1M16 13h1M8 16h8\"/>","refresh":"<path d=\"M20 8a8 8 0 0 0-14-3L3 8M3 3v5h5M4 16a8 8 0 0 0 14 3l3-3m0 5v-5h-5\"/>","play":"<path d=\"m8 5 12 7-12 7z\"/>","crop":"<path d=\"M6 2v16h16M2 6h16v16\"/>","maximize":"<path d=\"M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6\"/>","sliders":"<path d=\"M4 6h16M4 12h16M4 18h16\"/><circle cx=\"8\" cy=\"6\" r=\"2\" fill=\"currentColor\"/><circle cx=\"15\" cy=\"12\" r=\"2\" fill=\"currentColor\"/><circle cx=\"10\" cy=\"18\" r=\"2\" fill=\"currentColor\"/>","mask":"<rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\"/><circle cx=\"12\" cy=\"12\" r=\"5\" stroke-dasharray=\"2 2\"/>","camera":"<rect x=\"3\" y=\"6\" width=\"13\" height=\"12\" rx=\"2\"/><path d=\"m16 10 5-3v10l-5-3\"/>","text":"<path d=\"M4 5h16M12 5v14M8 19h8\"/>","settings":"<circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2m10 10 2 2M19 5l-2 2M7 17l-2 2\"/>","close":"<path d=\"m6 6 12 12M18 6 6 18\"/>","link":"<path d=\"m9 15 6-6M7 17l-1 1a4 4 0 0 1-6-6l5-5a4 4 0 0 1 6 0M17 7l1-1a4 4 0 0 1 6 6l-5 5a4 4 0 0 1-6 0\" transform=\"translate(1 0) scale(.9)\"/>","trash":"<path d=\"M4 7h16M7 7l1 14h8l1-14M9 4h6\"/>","split":"<path d=\"m3 4 17 16M20 4 3 20\"/><circle cx=\"5\" cy=\"5\" r=\"3\"/><circle cx=\"5\" cy=\"19\" r=\"3\"/>","audio":"<path d=\"M3 10h4l5-4v12l-5-4H3zM16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14\"/>","duplicate":"<rect x=\"7\" y=\"7\" width=\"14\" height=\"14\" rx=\"2\"/><path d=\"M17 7V3H3v14h4\"/>"})
-    function iconUrl(name,ink){let glyph=originalIcons[name];if(!glyph)return "";return "data:image/svg+xml,"+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="'+String(ink)+'" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+glyph+'</svg>')}
+    function iconUrl(name,ink){return StudioStyle.iconUrl(name,ink)}
     function taskPercent(v){return v===null||v===undefined||v===""||!Number.isFinite(Number(v))?-1:Math.max(0,Math.min(100,Math.round(Number(v))))}
     function taskRows(jobs,comp){
         let labels={local_auto:"Автонарезка",remote_auto:"Поиск Twitch",timeline:"Экспорт монтажа",segment_batch:"Пакетная нарезка",timeline_subtitles:"Субтитры",subtitle_render:"Экспорт субтитров",smart_reframe_scan:"Поиск вебки",live_fingerprint_align:"Синхронизация Live Scout",live_recover:"Live Scout",monologues:"Монологи",analyze:"Анализ",download:"Загрузка VOD"}
@@ -198,8 +198,8 @@ ApplicationWindow {
     property string productionCropKey: ""
     readonly property color accent: (backend.lightTheme ? "#2864af" : "#80adf7")
     readonly property color muted: (backend.lightTheme ? "#4a566a" : "#a1a9b5")
-    readonly property color panel: (backend.lightTheme ? "#ffffff" : "#202329")
-    readonly property color borderColor: (backend.lightTheme ? "#c6cfdd" : "#343941")
+    readonly property color panel: (backend.lightTheme ? "#ffffff" : "#20242b")
+    readonly property color borderColor: (backend.lightTheme ? "#c6cfdd" : "#343b45")
 
     component SectionTitle: RowLayout {
         id:sectionTitle
@@ -236,32 +236,11 @@ ApplicationWindow {
         font.pixelSize: 13
         wrapMode: Text.WordWrap
     }
-    component ActionButton: Button {
-        id: action
-        property bool primary: false
-        property string glyph: ""
-        property string help: ""
-        readonly property color ink: !enabled ? (backend.lightTheme ? "#627088" : "#8a929c") : primary ? (backend.lightTheme ? "#ffffff" : "#14263e") : (backend.lightTheme ? "#202a39" : "#eef0f3")
-        ToolTip.visible: hovered && help!==""
-        ToolTip.delay: 450
-        ToolTip.text: help
-        font.pixelSize: 14
-        font.weight: primary ? Font.DemiBold : Font.Normal
-        implicitHeight: 38
-        leftPadding: win.toolsCompact?6:14
-        rightPadding: win.toolsCompact?6:14
-        background: Rectangle {
-            radius: 7
-            color: !action.enabled ? (backend.lightTheme ? "#dee6f2" : "#30343b") : action.primary ? (action.hovered ? (backend.lightTheme ? "#1c4f95" : "#a3c6ff") : win.accent)
-                    : action.down ? (backend.lightTheme ? "#cbdcf1" : "#404750") : action.hovered ? (backend.lightTheme ? "#dee6f2" : "#353c45") : (backend.lightTheme ? "#edf1f7" : "#292e35")
-            border.color: action.primary && action.enabled ? color : win.borderColor
-            Behavior on color { ColorAnimation { duration: 110 } }
-        }
-        contentItem: RowLayout {
-            spacing: 5
-            Image {visible:action.glyph!=="";source:win.iconUrl(action.glyph,action.ink);Layout.preferredWidth:16;Layout.preferredHeight:16;sourceSize.width:32;sourceSize.height:32;fillMode:Image.PreserveAspectFit}
-            Label {Layout.fillWidth:true;text:action.text;color:action.ink;font:action.font;horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter}
-        }
+    component ActionButton: StudioButton {
+        implicitHeight:36
+        font.pixelSize:13
+        leftPadding:win.toolsCompact?6:11
+        rightPadding:win.toolsCompact?6:11
     }
     function uiSmoke(){
         page=0;sourceMode.currentIndex=1;output.currentIndex=0
@@ -353,7 +332,8 @@ ApplicationWindow {
                         Label{text:"Анимация"}StudioCombo{Layout.fillWidth:true;model:["Нет","Fade","Pop"];currentIndex:Math.max(0,["none","fade","pop"].indexOf(productionStyle.draft.animation||"none"));onActivated:productionStyle.draft=Object.assign({},productionStyle.draft,{animation:["none","fade","pop"][currentIndex]})}
                         Label{text:"Обводка, %"}SpinBox{from:0;to:15;value:Math.round(productionStyle.draft.outline===undefined?6.5:productionStyle.draft.outline);onValueModified:productionStyle.draft=Object.assign({},productionStyle.draft,{outline:value})}
                         Label{text:"Тень, %"}SpinBox{from:0;to:10;value:Math.round(productionStyle.draft.shadow||0);onValueModified:productionStyle.draft=Object.assign({},productionStyle.draft,{shadow:value})}
-                        Repeater{model:[{key:"color",label:"Текст",fallback:"#ffffff"},{key:"accent",label:"Акцент",fallback:"#ffdb35"},{key:"outline_color",label:"Обводка",fallback:"#000000"}];delegate:RowLayout{required property var modelData;Layout.columnSpan:2;Layout.fillWidth:true;Label{text:modelData.label;Layout.fillWidth:true}StudioField{Layout.preferredWidth:100;text:productionStyle.draft[modelData.key]||modelData.fallback;maximumLength:7;validator:RegularExpressionValidator{regularExpression:/^#[0-9a-fA-F]{6}$/};onEditingFinished:if(acceptableInput){let patch={};patch[modelData.key]=text;productionStyle.draft=Object.assign({},productionStyle.draft,patch)}}}}
+                        Repeater{model:[{key:"color",label:"Текст",fallback:"#ffffff"},{key:"accent",label:"Акцент",fallback:"#ffdb35"},{key:"outline_color",label:"Обводка",fallback:"#000000"}];delegate:RowLayout{required property var modelData;Layout.columnSpan:2;Layout.fillWidth:true;Label{text:modelData.label;Layout.fillWidth:true}StudioField{Layout.preferredWidth:100;text:productionStyle.draft[modelData.key]||modelData.fallback;maximumLength:7;validator:RegularExpressionValidator{regularExpression:/^#[0-9a-fA-F]{6}$/}
+ onEditingFinished:if(acceptableInput){let patch={};patch[modelData.key]=text;productionStyle.draft=Object.assign({},productionStyle.draft,patch)}}}}
                     }
                     CheckBox{text:"Подсветка слова";checked:!!productionStyle.draft.highlight;onClicked:productionStyle.draft=Object.assign({},productionStyle.draft,{highlight:checked})}
                 }
@@ -793,7 +773,7 @@ ApplicationWindow {
                         }
                     }
                     Rectangle{
-                        visible:win.editorMediaVisible;Layout.preferredWidth:5;Layout.fillHeight:true;color:resizeLeft.containsMouse?(backend.lightTheme ? "#2864af" : "#80adf7"):(backend.lightTheme ? "#c6cfdd" : "#343941");radius:2
+                        visible:win.editorMediaVisible;Layout.preferredWidth:5;Layout.fillHeight:true;color:resizeLeft.containsMouse?(backend.lightTheme ? "#2864af" : "#80adf7"):(backend.lightTheme ? "#c6cfdd" : "#343b45");radius:2
                         MouseArea{id:resizeLeft;anchors.fill:parent;hoverEnabled:true;cursorShape:Qt.SplitHCursor;property real origin:0;property real initial:0;onPressed:mouse=>{origin=mapToItem(win.contentItem,mouse.x,mouse.y).x;initial=win.mediaWidth}onPositionChanged:mouse=>{if(pressed)win.mediaWidth=Math.max(170,Math.min(win.width*.30,initial+mapToItem(win.contentItem,mouse.x,mouse.y).x-origin))}}
                     }
                     Rectangle {
@@ -813,7 +793,7 @@ ApplicationWindow {
                         }
                     }
                     Rectangle{
-                        visible:win.editorInspectorVisible;Layout.preferredWidth:5;Layout.fillHeight:true;color:resizeRight.containsMouse?(backend.lightTheme ? "#2864af" : "#80adf7"):(backend.lightTheme ? "#c6cfdd" : "#343941");radius:2
+                        visible:win.editorInspectorVisible;Layout.preferredWidth:5;Layout.fillHeight:true;color:resizeRight.containsMouse?(backend.lightTheme ? "#2864af" : "#80adf7"):(backend.lightTheme ? "#c6cfdd" : "#343b45");radius:2
                         MouseArea{id:resizeRight;anchors.fill:parent;hoverEnabled:true;cursorShape:Qt.SplitHCursor;property real origin:0;property real initial:0;onPressed:mouse=>{origin=mapToItem(win.contentItem,mouse.x,mouse.y).x;initial=win.inspectorWidth}onPositionChanged:mouse=>{if(pressed)win.inspectorWidth=Math.max(230,Math.min(win.width*.35,initial+origin-mapToItem(win.contentItem,mouse.x,mouse.y).x))}}
                     }
                     Rectangle {
@@ -869,7 +849,7 @@ ApplicationWindow {
                 }
                 Hint { Layout.fillWidth: true; color: (backend.lightTheme ? "#87500c" : "#e8b17b"); visible: !win.batchMode && !win.compositionMode && player.error !== MediaPlayer.NoError; text: player.errorString }
                 Rectangle{
-                    visible:!win.batchMode&&!win.timelineExpanded;Layout.fillWidth:true;Layout.preferredHeight:6;color:resizeTimeline.containsMouse?(backend.lightTheme ? "#2864af" : "#80adf7"):(backend.lightTheme ? "#c6cfdd" : "#343941");radius:2
+                    visible:!win.batchMode&&!win.timelineExpanded;Layout.fillWidth:true;Layout.preferredHeight:6;color:resizeTimeline.containsMouse?(backend.lightTheme ? "#2864af" : "#80adf7"):(backend.lightTheme ? "#c6cfdd" : "#343b45");radius:2
                     MouseArea{id:resizeTimeline;anchors.fill:parent;hoverEnabled:true;cursorShape:Qt.SplitVCursor;property real origin:0;property real initial:0;onPressed:mouse=>{origin=mapToItem(win.contentItem,mouse.x,mouse.y).y;initial=win.timelineRatio}onPositionChanged:mouse=>{if(pressed)win.timelineRatio=Math.max(.22,Math.min(.62,initial+(origin-mapToItem(win.contentItem,mouse.x,mouse.y).y)/win.height))}}
                 }
                 Timeline {
@@ -949,6 +929,8 @@ ApplicationWindow {
                 RowLayout{Layout.fillWidth:true;visible:jobCard.active||jobCard.modelData.status==="completed";Repeater{model:["Анализ","Отбор","Экспорт","Готово"];delegate:Label{required property int index;required property string modelData;Layout.fillWidth:true;horizontalAlignment:Text.AlignHCenter;text:modelData;color:index===jobCard.stage?win.accent:win.muted;font.bold:index===jobCard.stage;font.pixelSize:12}}}
                 ProgressBar{Layout.fillWidth:true;visible:jobCard.active;from:0;to:100;value:Math.max(0,win.taskPercent(jobCard.modelData.progress));indeterminate:win.taskPercent(jobCard.modelData.progress)<0}
                 Hint{Layout.fillWidth:true;visible:!!(jobCard.modelData.message||jobCard.modelData.error);text:jobCard.modelData.error||jobCard.modelData.message||""}
+                Hint{Layout.fillWidth:true;visible:!!((jobCard.modelData.production_result||{}).encoders||[]).length;text:"Кодирование: "+((jobCard.modelData.production_result||{}).encoders||[]).map(x=>({h264_nvenc:"NVIDIA NVENC",h264_amf:"AMD AMF",h264_qsv:"Intel Quick Sync",libx264:"CPU / x264"})[x]||x).join(" + ")}
+                Hint{Layout.fillWidth:true;visible:!!(jobCard.modelData.production_result||{}).encoder_fallback;text:(jobCard.modelData.production_result||{}).encoder_fallback||""}
                 Hint{Layout.fillWidth:true;visible:!!jobCard.modelData.production_selection;text:jobCard.modelData.production_selection?String(jobCard.modelData.production_selection.candidate_count||0)+" эпизодов · "+String(jobCard.modelData.production_selection.short_count||0)+" Shorts":""}
                 RowLayout{Layout.fillWidth:true;visible:jobCard.results.length>0;Label{Layout.fillWidth:true;text:"Файлы · "+jobCard.results.length;font.bold:true}ActionButton{text:"Выбрать Shorts";enabled:win.eligibleShorts(jobCard.results).length>0;onClicked:win.selectJobShorts(jobCard.results)}ActionButton{text:"Сохранить ("+jobCard.selected.length+")";enabled:backend.connected&&!backend.busy&&jobCard.selected.length>0;onClicked:win.saveJobShorts(jobCard.results)}}
                 Repeater{model:jobCard.collapsed?[]:jobCard.results;delegate:ExportCard{Layout.fillWidth:true}}
@@ -1004,6 +986,6 @@ ApplicationWindow {
     footer: Rectangle {
         height: 34; color: (backend.lightTheme ? "#f6f8fc" : "#1d2025")
         Hint { anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 18; text: backend.notice; width: parent.width - 160; elide: Text.ElideRight; wrapMode: Text.NoWrap }
-        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"0.50.0 Alpha 7.14"}
+        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"0.50.0 Alpha 7.15"}
     }
 }

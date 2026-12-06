@@ -1,4 +1,4 @@
-# Clipper Native — 0.50.0 alpha 7.14
+# Clipper Native — 0.50.0 alpha 7.15
 
 Restores production source/output cards, duration presets, job filters, results actions, editor media browser and tool tabs, expanded timeline controls, source in/out trim, real highlight browser, drag-to-track and a full AI component dashboard. Native loopback HTTP bypasses system proxies and records diagnostics. Restores global adjustment/effects tracks with static masks, including native draft preview and existing FFmpeg export. Full feature parity and exact mask-keyframe preview are not claimed.
 
@@ -85,3 +85,6 @@ Added estimated master stereo peaks, peak-zone color and playback control in aud
 
 ## Alpha 7.14 — caption design and editing parity
 Restored full caption-design parameters in production, animated 9:16 sample preview, bold/boxed styles and outline color in timeline, missing outline/shadow/accent controls and censor toggle in exported-video editor. Shared cue edit helper preserves word timing for unchanged text and equal-duration shifts; highlight uses actual displayed text and preserves whitespace. Timeline cue search retains original indices. Qt outline and shadow are approximate, censor text is applied at export, and actual ASS parity and full Windows validation remain pending.
+
+## Alpha 7.15 — unified visual controls / GPU readiness
+Fixed invalid semicolon following inline validator object in Alpha 7.14. Reused original workbench SVG glyphs via common StudioStyle module and shared native StudioButton for main navigation, editor, AI, settings and individual workspaces; consistent theme colors, sizing, padding, focus, checked/pressed/disabled states and hover transition. Input and combo corner radii aligned. Production shows actual encoder and fallback when reported. Existing NVIDIA NVENC / AMD AMF / Intel QSV / CPU selection and real encoder probing are retained; Windows decoder probe is D3D11VA, not a new NVDEC path. GPU preview and CUDA/NVDEC acceleration remain unverified on physical hardware. No original Python rendering changes. Full visual manual validation pending.

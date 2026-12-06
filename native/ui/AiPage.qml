@@ -27,12 +27,7 @@ Item {
             Label{text:card.heading;font.pixelSize:17;font.bold:true;Layout.fillWidth:true}
             Hint{text:card.detail;visible:text!==""}}
     }
-    component Action:Button{
-        id:btn
-        implicitHeight:36
-        background:Rectangle{radius:5;color:!btn.enabled?(backend.lightTheme ? "#edf1f7" : "#292d35"):btn.hovered?(backend.lightTheme ? "#dce8fa" : "#3b5275"):(backend.lightTheme ? "#dce8fa" : "#30486a");border.color:btn.enabled?(backend.lightTheme ? "#9babc0" : "#4b6c99"):(backend.lightTheme ? "#dee6f2" : "#353b45")}
-        contentItem:Label{text:btn.text;color:btn.enabled?(backend.lightTheme ? "#225da8" : "#dceaff"):(backend.lightTheme ? "#627088" : "#858e9d");horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter;font.pixelSize:13}
-    }
+    component Action:StudioButton{implicitHeight:36;font.pixelSize:13}
     ScrollView {
         anchors.fill:parent;clip:true;contentWidth:availableWidth
         ColumnLayout{

@@ -113,8 +113,10 @@ Item {
                         Label{text:"Анимация"}StudioCombo{Layout.fillWidth:true;model:["none","fade","pop"];currentIndex:Math.max(0,model.indexOf(root.design.animation));onActivated:root.patchDesign({animation:currentText})}
                         Label{text:"Обводка, %"}SpinBox{from:0;to:15;value:Math.round(root.design.outline===undefined?6.5:root.design.outline);editable:true;onValueModified:root.patchDesign({outline:value})}
                         Label{text:"Тень, %"}SpinBox{from:0;to:10;value:Math.round(root.design.shadow||0);editable:true;onValueModified:root.patchDesign({shadow:value})}
-                        Label{text:"Цвет обводки"}StudioField{Layout.fillWidth:true;text:root.design.outline_color||"#000000";maximumLength:7;validator:RegularExpressionValidator{regularExpression:/^#[0-9a-fA-F]{6}$/};onEditingFinished:if(acceptableInput)root.patchDesign({outline_color:text})}
-                        Label{text:"Акцент"}StudioField{Layout.fillWidth:true;text:root.design.accent||"#ffdb35";maximumLength:7;validator:RegularExpressionValidator{regularExpression:/^#[0-9a-fA-F]{6}$/};onEditingFinished:if(acceptableInput)root.patchDesign({accent:text})}
+                        Label{text:"Цвет обводки"}StudioField{Layout.fillWidth:true;text:root.design.outline_color||"#000000";maximumLength:7;validator:RegularExpressionValidator{regularExpression:/^#[0-9a-fA-F]{6}$/}
+ onEditingFinished:if(acceptableInput)root.patchDesign({outline_color:text})}
+                        Label{text:"Акцент"}StudioField{Layout.fillWidth:true;text:root.design.accent||"#ffdb35";maximumLength:7;validator:RegularExpressionValidator{regularExpression:/^#[0-9a-fA-F]{6}$/}
+ onEditingFinished:if(acceptableInput)root.patchDesign({accent:text})}
                         Label{text:"Цвет текста"}StudioField{Layout.fillWidth:true;text:root.design.color||"#ffffff";validator:RegularExpressionValidator{regularExpression:/^#[0-9a-fA-F]{6}$/}
                             onEditingFinished:if(acceptableInput)root.patchDesign({color:text})}
                     }
