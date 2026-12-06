@@ -44,7 +44,7 @@ Item {
     Timer{interval:3500;repeat:true;running:root.active&&backend.connected;onTriggered:root.refresh()}
     ColumnLayout{
         anchors.fill:parent;spacing:12
-        Label{text:["Ручной поиск Twitch","Анализ моментов","Монологи и редакторский отбор","AI Director"][root.tool];font.bold:true;font.pixelSize:25}
+        StudioLabel{text:["Ручной поиск Twitch","Анализ моментов","Монологи и редакторский отбор","AI Director"][root.tool];font.bold:true;font.pixelSize:25}
         RowLayout{
             Layout.fillWidth:true
             Repeater{model:["Twitch","Моменты","Монологи","AI Director"];delegate:StudioButton{required property int index;required property string modelData;text:modelData;checkable:true;checked:root.tool===index;onClicked:root.tool=index}}
@@ -53,7 +53,7 @@ Item {
         }
         RowLayout{
             Layout.fillWidth:true
-            StudioField{id:vod;Layout.fillWidth:true;placeholderText:"https://www.twitch.tv/videos/…"}
+            StudioField{id:vod;Layout.fillWidth:true;placeholderText:"https://www.twitch.tv/videos/…";help:"Вставь ссылку на Twitch VOD, который нужно добавить в анализ."}
             StudioButton{text:"Добавить Twitch VOD";enabled:backend.connected&&!backend.busy&&/^https:\/\/(www\.)?twitch\.tv\/videos\/\d+\/?(\?.*)?$/.test(vod.text.trim());onClicked:backend.addVod(vod.text.trim())}
         }
         RowLayout{
@@ -70,30 +70,30 @@ Item {
                     anchors.fill:parent;anchors.margins:12;clip:true;contentWidth:availableWidth
                     ColumnLayout{
                         width:parent.width;spacing:9
-                        Label{text:"Настройки анализа";font.bold:true;font.pixelSize:17}
-                        Label{visible:root.tool===0;text:"Режим поиска"}
+                        StudioLabel{text:"Настройки анализа";font.bold:true;font.pixelSize:17}
+                        StudioLabel{visible:root.tool===0;text:"Режим поиска"}
                         StudioCombo{id:method;visible:root.tool===0;Layout.fillWidth:true;model:["Radar · звук","Deep Scan · речь"]}
                         RowLayout{visible:root.tool===0;Layout.fillWidth:true;StudioField{id:rangeA;text:"0";Layout.fillWidth:true;placeholderText:"Начало, сек."}StudioField{id:rangeB;Layout.fillWidth:true;placeholderText:"Конец, сек."}}
                         StudioCombo{id:localMethod;visible:root.tool===1;Layout.fillWidth:true;model:["Звук","Речь","Whisper + Qwen · 12 кандидатов","Кадры","Смешанный: звук + речь + видео"];currentIndex:4} 
-                        Label{visible:root.tool===1&&localMethod.currentIndex===4;Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Комбинирует речь, звуковую активность и движение в кадре. Работает без Qwen."}
-                        Label{visible:root.tool===1&&localMethod.currentIndex===2;Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Qwen проверяет только до 12 лучших кандидатов, а не весь VOD и не каждый шортс."}
-                        CheckBox{id:qualityAsr;visible:root.tool===1&&(localMethod.currentIndex===1||localMethod.currentIndex===2||localMethod.currentIndex===4);text:"Максимальная точность Whisper (медленнее)";checked:false}
+                        StudioLabel{visible:root.tool===1&&localMethod.currentIndex===4;Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Комбинирует речь, звуковую активность и движение в кадре. Работает без Qwen."}
+                        StudioLabel{visible:root.tool===1&&localMethod.currentIndex===2;Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Qwen проверяет только до 12 лучших кандидатов, а не весь VOD и не каждый шортс."}
+                        StudioCheckBox{id:qualityAsr;visible:root.tool===1&&(localMethod.currentIndex===1||localMethod.currentIndex===2||localMethod.currentIndex===4);text:"Максимальная точность Whisper (медленнее)";checked:false}
                         StudioCombo{id:monoMethod;visible:root.tool===2;Layout.fillWidth:true;model:["Расшифровка Whisper","Silero VAD"]}
-                        RowLayout{Layout.fillWidth:true;Label{text:"Whisper"}StudioCombo{id:whisper;Layout.fillWidth:true;model:["tiny","base","small","medium"];currentIndex:1}}
-                        RowLayout{Layout.fillWidth:true;Label{text:"Язык"}StudioCombo{id:language;Layout.fillWidth:true;model:["auto","ru","en","uk","de","es","fr"]}}
-                        StudioField{id:modelName;visible:(root.tool===1&&localMethod.currentIndex===2)||root.tool===3;Layout.fillWidth:true;text:"qwen2.5:7b";placeholderText:"Модель Ollama"}
-                        RowLayout{visible:root.tool===1;Label{text:"Длина, с"}SpinBox{id:minLen;from:3;to:600;value:15;editable:true}SpinBox{id:maxLen;from:3;to:600;value:90;editable:true}}
-                        RowLayout{visible:root.tool===1;Label{text:"Лимит кандидатов"}SpinBox{id:limit;from:1;to:200;value:40;editable:true}}
-                        RowLayout{visible:root.tool===2;Label{text:"Монолог, сек."}SpinBox{id:monoLen;from:10;to:3600;value:120;editable:true}}
-                        RowLayout{visible:root.tool===2;Label{text:"Плотность, %"}SpinBox{id:density;from:10;to:100;value:55;editable:true}}
-                        RowLayout{visible:root.tool===2;Label{text:"Пауза, сек."}SpinBox{id:pause;from:0;to:60;value:18;editable:true}}
-                        RowLayout{visible:root.tool===0||root.tool===3;Label{text:"Мин. рейтинг"}SpinBox{id:threshold;from:0;to:100;value:15;editable:true}}
-                        RowLayout{visible:root.tool===3;Label{text:"Длина, мин"}SpinBox{id:target;from:1;to:240;value:20;editable:true}}
+                        RowLayout{Layout.fillWidth:true;StudioLabel{text:"Whisper"}StudioCombo{id:whisper;Layout.fillWidth:true;model:["tiny","base","small","medium"];currentIndex:1}}
+                        RowLayout{Layout.fillWidth:true;StudioLabel{text:"Язык"}StudioCombo{id:language;Layout.fillWidth:true;model:["auto","ru","en","uk","de","es","fr"]}}
+                        StudioField{id:modelName;help:"Название локальной модели Ollama для дополнительной смысловой оценки.";visible:(root.tool===1&&localMethod.currentIndex===2)||root.tool===3;Layout.fillWidth:true;text:"qwen2.5:7b";placeholderText:"Модель Ollama"}
+                        RowLayout{visible:root.tool===1;StudioLabel{text:"Длина, с"}StudioSpinBox{id:minLen;from:3;to:600;value:15;editable:true}StudioSpinBox{id:maxLen;from:3;to:600;value:90;editable:true}}
+                        RowLayout{visible:root.tool===1;StudioLabel{text:"Лимит кандидатов"}StudioSpinBox{id:limit;from:1;to:200;value:40;editable:true}}
+                        RowLayout{visible:root.tool===2;StudioLabel{text:"Монолог, сек."}StudioSpinBox{id:monoLen;from:10;to:3600;value:120;editable:true}}
+                        RowLayout{visible:root.tool===2;StudioLabel{text:"Плотность, %"}StudioSpinBox{id:density;from:10;to:100;value:55;editable:true}}
+                        RowLayout{visible:root.tool===2;StudioLabel{text:"Пауза, сек."}StudioSpinBox{id:pause;from:0;to:60;value:18;editable:true}}
+                        RowLayout{visible:root.tool===0||root.tool===3;StudioLabel{text:"Мин. рейтинг"}StudioSpinBox{id:threshold;from:0;to:100;value:15;editable:true}}
+                        RowLayout{visible:root.tool===3;StudioLabel{text:"Длина, мин"}StudioSpinBox{id:target;from:1;to:240;value:20;editable:true}}
                         StudioCombo{id:order;visible:root.tool===3;Layout.fillWidth:true;model:["Хронология","По рейтингу"]}
-                        CheckBox{id:approved;visible:root.tool===3;text:"Только одобренные"}
-                        CheckBox{id:semantic;visible:root.tool===3;text:"Проверка Qwen"}
+                        StudioCheckBox{id:approved;visible:root.tool===3;text:"Только одобренные"}
+                        StudioCheckBox{id:semantic;visible:root.tool===3;text:"Проверка Qwen"}
                         StudioButton{Layout.fillWidth:true;text:root.tool===3?"Сформировать план":root.tool===2?"Найти монологи":"Найти моменты";enabled:root.ready;onClicked:root.submit()}
-                        Label{id:status;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:(backend.lightTheme ? "#4a566a" : "#a1a9b5");text:backend.notice}
+                        StudioLabel{id:status;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:(backend.lightTheme ? "#4a566a" : "#a1a9b5");text:backend.notice}
                         StudioButton{visible:root.tool===0;Layout.fillWidth:true;text:"Проверить выбранные ("+root.picked.length+")";enabled:root.ready&&root.picked.length>0;onClicked:backend.analysisJob("refine-candidates",{source_id:root.source.id,candidate_ids:root.picked,whisper_model:whisper.currentText,language:language.currentText})}
                         StudioButton{visible:root.tool===0;Layout.fillWidth:true;text:"Экспорт выбранных Shorts";enabled:root.ready&&root.picked.length>0;onClicked:{
                             let clips=root.rows.filter(v=>root.picked.includes(v.id)).map(v=>({id:v.id,start:v.start,end:v.end,title:v.title}))
@@ -107,8 +107,8 @@ Item {
                 Layout.fillWidth:true;Layout.fillHeight:true;color:(backend.lightTheme ? "#ffffff" : "#20242b");radius:6;border.color:(backend.lightTheme ? "#c6cfdd" : "#343b45")
                 ColumnLayout{
                     anchors.fill:parent;anchors.margins:12;spacing:8
-                    RowLayout{Layout.fillWidth:true;Label{Layout.fillWidth:true;font.bold:true;text:root.tool===3?"Монтажный план":"Найденные эпизоды · "+root.rows.length}StudioCombo{id:decisionFilter;visible:root.tool===2;model:["Все","Непроверенные","Одобренные","Отклонённые"]}}
-                    Label{visible:root.tool===3;Layout.fillWidth:true;wrapMode:Text.WordWrap;text:backend.directorPlan.metrics?backend.directorPlan.metrics.selected_count+" сцен · "+Math.round(backend.directorPlan.metrics.duration_seconds/60)+" мин":"Монтажный план ещё не сформирован."}
+                    RowLayout{Layout.fillWidth:true;StudioLabel{Layout.fillWidth:true;font.bold:true;text:root.tool===3?"Монтажный план":"Найденные эпизоды · "+root.rows.length}StudioCombo{id:decisionFilter;visible:root.tool===2;model:["Все","Непроверенные","Одобренные","Отклонённые"]}}
+                    StudioLabel{visible:root.tool===3;Layout.fillWidth:true;wrapMode:Text.WordWrap;text:backend.directorPlan.metrics?backend.directorPlan.metrics.selected_count+" сцен · "+Math.round(backend.directorPlan.metrics.duration_seconds/60)+" мин":"Монтажный план ещё не сформирован."}
                     ListView{
                         Layout.fillWidth:true;Layout.fillHeight:true;clip:true;spacing:6;model:root.tool===3?(backend.directorPlan.scenes||[]):root.rows
                         delegate:Rectangle{
@@ -118,18 +118,18 @@ Item {
                             ColumnLayout{
                                 id:body
                                 anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top;anchors.margins:8;spacing:4
-                                RowLayout{Layout.fillWidth:true;CheckBox{visible:root.tool===0;checked:root.picked.includes(tile.modelData.id);onClicked:root.toggle(tile.modelData.id,checked)}
+                                RowLayout{Layout.fillWidth:true;StudioCheckBox{visible:root.tool===0;checked:root.picked.includes(tile.modelData.id);onClicked:root.toggle(tile.modelData.id,checked)}
                                     Image{visible:root.tool!==3&&tile.modelData.kind==="highlight";Layout.preferredWidth:100;Layout.preferredHeight:56;source:visible?backend.highlightFrame(tile.modelData.id):"";fillMode:Image.PreserveAspectFit;asynchronous:true}
-                                    ColumnLayout{Layout.fillWidth:true;Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;font.bold:true;text:tile.modelData.title||(tile.modelData.kind==="monologue"?"Речевой эпизод":"Момент")}Label{text:Number(tile.modelData.start||0).toFixed(1)+" – "+Number(tile.modelData.end||0).toFixed(1)+" с"+(tile.modelData.score!==undefined?" · "+Math.round(tile.modelData.score)+"/100":"");color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}}
+                                    ColumnLayout{Layout.fillWidth:true;StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;font.bold:true;text:tile.modelData.title||(tile.modelData.kind==="monologue"?"Речевой эпизод":"Момент")}StudioLabel{text:Number(tile.modelData.start||0).toFixed(1)+" – "+Number(tile.modelData.end||0).toFixed(1)+" с"+(tile.modelData.score!==undefined?" · "+Math.round(tile.modelData.score)+"/100":"");color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}}
                                 }
-                                Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;maximumLineCount:4;elide:Text.ElideRight;text:tile.modelData.transcript||tile.modelData.reason||"";visible:text!==""}
+                                StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;maximumLineCount:4;elide:Text.ElideRight;text:tile.modelData.transcript||tile.modelData.reason||"";visible:text!==""}
                                 RowLayout{
                                     Layout.fillWidth:true
                                     StudioButton{text:"Смотреть";enabled:!!root.source.local_path;onClicked:root.openMoment(root.source.id,root.source.name,tile.modelData.start,tile.modelData.end,false)}
                                     StudioButton{text:"На шкалу";enabled:!!root.source.local_path;onClicked:root.openMoment(root.source.id,root.source.name,tile.modelData.start,tile.modelData.end,true)}
                                     StudioButton{text:"Скачать фрагмент";visible:root.source.kind==="vod"&&!root.source.local_path;enabled:root.ready;onClicked:backend.analysisJob("section",{source_id:root.source.id,start:tile.modelData.start,end:tile.modelData.end})}
                                 }
-                                RowLayout{visible:root.tool===2;Layout.fillWidth:true;Label{Layout.fillWidth:true;text:tile.modelData.decision||"pending"}StudioButton{text:"Одобрить";enabled:root.ready;onClicked:backend.decideMoment(root.source.id,tile.modelData.kind,tile.modelData.id,"approved")}StudioButton{text:"Отклонить";enabled:root.ready;onClicked:backend.decideMoment(root.source.id,tile.modelData.kind,tile.modelData.id,"rejected")}StudioButton{text:"Сброс";enabled:root.ready;onClicked:backend.decideMoment(root.source.id,tile.modelData.kind,tile.modelData.id,"pending")}}
+                                RowLayout{visible:root.tool===2;Layout.fillWidth:true;StudioLabel{Layout.fillWidth:true;text:tile.modelData.decision||"pending"}StudioButton{text:"Одобрить";enabled:root.ready;onClicked:backend.decideMoment(root.source.id,tile.modelData.kind,tile.modelData.id,"approved")}StudioButton{text:"Отклонить";enabled:root.ready;onClicked:backend.decideMoment(root.source.id,tile.modelData.kind,tile.modelData.id,"rejected")}StudioButton{text:"Сброс";enabled:root.ready;onClicked:backend.decideMoment(root.source.id,tile.modelData.kind,tile.modelData.id,"pending")}}
                             }
                         }
                     }

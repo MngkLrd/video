@@ -4,7 +4,7 @@ import QtQuick.Layouts
 import "StudioStyle.js" as StudioStyle
 Button {
     id:control
-    property string help:""
+    property string help:StudioStyle.explain(text)
     property bool primary:false
     property string glyph:StudioStyle.actionGlyph(text)
     readonly property color ink:!enabled?(backend.lightTheme?"#627088":"#858e9d"):primary?(backend.lightTheme?"#ffffff":"#14263e"):checked?(backend.lightTheme?"#225da8":"#dceaff"):(backend.lightTheme?"#202a39":"#e5e8ed")

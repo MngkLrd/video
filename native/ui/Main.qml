@@ -17,7 +17,7 @@ ApplicationWindow {
     height: 900
     minimumWidth: 960
     minimumHeight: 640
-    title: "Clipper · Native 0.50.0 alpha 8.1"
+    title: "Clipper · Native 0.50.0 alpha 8.2"
     color: (backend.lightTheme ? "#e9edf3" : "#15171b")
     palette.window: (backend.lightTheme ? "#e9edf3" : "#15171b")
     palette.windowText: (backend.lightTheme ? "#202a39" : "#e5e8ed")
@@ -234,8 +234,8 @@ ApplicationWindow {
         property string heading: ""
         property string description: ""
         Layout.fillWidth:true;spacing:10
-        Rectangle {width:27;height:27;radius:5;color:(backend.lightTheme ? "#dce8fa" : "#304b70");Label{anchors.centerIn:parent;text:sectionTitle.number;color:(backend.lightTheme ? "#225da8" : "#b6d2ff");font.bold:true}}
-        ColumnLayout {Layout.fillWidth:true;spacing:2;Label{text:sectionTitle.heading;font.pixelSize:16;font.bold:true} Hint{text:sectionTitle.description;Layout.fillWidth:true}}
+        Rectangle {width:27;height:27;radius:5;color:(backend.lightTheme ? "#dce8fa" : "#304b70");StudioLabel{anchors.centerIn:parent;text:sectionTitle.number;color:(backend.lightTheme ? "#225da8" : "#b6d2ff");font.bold:true}}
+        ColumnLayout {Layout.fillWidth:true;spacing:2;StudioLabel{text:sectionTitle.heading;font.pixelSize:16;font.bold:true} Hint{text:sectionTitle.description;Layout.fillWidth:true}}
     }
     function sourceDuration(s){let n=Number(s.duration||0);return n>0?win.timecode(n*1000):"Длительность неизвестна"}
     function editorKeysAllowed(){let item=win.activeFocusItem;return win.page===2&&!win.batchMode&&(!item||!(item instanceof TextInput)&&!(item instanceof TextEdit)&&!(item instanceof ComboBox)&&!(item instanceof SpinBox)&&!(item instanceof AbstractButton)&&!(item instanceof Slider))}
@@ -244,21 +244,25 @@ ApplicationWindow {
     function sourceStep(dir){if(!player.seekable)return;player.pause();let s=editorTimeline.source(win.previewId),fps=s&&Number(s.fps_num)>0?Number(s.fps_num)/Math.max(1,Number(s.fps_den)||1):30;player.position=Math.round(Math.max(0,Math.min(player.duration,player.position+dir*1000/fps)))}
     component ChoiceButton: Button {
         id: choice
+        property string help:StudioStyle.explain(text)
+        ToolTip.visible:hovered&&help.length>0
+        ToolTip.delay:450
+        ToolTip.text:help
         property bool selected:false
         property string detail:""
         property int ratioStyle:0
         implicitHeight:ratioStyle?88:detail?64:38
         Layout.fillWidth:true
         background:Rectangle {radius:5;color:choice.selected?(backend.lightTheme ? "#dce8fa" : "#2d4566"):choice.hovered?(backend.lightTheme ? "#dee6f2" : "#2b313b"):(backend.lightTheme ? "#e8edf4" : "#1c2026");border.color:choice.selected?win.accent:win.borderColor}
-        contentItem:ColumnLayout {spacing:3;Item{visible:choice.ratioStyle>0;Layout.alignment:Qt.AlignHCenter;Layout.preferredWidth:36;Layout.preferredHeight:26;Rectangle{anchors.centerIn:parent;width:choice.ratioStyle===2?14:32;height:choice.ratioStyle===2?24:18;radius:2;color:"transparent";border.width:2;border.color:choice.selected?win.accent:win.muted}Rectangle{visible:choice.ratioStyle===3;anchors.right:parent.right;anchors.bottom:parent.bottom;width:12;height:22;radius:2;color:win.panel;border.width:2;border.color:choice.selected?win.accent:win.muted}}Label{text:choice.text;Layout.fillWidth:true;horizontalAlignment:Text.AlignHCenter;color:choice.selected?win.accent:(backend.lightTheme ? "#202a39" : "#e5e8ed");font.bold:true;wrapMode:Text.WordWrap}
-            Label{visible:choice.detail!=="";text:choice.detail;Layout.fillWidth:true;horizontalAlignment:Text.AlignHCenter;font.pixelSize:11;color:win.muted;wrapMode:Text.WordWrap}}
+        contentItem:ColumnLayout {spacing:3;Item{visible:choice.ratioStyle>0;Layout.alignment:Qt.AlignHCenter;Layout.preferredWidth:36;Layout.preferredHeight:26;Rectangle{anchors.centerIn:parent;width:choice.ratioStyle===2?14:32;height:choice.ratioStyle===2?24:18;radius:2;color:"transparent";border.width:2;border.color:choice.selected?win.accent:win.muted}Rectangle{visible:choice.ratioStyle===3;anchors.right:parent.right;anchors.bottom:parent.bottom;width:12;height:22;radius:2;color:win.panel;border.width:2;border.color:choice.selected?win.accent:win.muted}}StudioLabel{text:choice.text;Layout.fillWidth:true;horizontalAlignment:Text.AlignHCenter;color:choice.selected?win.accent:(backend.lightTheme ? "#202a39" : "#e5e8ed");font.bold:true;wrapMode:Text.WordWrap}
+            StudioLabel{visible:choice.detail!=="";text:choice.detail;Layout.fillWidth:true;horizontalAlignment:Text.AlignHCenter;font.pixelSize:11;color:win.muted;wrapMode:Text.WordWrap}}
     }
-    component Heading: Label {
+    component Heading: StudioLabel {
         font.pixelSize: 21
         font.weight: Font.DemiBold
         color: (backend.lightTheme ? "#202a39" : "#f1f3f5")
     }
-    component Hint: Label {
+    component Hint: StudioLabel {
         color: win.muted
         font.pixelSize: 13
         wrapMode: Text.WordWrap
@@ -352,10 +356,10 @@ ApplicationWindow {
         nameFilters: ["Видео (*.mp4 *.mkv *.mov *.webm *.avi *.m4v *.ts)", "Все файлы (*)"]
         onAccepted: backend.importLocal(selectedFile)
     }
-    Dialog {
+    StudioDialog {
         id:unpinDialog;title:"Снять закрепление Shorts?";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel
         onAccepted:backend.unpin(win.unpinSourceId)
-        Label{text:"Файл и исходные данные сохранятся. Материал больше не будет закреплён.";wrapMode:Text.WordWrap;width:330}
+        StudioLabel{text:"Файл и исходные данные сохранятся. Материал больше не будет закреплён.";wrapMode:Text.WordWrap;width:330}
     }
     Menu{id:sourceActions
         MenuItem{text:"Анализ моментов";enabled:!!win.libraryMenuSource.id&&!!win.libraryMenuSource.local_path&&!["editor_audio","editor_image"].includes(win.libraryMenuSource.kind);onTriggered:win.sourceAnalysis(win.libraryMenuSource)}
@@ -366,24 +370,24 @@ ApplicationWindow {
         MenuItem{text:"Сведения";onTriggered:sourceInfo.open()}
         MenuItem{text:win.libraryMenuSource.kind==="saved_short"?"Снять закрепление":"Удалить из медиатеки";enabled:backend.connected&&!backend.busy&&!!win.libraryMenuSource.id&&win.canRemoveSource(win.libraryMenuSource.id);onTriggered:{if(win.libraryMenuSource.kind==="saved_short"){win.unpinSourceId=win.libraryMenuSource.id;unpinDialog.open()}else{win.removeSourceId=win.libraryMenuSource.id;removeSourceDialog.open()}}}
     }
-    Dialog{id:sourceInfo;title:"Сведения об исходнике";modal:true;standardButtons:Dialog.Ok;ColumnLayout{width:420;Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;font.bold:true;text:win.libraryMenuSource.name||""}Hint{Layout.fillWidth:true;text:win.sourceMeta(win.libraryMenuSource)}Hint{Layout.fillWidth:true;text:"Статус: "+win.sourceStatus(win.libraryMenuSource)}TextArea{Layout.fillWidth:true;readOnly:true;selectByMouse:true;wrapMode:TextEdit.WrapAnywhere;text:win.libraryMenuSource.local_path||win.libraryMenuSource.original||win.libraryMenuSource.url||"Путь недоступен"}}}
-    Dialog{id:removeSourceDialog;title:"Удалить исходник из медиатеки?";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel;onAccepted:if(win.canRemoveSource(win.removeSourceId))backend.deleteSource(win.removeSourceId);Label{width:360;wrapMode:Text.WordWrap;text:"Файл останется на диске. Другие сохранённые проекты, использующие этот исходник, могут потребовать повторного импорта."}}
+    StudioDialog{id:sourceInfo;title:"Сведения об исходнике";modal:true;standardButtons:Dialog.Ok;ColumnLayout{width:420;StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;font.bold:true;text:win.libraryMenuSource.name||""}Hint{Layout.fillWidth:true;text:win.sourceMeta(win.libraryMenuSource)}Hint{Layout.fillWidth:true;text:"Статус: "+win.sourceStatus(win.libraryMenuSource)}TextArea{Layout.fillWidth:true;readOnly:true;selectByMouse:true;wrapMode:TextEdit.WrapAnywhere;text:win.libraryMenuSource.local_path||win.libraryMenuSource.original||win.libraryMenuSource.url||"Путь недоступен"}}}
+    StudioDialog{id:removeSourceDialog;title:"Удалить исходник из медиатеки?";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel;onAccepted:if(win.canRemoveSource(win.removeSourceId))backend.deleteSource(win.removeSourceId);StudioLabel{width:360;wrapMode:Text.WordWrap;text:"Файл останется на диске. Другие сохранённые проекты, использующие этот исходник, могут потребовать повторного импорта."}}
     Menu{id:exportActions
         MenuItem{text:"Пакетная нарезка готового видео";enabled:backend.connected&&!backend.busy&&!!win.libraryMenuExport.id;onTriggered:win.openBatchResult(win.libraryMenuExport.id)}
         MenuItem{text:"Папка результата";enabled:!!win.libraryMenuExport.job_id&&backend.connected;onTriggered:backend.openFolder("job",win.libraryMenuExport.job_id)}
         MenuItem{text:"Сведения о файле";onTriggered:exportInfo.open()}
     }
-    Dialog{id:exportInfo;title:"Сведения о результате";modal:true;standardButtons:Dialog.Ok;ColumnLayout{width:420;Label{Layout.fillWidth:true;font.bold:true;wrapMode:Text.WordWrap;text:win.libraryMenuExport.title||win.libraryMenuExport.name||""}Hint{Layout.fillWidth:true;text:win.resultMeta(win.libraryMenuExport)}TextArea{Layout.fillWidth:true;readOnly:true;selectByMouse:true;wrapMode:TextEdit.WrapAnywhere;text:win.libraryMenuExport.path||"Путь недоступен"}}}
+    StudioDialog{id:exportInfo;title:"Сведения о результате";modal:true;standardButtons:Dialog.Ok;ColumnLayout{width:420;StudioLabel{Layout.fillWidth:true;font.bold:true;wrapMode:Text.WordWrap;text:win.libraryMenuExport.title||win.libraryMenuExport.name||""}Hint{Layout.fillWidth:true;text:win.resultMeta(win.libraryMenuExport)}TextArea{Layout.fillWidth:true;readOnly:true;selectByMouse:true;wrapMode:TextEdit.WrapAnywhere;text:win.libraryMenuExport.path||"Путь недоступен"}}}
     ProductionPlan {id:planDialog}
-    Dialog{id:keysDialog;title:"Горячие клавиши";modal:true;standardButtons:Dialog.Ok;Label{width:350;wrapMode:Text.WordWrap;text:"Ctrl+O — импорт\nCtrl+S — сохранить проект\nCtrl+Z / Ctrl+Y — отмена / повтор\nCtrl+D — дублировать выделение\nCtrl+C / Ctrl+X / Ctrl+V — копировать / вырезать / вставить клипы\nCtrl+A — выделить все клипы\nCtrl+клик — добавить / снять выделение\nShift+клик — диапазон на дорожке\nDelete — удалить выделение\nCtrl+B — добавить цензуру 0,2 с\nEsc — снять выделение\nAlt+Left / Alt+Right — навигация\n← / → — кадр\nI / O — границы исходника\nПробел — воспроизведение\nCtrl+колесо — масштаб шкалы"}}
+    StudioDialog{id:keysDialog;title:"Горячие клавиши";modal:true;standardButtons:Dialog.Ok;StudioLabel{width:350;wrapMode:Text.WordWrap;text:"Ctrl+O — импорт\nCtrl+S — сохранить проект\nCtrl+Z / Ctrl+Y — отмена / повтор\nCtrl+D — дублировать выделение\nCtrl+C / Ctrl+X / Ctrl+V — копировать / вырезать / вставить клипы\nCtrl+A — выделить все клипы\nCtrl+клик — добавить / снять выделение\nShift+клик — диапазон на дорожке\nDelete — удалить выделение\nCtrl+B — добавить цензуру 0,2 с\nEsc — снять выделение\nAlt+Left / Alt+Right — навигация\n← / → — кадр\nI / O — границы исходника\nПробел — воспроизведение\nCtrl+колесо — масштаб шкалы"}}
     Shortcut{sequence:"Ctrl+O";enabled:backend.connected&&!backend.busy;onActivated:win.page===2?editorTimeline.openImport():fileDialog.open()}
     Shortcut{sequence:"Left";enabled:win.editorKeysAllowed();onActivated:win.stepMonitor(-1)}
     Shortcut{sequence:"Right";enabled:win.editorKeysAllowed();onActivated:win.stepMonitor(1)}
     Shortcut{sequence:"I";enabled:win.editorKeysAllowed();onActivated:win.markSource("in")}
     Shortcut{sequence:"O";enabled:win.editorKeysAllowed();onActivated:win.markSource("out")}
     Shortcut{sequence:"Space";enabled:win.editorKeysAllowed();onActivated:{if(win.compositionMode){backend.stopDsp();composition.toggle()}else if(win.previewId){if(player.playbackState===MediaPlayer.PlayingState)player.pause();else player.play()}}}
-    Dialog{id:deleteJobDialog;title:"Удалить работу и её файлы?";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel;onAccepted:backend.deleteProduction(win.deleteJobId);Label{width:350;wrapMode:Text.WordWrap;text:"Будут удалены результаты этой работы. Закреплённые Shorts сохраняются в общей медиатеке."}}
-    Dialog {
+    StudioDialog{id:deleteJobDialog;title:"Удалить работу и её файлы?";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel;onAccepted:backend.deleteProduction(win.deleteJobId);StudioLabel{width:350;wrapMode:Text.WordWrap;text:"Будут удалены результаты этой работы. Закреплённые Shorts сохраняются в общей медиатеке."}}
+    StudioDialog {
         id:productionStyle;title:"Оформление Shorts";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel
         property var draft:({})
         onOpened:{draft=Object.assign({},win.productionDesign);backend.refreshCaptionCatalog()}
@@ -392,7 +396,7 @@ ApplicationWindow {
             width:330
             StudioCombo {Layout.fillWidth:true;model:backend.captionPresets;textRole:"name";onActivated:if(backend.captionPresets[currentIndex])productionStyle.draft=backend.captionPresets[currentIndex].design}
             StudioCombo {Layout.fillWidth:true;model:backend.captionFonts;textRole:"name";currentIndex:Math.max(0,backend.captionFonts.findIndex(f=>f.id===(productionStyle.draft.font_id||"legacy")));onActivated:if(backend.captionFonts[currentIndex])productionStyle.draft=Object.assign({},productionStyle.draft,{font_id:backend.captionFonts[currentIndex].id})}
-            RowLayout{Label{text:"Размер, %"} SpinBox{from:50;to:150;value:Math.round(productionStyle.draft.size||100);onValueModified:productionStyle.draft=Object.assign({},productionStyle.draft,{size:value})}}
+            RowLayout{StudioLabel{text:"Размер, %"} StudioSpinBox{from:50;to:150;value:Math.round(productionStyle.draft.size||100);onValueModified:productionStyle.draft=Object.assign({},productionStyle.draft,{size:value})}}
             RowLayout{Layout.fillWidth:true
                 Rectangle{Layout.preferredWidth:135;Layout.preferredHeight:240;radius:6;color:"#171d28";clip:true
                     QtObject{id:sampleTimeline;property real cursor:0;property string captionAnchor:"sample";function timingSignature(){return "sample"}property var subtitles:({design:productionStyle.draft,cues:[{start:0,end:3,text:"Вот это\nсильный момент!",words:[{start:0,end:.65},{start:.65,end:1.35},{start:1.35,end:2.15},{start:2.15,end:3}]}]})}
@@ -401,15 +405,15 @@ ApplicationWindow {
                 }
                 ColumnLayout{Layout.fillWidth:true
                     GridLayout{Layout.fillWidth:true;columns:2
-                        Label{text:"Стиль"}StudioCombo{Layout.fillWidth:true;model:["Обычный","Жирный","Подложка"];currentIndex:Math.max(0,["clean","bold","boxed"].indexOf(productionStyle.draft.style||"clean"));onActivated:productionStyle.draft=Object.assign({},productionStyle.draft,{style:["clean","bold","boxed"][currentIndex]})}
-                        Label{text:"Положение"}StudioCombo{Layout.fillWidth:true;model:["Низ","Центр","Верх"];currentIndex:Math.max(0,["bottom","center","top"].indexOf(productionStyle.draft.position||"bottom"));onActivated:productionStyle.draft=Object.assign({},productionStyle.draft,{position:["bottom","center","top"][currentIndex]})}
-                        Label{text:"Анимация"}StudioCombo{Layout.fillWidth:true;model:["Нет","Fade","Pop"];currentIndex:Math.max(0,["none","fade","pop"].indexOf(productionStyle.draft.animation||"none"));onActivated:productionStyle.draft=Object.assign({},productionStyle.draft,{animation:["none","fade","pop"][currentIndex]})}
-                        Label{text:"Обводка, %"}SpinBox{from:0;to:15;value:Math.round(productionStyle.draft.outline===undefined?6.5:productionStyle.draft.outline);onValueModified:productionStyle.draft=Object.assign({},productionStyle.draft,{outline:value})}
-                        Label{text:"Тень, %"}SpinBox{from:0;to:10;value:Math.round(productionStyle.draft.shadow||0);onValueModified:productionStyle.draft=Object.assign({},productionStyle.draft,{shadow:value})}
-                        Repeater{model:[{key:"color",label:"Текст",fallback:"#ffffff"},{key:"accent",label:"Акцент",fallback:"#ffdb35"},{key:"outline_color",label:"Обводка",fallback:"#000000"}];delegate:RowLayout{required property var modelData;Layout.columnSpan:2;Layout.fillWidth:true;Label{text:modelData.label;Layout.fillWidth:true}StudioField{Layout.preferredWidth:100;text:productionStyle.draft[modelData.key]||modelData.fallback;maximumLength:7;validator:RegularExpressionValidator{regularExpression:/^#[0-9a-fA-F]{6}$/}
+                        StudioLabel{text:"Стиль"}StudioCombo{Layout.fillWidth:true;model:["Обычный","Жирный","Подложка"];currentIndex:Math.max(0,["clean","bold","boxed"].indexOf(productionStyle.draft.style||"clean"));onActivated:productionStyle.draft=Object.assign({},productionStyle.draft,{style:["clean","bold","boxed"][currentIndex]})}
+                        StudioLabel{text:"Положение"}StudioCombo{Layout.fillWidth:true;model:["Низ","Центр","Верх"];currentIndex:Math.max(0,["bottom","center","top"].indexOf(productionStyle.draft.position||"bottom"));onActivated:productionStyle.draft=Object.assign({},productionStyle.draft,{position:["bottom","center","top"][currentIndex]})}
+                        StudioLabel{text:"Анимация"}StudioCombo{Layout.fillWidth:true;model:["Нет","Fade","Pop"];currentIndex:Math.max(0,["none","fade","pop"].indexOf(productionStyle.draft.animation||"none"));onActivated:productionStyle.draft=Object.assign({},productionStyle.draft,{animation:["none","fade","pop"][currentIndex]})}
+                        StudioLabel{text:"Обводка, %"}StudioSpinBox{from:0;to:15;value:Math.round(productionStyle.draft.outline===undefined?6.5:productionStyle.draft.outline);onValueModified:productionStyle.draft=Object.assign({},productionStyle.draft,{outline:value})}
+                        StudioLabel{text:"Тень, %"}StudioSpinBox{from:0;to:10;value:Math.round(productionStyle.draft.shadow||0);onValueModified:productionStyle.draft=Object.assign({},productionStyle.draft,{shadow:value})}
+                        Repeater{model:[{key:"color",label:"Текст",fallback:"#ffffff"},{key:"accent",label:"Акцент",fallback:"#ffdb35"},{key:"outline_color",label:"Обводка",fallback:"#000000"}];delegate:RowLayout{required property var modelData;Layout.columnSpan:2;Layout.fillWidth:true;StudioLabel{text:modelData.label;Layout.fillWidth:true}StudioField{Layout.preferredWidth:100;text:productionStyle.draft[modelData.key]||modelData.fallback;maximumLength:7;validator:RegularExpressionValidator{regularExpression:/^#[0-9a-fA-F]{6}$/}
  onEditingFinished:if(acceptableInput){let patch={};patch[modelData.key]=text;productionStyle.draft=Object.assign({},productionStyle.draft,patch)}}}}
                     }
-                    CheckBox{text:"Подсветка слова";checked:!!productionStyle.draft.highlight;onClicked:productionStyle.draft=Object.assign({},productionStyle.draft,{highlight:checked})}
+                    StudioCheckBox{text:"Подсветка слова";checked:!!productionStyle.draft.highlight;onClicked:productionStyle.draft=Object.assign({},productionStyle.draft,{highlight:checked})}
                 }
             }
             Hint{text:"Предпросмотр стиля приблизительный. Итоговый текст рендерится FFmpeg.";Layout.fillWidth:true}
@@ -457,7 +461,7 @@ ApplicationWindow {
             RowLayout {
                 Layout.fillWidth:true;spacing:5
                 Image{Layout.preferredWidth:28;Layout.preferredHeight:28;source:"qrc:/ui/clipper.svg";fillMode:Image.PreserveAspectFit;WindowDrag{anchors.fill:parent}}
-                Label{text:"Clipper";font.pixelSize:19;font.bold:true;visible:win.width>=1100;WindowDrag{anchors.fill:parent}}
+                StudioLabel{text:"Clipper";font.pixelSize:19;font.bold:true;visible:win.width>=1100;WindowDrag{anchors.fill:parent}}
                 ActionButton{text:"‹";help:"Назад · Alt+←";enabled:win.navIndex>0;onClicked:win.goHistory(-1)}
                 ActionButton{text:"›";help:"Вперёд · Alt+→";enabled:win.navIndex<win.navHistory.length-1;onClicked:win.goHistory(1)}
                 Repeater {
@@ -542,7 +546,7 @@ ApplicationWindow {
                                         currentIndex=0
                                     }
                                 }
-                                ActionButton{text:"Сохранить";enabled:backend.connected&&!backend.busy;onClicked:backend.saveProductionPreferences(win.productionOptions())}
+                                ActionButton{text:"Сохранить";help:"Сохраняет текущие параметры нарезки как пресет.";enabled:backend.connected&&!backend.busy;onClicked:backend.saveProductionPreferences(win.productionOptions())}
                             }
                             StudioCombo {id:sourceMode;visible:false;model:["Twitch VOD","Медиатека","Папка записей"];onCurrentIndexChanged:if(currentIndex===2){output.currentIndex=1;longMode.currentIndex=2}}
                             RowLayout {
@@ -553,7 +557,7 @@ ApplicationWindow {
                             RowLayout {
                                 Layout.fillWidth:true;visible:sourceMode.currentIndex===0
                                 StudioField {id:vod;Layout.fillWidth:true;placeholderText:"https://www.twitch.tv/videos/…";selectByMouse:true}
-                                ActionButton{text:"Play";onClicked:win.openTwitch()}
+                                ActionButton{text:"Play";help:"Открывает ссылку на Twitch в браузере, чтобы проверить запись.";onClicked:win.openTwitch()}
                             }
                             Hint{Layout.fillWidth:true;visible:sourceMode.currentIndex===0;text:"Весь VOD не нужно скачивать вручную."}
                             ActionButton {
@@ -576,8 +580,8 @@ ApplicationWindow {
                                     if (i >= 0) currentIndex = i
                                 }
                             }
-                            ActionButton { visible: sourceMode.currentIndex === 2; Layout.fillWidth: true; text: win.folderPath || "Выбрать папку записей"; onClicked: folderDialog.open() }
-                            ActionButton{Layout.fillWidth:true;visible:sourceMode.currentIndex!==2;text:(win.rangeExpanded?"−":"+")+" Отрезок анализа · "+(startTime.text||endTime.text?(startTime.text||"0")+" – "+(endTime.text||"конец"):"вся запись");onClicked:win.rangeExpanded=!win.rangeExpanded}
+                            ActionButton { visible: sourceMode.currentIndex === 2; Layout.fillWidth: true; help:"Выбирает папку с локальными видеозаписями."; text: win.folderPath || "Выбрать папку записей"; onClicked: folderDialog.open() }
+                            ActionButton{Layout.fillWidth:true;visible:sourceMode.currentIndex!==2;help:"Ограничивает анализ выбранным промежутком. Пустые поля означают, что будет обработана вся запись.";text:(win.rangeExpanded?"−":"+")+" Отрезок анализа · "+(startTime.text||endTime.text?(startTime.text||"0")+" – "+(endTime.text||"конец"):"вся запись");onClicked:win.rangeExpanded=!win.rangeExpanded}
                             RowLayout {
                                 visible: sourceMode.currentIndex !== 2 && win.rangeExpanded
                                 StudioField { id: startTime; Layout.fillWidth: true; placeholderText: "Начало 00:00:00" }
@@ -592,35 +596,35 @@ ApplicationWindow {
                             }
                             RowLayout {
                                 visible: output.currentIndex !== 1
-                                Label { text: "Количество Shorts" }
-                                SpinBox { id: count; from: 1; to: 20; value: 5; editable: true }
+                                StudioLabel { text: "Количество Shorts" }
+                                StudioSpinBox { id: count; from: 1; to: 20; value: 5; editable: true }
                             }
                             RowLayout {
                                 visible: output.currentIndex !== 1
-                                Label { text: "Длительность, сек." }
-                                SpinBox { id: minShort; from: 3; to: 600; value: 15; editable: true }
-                                Label { text: "–" }
-                                SpinBox { id: maxShort; from: 3; to: 600; value: 60; editable: true }
+                                StudioLabel { text: "Длительность, сек." }
+                                StudioSpinBox { id: minShort; from: 3; to: 600; value: 15; editable: true }
+                                StudioLabel { text: "–" }
+                                StudioSpinBox { id: maxShort; from: 3; to: 600; value: 60; editable: true }
                             }
                             Hint{visible:output.currentIndex!==0;text:"Целевая длительность, мин."}
                             RowLayout {
                                 Layout.fillWidth:true;visible:output.currentIndex!==0
                                 Repeater{model:[10,20,40];delegate:ChoiceButton{required property int modelData;text:modelData+" мин";selected:minutes.value===modelData;onClicked:minutes.value=modelData}}
-                                SpinBox{id:minutes;from:1;to:240;value:20;editable:true;Layout.preferredWidth:100}
+                                StudioSpinBox{id:minutes;from:1;to:240;value:20;editable:true;Layout.preferredWidth:100}
                             }
-                            Label { text: "Тип длинного монтажа"; visible: output.currentIndex === 1; font.bold: true }
+                            StudioLabel { text: "Тип длинного монтажа"; visible: output.currentIndex === 1; font.bold: true }
                             StudioCombo { id: longMode; Layout.fillWidth: true; visible: output.currentIndex === 1; enabled: sourceMode.currentIndex !== 2; model: ["Лучшие моменты", "Умная выжимка всего стрима", "Разговорный монтаж"];currentIndex:1 }
                             RowLayout {
                                 visible: output.currentIndex === 1 && longMode.currentIndex === 2
-                                Label { text: "Сохранить, %" }
-                                SpinBox { id: retain; from: 10; to: 100; value: 70; editable: true }
+                                StudioLabel { text: "Сохранить, %" }
+                                StudioSpinBox { id: retain; from: 10; to: 100; value: 70; editable: true }
                                 StudioCombo { id: focus; Layout.fillWidth: true; model: ["Речь", "Речь + игровые коллы"] }
                             }
                             Hint{text:"Кадрирование длинного видео";visible:output.currentIndex!==0}
                             StudioCombo {id:longFraming;Layout.fillWidth:true;visible:output.currentIndex!==0;model:["Вписать целиком · размытый фон","Заполнить"]}
                             Hint{text:"Кадрирование Shorts";visible:output.currentIndex!==1}
                             StudioCombo {id:shortFraming;Layout.fillWidth:true;visible:output.currentIndex!==1;model:["Заполнить","Вписать"]}
-                            RowLayout{Layout.fillWidth:true;CheckBox{id:mirror;text:"Отзеркалить"}CheckBox{id:gray;text:"Серый эффект"}SpinBox{id:grayStrength;from:1;to:100;value:20;editable:true;visible:gray.checked}Hint{visible:gray.checked;text:"×0,1%"}}
+                            RowLayout{Layout.fillWidth:true;StudioCheckBox{id:mirror;text:"Отзеркалить"}StudioCheckBox{id:gray;text:"Серый эффект"}StudioSpinBox{id:grayStrength;from:1;to:100;value:20;editable:true;visible:gray.checked}Hint{visible:gray.checked;text:"×0,1%"}}
                             Rectangle{Layout.fillWidth:true;height:1;color:win.borderColor}
                             SectionTitle{number:"3";heading:"Поиск моментов";description:"Скорость и глубина анализа"}
                             RowLayout{
@@ -631,18 +635,19 @@ ApplicationWindow {
                             Hint{Layout.fillWidth:true;text:analysis.currentIndex===0?"Авто: речь, эмоциональные реакции и активность кадра; Whisper при наличии, Qwen по выбору.":analysis.currentIndex===3?"Whisper и Qwen: смысловая оценка речи.":"Используются сигналы выбранного метода анализа."}
                             StudioField { id: brief; Layout.fillWidth: true; visible: analysis.currentIndex === 3; placeholderText: "Какие моменты искать (необязательно)"; maximumLength: 500 }
                             RowLayout {
-                                Label { text: "Разрешение" }
+                                StudioLabel { text: "Разрешение" }
                                 StudioCombo { id: resolution; model: ["720p", "1080p"]; currentIndex: 1; Layout.fillWidth: true }
                             }
-                            CheckBox { id: captions; text: "Автоматические субтитры"; visible: output.currentIndex !== 1 }
+                            StudioCheckBox { id: captions; text: "Автоматические субтитры"; visible: output.currentIndex !== 1 }
                             ActionButton {text:"Стиль субтитров";visible:captions.visible&&captions.checked;onClicked:productionStyle.open()}
-                            CheckBox { id: pacing; text: "Убрать затянутые паузы"; visible: output.currentIndex !== 1 }
-                            CheckBox { id: censor; text: "Приглушить ненормативную лексику" }
-                            CheckBox { id: webcam; text: "Вебкамера · автоматический поиск"; visible: output.currentIndex !== 1 }
+                            StudioCheckBox { id: pacing; text: "Убрать затянутые паузы"; visible: output.currentIndex !== 1 }
+                            StudioCheckBox { id: censor; text: "Приглушить ненормативную лексику" }
+                            StudioCheckBox { id: webcam; text: "Вебкамера · автоматический поиск"; visible: output.currentIndex !== 1 }
                             Hint{Layout.fillWidth:true;visible:webcam.visible&&webcam.checked;text:win.productionCrop&&win.productionCropKey===win.cameraKey()?"Режим: точная ручная область.":"Режим: автоматический поиск лица и границ вебки по выборке кадров."}
                             RowLayout {
                                 visible: output.currentIndex !== 1 && sourceMode.currentIndex !== 2 && webcam.checked
                                 ActionButton {
+                                    help:"Открывает кадр исходника. Протяни мышью прямоугольник вокруг веб-камеры и нажми OK. Координаты сохранятся для этой записи."
                                     glyph:"camera"
                                     text: win.productionCrop && win.productionCropKey === win.cameraKey() ? "Изменить область" : "Указать вручную"
                                     enabled: backend.connected && !backend.busy
@@ -653,37 +658,38 @@ ApplicationWindow {
                                         productionCamera.start(key, sourceMode.currentIndex===0?{url:vod.text.trim()}:{source_id:sourceSelect.currentValue}, at||0, hint, win.productionCropKey===key?win.productionCrop:null)
                                     }
                                 }
-                                ActionButton { text:"Автопоиск";glyph:"wand";primary:!(win.productionCrop&&win.productionCropKey===win.cameraKey());onClicked:{win.productionCrop=null;win.productionCropKey=""} }
+                                ActionButton { text:"Автопоиск";help:"Удаляет ручную рамку и возвращает автоматическое определение веб-камеры.";glyph:"wand";primary:!(win.productionCrop&&win.productionCropKey===win.cameraKey());onClicked:{win.productionCrop=null;win.productionCropKey=""} }
                             }
                             GridLayout{Layout.fillWidth:true;columns:2;visible:output.currentIndex!==1&&webcam.checked
-                                Label{text:"Область поиска"}
+                                StudioLabel{text:"Область поиска"}
                                 StudioCombo{id:webcamPosition;Layout.fillWidth:true;model:["Авто","Верх слева","Верх справа","Низ слева","Низ справа","Середина слева","Середина справа","Верх центр","Низ центр"]}
-                                Label{text:"Размер вебки, %";visible:!split.checked}
-                                SpinBox{id:webcamSize;from:15;to:90;value:78;visible:!split.checked;editable:true}
+                                StudioLabel{text:"Размер вебки, %";visible:!split.checked}
+                                StudioSpinBox{id:webcamSize;from:15;to:90;value:78;visible:!split.checked;editable:true}
                             }
-                            CheckBox { id: split; text: "Split Screen: вебка сверху"; visible: output.currentIndex !== 1&&webcam.checked }
-                            ActionButton { text: win.advanced ? "Скрыть дополнительные настройки" : "Дополнительные настройки"; Layout.fillWidth: true; onClicked: win.advanced = !win.advanced }
+                            StudioCheckBox { id: split; text: "Split Screen: вебка сверху"; visible: output.currentIndex !== 1&&webcam.checked }
+                            ActionButton { help:"Показывает расширенные параметры качества, кодировщика и AI-моделей."; text: win.advanced ? "Скрыть дополнительные настройки" : "Дополнительные настройки"; Layout.fillWidth: true; onClicked: win.advanced = !win.advanced }
                             GridLayout {
                                 columns: 2; Layout.fillWidth: true; visible: win.advanced
-                                Label { text: "Качество" }
+                                StudioLabel { text: "Качество" }
                                 StudioCombo { id: quality; Layout.fillWidth: true; model: ["Быстро", "Баланс", "Высокое"]; currentIndex: 1 }
-                                Label { text: "Кодировщик" }
+                                StudioLabel { text: "Кодировщик" }
                                 StudioCombo { id: encoder; Layout.fillWidth: true; model: ["Авто", "CPU", "AMD AMF", "NVIDIA NVENC", "Intel QSV"] }
                                 Hint { Layout.columnSpan: 2; Layout.fillWidth: true; text: "Авто: при наличии AMD Radeon выбирается AMD AMF. Если AMF недоступен, будет CPU, а не проверка NVIDIA. Панели управления видеокартами не запускаются." }
-                                Label { text: "Whisper" }
+                                StudioLabel { text: "Whisper" }
                                 StudioCombo { id: whisper; Layout.fillWidth: true; model: ["Авто", "tiny", "base", "small", "medium"] }
-                                Label { text: "Qwen" }
+                                StudioLabel { text: "Qwen" }
                                 StudioCombo { id: qwen; Layout.fillWidth: true; model: ["Авто"].concat((backend.components.qwen_models || []).filter(n=>typeof n==="string"&&/^qwen[a-z0-9_.:-]*$/i.test(n))); onActivated:win.preferredQwen=currentIndex>0?currentText:"" }
-                                Label { text: "Минимальный балл" }
-                                SpinBox { id: score; from: 0; to: 100; value: 15; editable: true }
-                                CheckBox { id: trimWebcam; text: "Убрать полосы вебки"; checked: true; Layout.columnSpan: 2; visible: output.currentIndex !== 1 && webcam.checked }
-                                CheckBox { id: combine; text: "Объединять близкие моменты"; checked: true; Layout.columnSpan: 2; visible: output.currentIndex !== 1 }
-                                CheckBox { id: textCensor; text: "Цензура текста субтитров"; checked: true; Layout.columnSpan: 2 }
-                                CheckBox { id: refreshAnalysis; text: "Повторить анализ без кеша"; Layout.columnSpan: 2 }
+                                StudioLabel { text: "Минимальный балл" }
+                                StudioSpinBox { id: score; from: 0; to: 100; value: 15; editable: true }
+                                StudioCheckBox { id: trimWebcam; text: "Убрать полосы вебки"; checked: true; Layout.columnSpan: 2; visible: output.currentIndex !== 1 && webcam.checked }
+                                StudioCheckBox { id: combine; text: "Объединять близкие моменты"; checked: true; Layout.columnSpan: 2; visible: output.currentIndex !== 1 }
+                                StudioCheckBox { id: textCensor; text: "Цензура текста субтитров"; checked: true; Layout.columnSpan: 2 }
+                                StudioCheckBox { id: refreshAnalysis; text: "Повторить анализ без кеша"; Layout.columnSpan: 2 }
                             }
                             Hint { id: validation; Layout.fillWidth: true; visible: text.length > 0; color: (backend.lightTheme ? "#87500c" : "#e8b17b"); text: "" }
                             ActionButton {
                                 Layout.fillWidth: true
+                                help:"Запускает полный цикл: анализ исходника, поиск и отбор эпизодов, монтаж, обработку звука и экспорт готовых файлов."
                                 id:launchProduction
                                 primary: true
                                 text: backend.busy ? "Выполняется запрос…" : "Собрать нарезку"
@@ -732,13 +738,13 @@ ApplicationWindow {
                         RowLayout {Layout.fillWidth:true;Heading{text:"Производство";Layout.fillWidth:true}ActionButton{text:"Папка видео";enabled:backend.connected;onClicked:backend.openFolder("exports","")}ActionButton{text:"Очередь";onClicked:win.navigate(3)}}
                         Rectangle {
                             Layout.fillWidth:true;implicitHeight:85;radius:6;color:(backend.lightTheme ? "#dce8fa" : "#2d4566");border.color:(backend.lightTheme ? "#9babc0" : "#42648d")
-                            RowLayout{anchors.fill:parent;anchors.margins:12;ColumnLayout{Layout.fillWidth:true;Hint{text:"Будет создано";color:(backend.lightTheme ? "#4a566a" : "#b4cae5")}Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;font.bold:true;text:(output.currentIndex!==0?"Видео до "+minutes.value+" мин":"")+(output.currentIndex===2?" + ":"")+(output.currentIndex!==1?count.value+" Shorts":"")+" · "+resolution.currentText}}
+                            RowLayout{anchors.fill:parent;anchors.margins:12;ColumnLayout{Layout.fillWidth:true;Hint{text:"Будет создано";color:(backend.lightTheme ? "#4a566a" : "#b4cae5")}StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;font.bold:true;text:(output.currentIndex!==0?"Видео до "+minutes.value+" мин":"")+(output.currentIndex===2?" + ":"")+(output.currentIndex!==1?count.value+" Shorts":"")+" · "+resolution.currentText}}
                                 ActionButton{text:"Собрать нарезку";primary:true;enabled:launchProduction.enabled;onClicked:launchProduction.clicked()}}
                         }
                         Hint{Layout.fillWidth:true;text:backend.connected?"Анализ и экспорт выполняются автоматически.":"Движок недоступен. "+backend.notice;color:backend.connected?win.muted:(backend.lightTheme ? "#87500c" : "#e8b17b")}
                         RowLayout{Layout.fillWidth:true;Repeater{model:["Все","В работе","Готово"];delegate:ChoiceButton{required property int index;required property string modelData;selected:win.productionFilter===index;text:modelData+" "+(index===0?win.productionJobs.length:win.productionJobs.filter(j=>index===1?["running","queued"].includes(j.status):j.status==="completed").length);onClicked:win.productionFilter=index}}}
                         Rectangle{Layout.fillWidth:true;implicitHeight:145;visible:win.visibleJobs.length===0;color:backend.lightTheme?"#e8edf4":"#232833";border.color:win.borderColor;radius:6
-                            ColumnLayout{anchors.centerIn:parent;width:parent.width-24;Label{Layout.alignment:Qt.AlignHCenter;text:"▶";font.pixelSize:24;color:win.accent}Label{Layout.alignment:Qt.AlignHCenter;text:win.productionFilter===1?"Нет активных задач":win.productionFilter===2?"Пока нет готовых видео":"Здесь будут готовые видео";font.bold:true}Hint{Layout.fillWidth:true;horizontalAlignment:Text.AlignHCenter;text:"Запустите новую нарезку или откройте медиатеку."}}}
+                            ColumnLayout{anchors.centerIn:parent;width:parent.width-24;StudioLabel{Layout.alignment:Qt.AlignHCenter;text:"▶";font.pixelSize:24;color:win.accent}StudioLabel{Layout.alignment:Qt.AlignHCenter;text:win.productionFilter===1?"Нет активных задач":win.productionFilter===2?"Пока нет готовых видео":"Здесь будут готовые видео";font.bold:true}Hint{Layout.fillWidth:true;horizontalAlignment:Text.AlignHCenter;text:"Запустите новую нарезку или откройте медиатеку."}}}
                         ListView{Layout.fillWidth:true;Layout.fillHeight:true;clip:true;spacing:8;model:win.visibleJobs;visible:win.visibleJobs.length>0;delegate:ProductionJobCard{width:ListView.view.width}}
                         ActionButton{Layout.fillWidth:true;text:"Все экспортированные файлы в медиатеке";glyph:"folder";onClicked:win.navigate(1)}
                         Item{Layout.fillHeight:true;visible:win.visibleJobs.length===0}
@@ -765,7 +771,7 @@ ApplicationWindow {
                         SplitView.fillWidth: true
                         ColumnLayout {
                             anchors.fill: parent; anchors.margins: 12
-                            RowLayout{Layout.fillWidth:true;Label{text:"Исходники · "+win.librarySources.length; font.bold:true;Layout.fillWidth:true}StudioCombo{model:["Все типы","Локальные","Twitch VOD"];currentIndex:win.libraryFilter;onActivated:win.libraryFilter=currentIndex}}
+                            RowLayout{Layout.fillWidth:true;StudioLabel{text:"Исходники · "+win.librarySources.length; font.bold:true;Layout.fillWidth:true}StudioCombo{model:["Все типы","Локальные","Twitch VOD"];currentIndex:win.libraryFilter;onActivated:win.libraryFilter=currentIndex}}
                             StudioField{Layout.fillWidth:true;placeholderText:"Поиск по имени";text:win.librarySearch;onTextEdited:win.librarySearch=text}
                             Hint{Layout.fillWidth:true;visible:win.librarySources.length===0;text:backend.sources.length?"Нет материалов по фильтру":"Добавьте Twitch VOD или локальный файл."}
                             ListView {
@@ -778,8 +784,8 @@ ApplicationWindow {
                                     ColumnLayout{anchors.fill:parent;anchors.margins:8;spacing:5
                                         RowLayout{Layout.fillWidth:true
                                             Rectangle{Layout.preferredWidth:76;Layout.preferredHeight:45;radius:4;color:"#171b21";clip:true;Image{id:sourceThumb;anchors.fill:parent;source:!!sourceCard.modelData.local_path&&sourceCard.modelData.kind!=="editor_audio"?backend.thumbnailUrl(sourceCard.modelData.id):"";fillMode:Image.PreserveAspectFit;asynchronous:true;cache:true;visible:status===Image.Ready}Image{anchors.centerIn:parent;width:20;height:20;source:win.iconUrl(sourceCard.modelData.kind==="editor_audio"?"audio":sourceCard.modelData.kind==="vod"?"radio":"film","#a1a9b5");visible:sourceThumb.status!==Image.Ready}}
-                                            ColumnLayout{Layout.fillWidth:true;spacing:2;Label{text:sourceCard.modelData.name||sourceCard.modelData.id;Layout.fillWidth:true;elide:Text.ElideRight;font.bold:true}Hint{text:win.sourceMeta(sourceCard.modelData);Layout.fillWidth:true;elide:Text.ElideRight}}
-                                            Label{text:win.sourceStatus(sourceCard.modelData);font.pixelSize:11;color:sourceCard.modelData.status==="ready"?(backend.lightTheme?"#23734c":"#7ed4b0"):win.muted}
+                                            ColumnLayout{Layout.fillWidth:true;spacing:2;StudioLabel{text:sourceCard.modelData.name||sourceCard.modelData.id;Layout.fillWidth:true;elide:Text.ElideRight;font.bold:true}Hint{text:win.sourceMeta(sourceCard.modelData);Layout.fillWidth:true;elide:Text.ElideRight}}
+                                            StudioLabel{text:win.sourceStatus(sourceCard.modelData);font.pixelSize:11;color:sourceCard.modelData.status==="ready"?(backend.lightTheme?"#23734c":"#7ed4b0"):win.muted}
                                         }
                                         RowLayout{Layout.fillWidth:true;spacing:4
                                             ActionButton{text:"Открыть";glyph:"play";enabled:!!sourceCard.modelData.local_path&&sourceCard.modelData.kind!=="editor_image";onClicked:win.showPreview(sourceCard.modelData.id,sourceCard.modelData.name,false)}
@@ -800,7 +806,7 @@ ApplicationWindow {
                         ColumnLayout {
                             anchors.fill: parent; anchors.margins: 12
                             RowLayout {
-                                Label { text: "Экспортированные видео"; font.bold: true; Layout.fillWidth: true }
+                                StudioLabel { text: "Экспортированные видео"; font.bold: true; Layout.fillWidth: true }
                                 ActionButton { text: "Сохранить (" + win.selectedShorts.length + ")"; primary: true; enabled: backend.connected && !backend.busy && win.selectedShorts.length > 0; onClicked: backend.saveShorts(win.selectedShorts) }
                             }
                             RowLayout{Layout.fillWidth:true;StudioField{Layout.fillWidth:true;placeholderText:"Найти результат";text:win.exportSearch;onTextEdited:win.exportSearch=text}StudioCombo{model:["Все","Shorts","Видео","Сохранённые"];currentIndex:win.exportFilter;onActivated:win.exportFilter=currentIndex}}
@@ -848,7 +854,7 @@ ApplicationWindow {
                     Rectangle {
                         visible:win.editorMediaVisible;Layout.preferredWidth:Math.min(win.mediaWidth,win.width*.30);Layout.minimumWidth:170;Layout.fillHeight:true;color:(backend.lightTheme ? "#e8edf4" : "#1a1e26");border.color:win.borderColor;radius:5
                         ColumnLayout{anchors.fill:parent;anchors.margins:8;spacing:8
-                            RowLayout{Label{text:"Медиабраузер";font.bold:true;Layout.fillWidth:true}ActionButton{text:"+";enabled:backend.connected&&!backend.busy;onClicked:editorTimeline.openImport()}}
+                            RowLayout{StudioLabel{text:"Медиабраузер";font.bold:true;Layout.fillWidth:true}ActionButton{text:"+";enabled:backend.connected&&!backend.busy;onClicked:editorTimeline.openImport()}}
                             RowLayout{Layout.fillWidth:true;ChoiceButton{text:"Файлы";selected:win.mediaTab===0;onClicked:win.mediaTab=0}ChoiceButton{text:"Моменты";selected:win.mediaTab===1;onClicked:{win.mediaTab=1;if(win.momentSource)backend.loadMoments(win.momentSource)}}}
                             StudioField {visible:win.mediaTab===0;Layout.fillWidth:true;placeholderText:"Найти материал";onTextChanged:win.mediaSearch=text}
                             StudioCombo {visible:win.mediaTab===1;Layout.fillWidth:true;model:backend.sources.filter(s=>s.kind!=="editor_audio"&&s.kind!=="editor_image");textRole:"name";valueRole:"id";onCurrentValueChanged:{win.momentSource=String(currentValue||"");if(win.mediaTab===1&&win.momentSource)backend.loadMoments(win.momentSource)}}
@@ -858,7 +864,7 @@ ApplicationWindow {
                                     required property var modelData;width:ListView.view.width;height:94;color:(backend.lightTheme ? "#edf1f7" : "#272e38");radius:4
                                     ColumnLayout{anchors.fill:parent;anchors.margins:5
                                         RowLayout{Layout.fillWidth:true;Image{Layout.preferredWidth:60;Layout.preferredHeight:36;source:mediaTile.modelData.kind==="editor_audio"?"":backend.thumbnailUrl(mediaTile.modelData.id);fillMode:Image.PreserveAspectFit;asynchronous:true;cache:true}
-                                        Label{id:dragTitle;Layout.fillWidth:true;text:mediaTile.modelData.name||mediaTile.modelData.id;elide:Text.ElideRight
+                                        StudioLabel{id:dragTitle;Layout.fillWidth:true;text:mediaTile.modelData.name||mediaTile.modelData.id;elide:Text.ElideRight
                                             Drag.active:mediaDrag.active;Drag.dragType:Drag.Automatic;Drag.supportedActions:Qt.CopyAction
                                             Drag.mimeData:{"application/x-clipper-source-id":String(mediaTile.modelData.id)}
                                             DragHandler{id:mediaDrag;target:null}
@@ -871,7 +877,7 @@ ApplicationWindow {
                             ListView{visible:win.mediaTab===1;Layout.fillWidth:true;Layout.fillHeight:true;clip:true;spacing:4;model:backend.moments
                                 delegate:Rectangle{required property var modelData;width:ListView.view.width;height:88;radius:4;color:(backend.lightTheme ? "#edf1f7" : "#272e38")
                                     ColumnLayout{anchors.fill:parent;anchors.margins:5
-                                        Label{Layout.fillWidth:true;text:modelData.title||"Момент";elide:Text.ElideRight}
+                                        StudioLabel{Layout.fillWidth:true;text:modelData.title||"Момент";elide:Text.ElideRight}
                                         Hint{text:win.timecode(modelData.start*1000)+" – "+win.timecode(modelData.end*1000)+" · "+Math.round(modelData.score||0)}
                                         RowLayout{ActionButton{text:"Play";enabled:!!editorTimeline.source(win.momentSource)&&!!editorTimeline.source(win.momentSource).local_path;onClicked:{let s=editorTimeline.source(win.momentSource);win.showPreview(s.id,s.name,false);win.pendingSeek=modelData.start*1000;win.sourceIn=modelData.start;win.sourceOut=modelData.end}}
                                             ActionButton{text:"+";enabled:!!editorTimeline.source(win.momentSource)&&!!editorTimeline.source(win.momentSource).local_path;onClicked:editorTimeline.addSegment(editorTimeline.source(win.momentSource),modelData.start,modelData.end)}}
@@ -892,8 +898,8 @@ ApplicationWindow {
                         color: "#101216"; radius: 8; clip:true
                         VideoOutput { id: video; anchors.fill: parent; anchors.margins: 8; fillMode: VideoOutput.PreserveAspectFit; visible:!win.compositionMode }
                         ColumnLayout{anchors.centerIn:parent;visible:(!win.previewId&&!win.compositionMode)||(win.compositionMode&&editorTimeline.duration===0)
-                            Label{Layout.alignment:Qt.AlignHCenter;text:"Видео";font.pixelSize:28;color:win.muted}
-                            Label{Layout.alignment:Qt.AlignHCenter;text:"Откройте видео";font.bold:true;color:"#e5e8ed"}
+                            StudioLabel{Layout.alignment:Qt.AlignHCenter;text:"Видео";font.pixelSize:28;color:win.muted}
+                            StudioLabel{Layout.alignment:Qt.AlignHCenter;text:"Откройте видео";font.bold:true;color:"#e5e8ed"}
                             Hint{Layout.alignment:Qt.AlignHCenter;text:"Импортируйте файл или выберите материал в медиабраузере.";color:"#a1a9b5"}
                             ActionButton{Layout.alignment:Qt.AlignHCenter;text:"+ Импортировать видео";primary:true;enabled:backend.connected&&!backend.busy;onClicked:editorTimeline.openImport()}
                         }
@@ -914,7 +920,7 @@ ApplicationWindow {
                             anchors.fill:parent;anchors.margins:4;spacing:4
                             RowLayout {
                                 Layout.fillWidth:true
-                                Label{text:win.inspectorMode===1?"Аудиомикшер":win.inspectorMode===2?"Субтитры":"Параметры клипа";font.bold:true;Layout.fillWidth:true}
+                                StudioLabel{text:win.inspectorMode===1?"Аудиомикшер":win.inspectorMode===2?"Субтитры":"Параметры клипа";font.bold:true;Layout.fillWidth:true}
                             }
                             StackLayout {
                                 Layout.fillWidth:true;Layout.fillHeight:true;currentIndex:win.inspectorMode
@@ -940,9 +946,9 @@ ApplicationWindow {
                     visible:!win.compositionMode&&!win.batchMode
                     ActionButton { text: player.playbackState === MediaPlayer.PlayingState ? "Пауза" : "Воспроизвести"; enabled: !!win.previewId; onClicked: player.playbackState === MediaPlayer.PlayingState ? player.pause() : player.play() }
                     ActionButton{text:"−1 кадр";help:"Предыдущий кадр (приблизительный seek)";enabled:player.seekable;onClicked:win.sourceStep(-1)}
-                    Label { text: win.timecode(player.position) }
+                    StudioLabel { text: win.timecode(player.position) }
                     Slider { Layout.fillWidth: true; from: 0; to: Math.max(1, player.duration); value: player.position; enabled: player.seekable; onMoved: player.position = value }
-                    Label { text: win.timecode(player.duration) }
+                    StudioLabel { text: win.timecode(player.duration) }
                     ActionButton{text:"+1 кадр";help:"Следующий кадр (приблизительный seek)";enabled:player.seekable;onClicked:win.sourceStep(1)}
                     StudioCombo{model:["0.5×","1×","1.5×","2×"];currentIndex:1;onActivated:player.playbackRate=[.5,1,1.5,2][currentIndex]}
                     ActionButton{text:audio.muted?"Без звука":"Звук";glyph:"audio";onClicked:audio.muted=!audio.muted}
@@ -952,10 +958,10 @@ ApplicationWindow {
                     visible:win.compositionMode&&!win.batchMode; Layout.fillWidth:true
                     ActionButton { text:composition.playing?"Пауза":"Воспроизвести проект"; enabled:editorTimeline.duration>0; onClicked:{backend.stopDsp();composition.toggle()} }
                     ActionButton{text:"−1 кадр";enabled:editorTimeline.duration>0;onClicked:{composition.stop();editorTimeline.cursor=editorTimeline.frame(Math.max(0,editorTimeline.cursor-1/editorTimeline.fpsValue))}}
-                    Label { text:win.timecode(editorTimeline.cursor*1000)+":"+String(Math.round((editorTimeline.cursor%1)*editorTimeline.fpsValue)).padStart(2,"0") }
+                    StudioLabel { text:win.timecode(editorTimeline.cursor*1000)+":"+String(Math.round((editorTimeline.cursor%1)*editorTimeline.fpsValue)).padStart(2,"0") }
                     ActionButton{text:"+1 кадр";enabled:editorTimeline.duration>0;onClicked:{composition.stop();editorTimeline.cursor=Math.min(editorTimeline.duration,editorTimeline.frame(editorTimeline.cursor+1/editorTimeline.fpsValue))}}
                     Slider { Layout.fillWidth:true; from:0; to:Math.max(1,editorTimeline.duration); value:editorTimeline.cursor; onMoved:{composition.stop();editorTimeline.cursor=editorTimeline.frame(value)} }
-                    Label { text:win.timecode(editorTimeline.duration*1000) }
+                    StudioLabel { text:win.timecode(editorTimeline.duration*1000) }
                     Hint { text:editorTimeline.projectFps+" FPS · черновой звук" }
                 }
                 Hint { Layout.fillWidth: true; color: (backend.lightTheme ? "#87500c" : "#e8b17b"); visible: !win.batchMode && !win.compositionMode && player.error !== MediaPlayer.NoError; text: player.errorString }
@@ -1036,11 +1042,11 @@ ApplicationWindow {
         ColumnLayout{id:jobBody;anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top;anchors.margins:9;spacing:7
             RowLayout{Layout.fillWidth:true
                 ActionButton{text:jobCard.collapsed?"▸":"▾";help:jobCard.collapsed?"Развернуть работу":"Свернуть работу";onClicked:win.toggleProduction(jobCard.modelData.id)}
-                ColumnLayout{Layout.fillWidth:true;spacing:2;Label{text:win.jobTitle(jobCard.modelData);font.bold:true;Layout.fillWidth:true;elide:Text.ElideRight}Hint{text:(backend.sources.find(s=>s.id===jobCard.modelData.source_id)||{}).name||"Исходник";Layout.fillWidth:true;elide:Text.ElideRight}}
-                Label{text:win.jobStatus(jobCard.modelData.status);color:jobCard.modelData.status==="completed"?(backend.lightTheme?"#23734c":"#7ed4b0"):jobCard.modelData.status==="failed"?(backend.lightTheme?"#a83232":"#f19999"):win.muted;font.bold:true}
+                ColumnLayout{Layout.fillWidth:true;spacing:2;StudioLabel{text:win.jobTitle(jobCard.modelData);font.bold:true;Layout.fillWidth:true;elide:Text.ElideRight}Hint{text:(backend.sources.find(s=>s.id===jobCard.modelData.source_id)||{}).name||"Исходник";Layout.fillWidth:true;elide:Text.ElideRight}}
+                StudioLabel{text:win.jobStatus(jobCard.modelData.status);color:jobCard.modelData.status==="completed"?(backend.lightTheme?"#23734c":"#7ed4b0"):jobCard.modelData.status==="failed"?(backend.lightTheme?"#a83232":"#f19999"):win.muted;font.bold:true}
             }
             ColumnLayout{Layout.fillWidth:true;visible:!jobCard.collapsed;spacing:6
-                RowLayout{Layout.fillWidth:true;visible:jobCard.active||jobCard.modelData.status==="completed";Repeater{model:["Анализ","Отбор","Экспорт","Готово"];delegate:Label{required property int index;required property string modelData;Layout.fillWidth:true;horizontalAlignment:Text.AlignHCenter;text:modelData;color:index===jobCard.stage?win.accent:win.muted;font.bold:index===jobCard.stage;font.pixelSize:12}}}
+                RowLayout{Layout.fillWidth:true;visible:jobCard.active||jobCard.modelData.status==="completed";Repeater{model:["Анализ","Отбор","Экспорт","Готово"];delegate:StudioLabel{required property int index;required property string modelData;Layout.fillWidth:true;horizontalAlignment:Text.AlignHCenter;text:modelData;color:index===jobCard.stage?win.accent:win.muted;font.bold:index===jobCard.stage;font.pixelSize:12}}}
                 ProgressBar{Layout.fillWidth:true;visible:jobCard.active;from:0;to:100;value:Math.max(0,win.taskPercent(jobCard.modelData.progress));indeterminate:win.taskPercent(jobCard.modelData.progress)<0}
                 Hint{Layout.fillWidth:true;visible:!!(jobCard.modelData.message||jobCard.modelData.error);text:jobCard.modelData.error||jobCard.modelData.message||""}
                 Hint{Layout.fillWidth:true;visible:!!((jobCard.modelData.production_result||{}).encoders||[]).length;text:"Кодирование: "+((jobCard.modelData.production_result||{}).encoders||[]).map(x=>({h264_nvenc:"NVIDIA NVENC",h264_amf:"AMD AMF",h264_qsv:"Intel Quick Sync",libx264:"CPU / x264"})[x]||x).join(" + ")}
@@ -1051,7 +1057,7 @@ ApplicationWindow {
                 Hint{Layout.fillWidth:true;visible:Number((jobCard.modelData.production_result||{}).webcam_missing_parts||0)>0;text:"Вебка: не подтверждены границы в "+Number((jobCard.modelData.production_result||{}).webcam_missing_parts||0)+" частях"}
                 Hint{Layout.fillWidth:true;visible:win.resultShortage(jobCard.modelData,jobCard.results);text:"Найдено меньше подходящих эпизодов, чем запрошено."}
                 Hint{Layout.fillWidth:true;visible:!!jobCard.modelData.production_selection;text:jobCard.modelData.production_selection?String(jobCard.modelData.production_selection.candidate_count||0)+" эпизодов · "+String(jobCard.modelData.production_selection.short_count||0)+" Shorts":""}
-                RowLayout{Layout.fillWidth:true;visible:jobCard.results.length>0;Label{Layout.fillWidth:true;text:"Файлы · "+jobCard.results.length;font.bold:true}ActionButton{text:"Выбрать Shorts";enabled:win.eligibleShorts(jobCard.results).length>0;onClicked:win.selectJobShorts(jobCard.results)}ActionButton{text:"Сохранить ("+jobCard.selected.length+")";enabled:backend.connected&&!backend.busy&&jobCard.selected.length>0;onClicked:win.saveJobShorts(jobCard.results)}}
+                RowLayout{Layout.fillWidth:true;visible:jobCard.results.length>0;StudioLabel{Layout.fillWidth:true;text:"Файлы · "+jobCard.results.length;font.bold:true}ActionButton{text:"Выбрать Shorts";enabled:win.eligibleShorts(jobCard.results).length>0;onClicked:win.selectJobShorts(jobCard.results)}ActionButton{text:"Сохранить ("+jobCard.selected.length+")";enabled:backend.connected&&!backend.busy&&jobCard.selected.length>0;onClicked:win.saveJobShorts(jobCard.results)}}
                 Repeater{model:jobCard.collapsed?[]:jobCard.results;delegate:ExportCard{Layout.fillWidth:true}}
                 RowLayout{Layout.fillWidth:true;visible:!jobCard.active&&backend.sources.some(s=>s.id===jobCard.modelData.source_id);ActionButton{text:"Моменты";glyph:"search";onClicked:win.sourceAnalysis(backend.sources.find(s=>s.id===jobCard.modelData.source_id))}ActionButton{text:"Новая версия";glyph:"reset";onClicked:win.selectProductionSource(backend.sources.find(s=>s.id===jobCard.modelData.source_id),win.jobOptions(jobCard.modelData))}Item{Layout.fillWidth:true}}
                 RowLayout{Layout.fillWidth:true;ActionButton{text:"План";visible:!!jobCard.modelData.production_selection;enabled:backend.connected;onClicked:planDialog.showPlan(jobCard.modelData.id)}ActionButton{text:"Файлы";visible:jobCard.modelData.status==="completed"&&!!jobCard.modelData.output_path;onClicked:backend.openFolder("job",jobCard.modelData.id)}ActionButton{text:"Отменить";visible:jobCard.active;enabled:backend.connected&&!backend.busy;onClicked:backend.cancel(jobCard.modelData.id)}ActionButton{text:"Повторить";visible:["failed","cancelled","interrupted"].includes(jobCard.modelData.status);enabled:backend.connected&&!backend.busy;onClicked:backend.retry(jobCard.modelData.id)}ActionButton{text:"Удалить";visible:!jobCard.active&&["local_auto","remote_auto","segment_batch"].includes(jobCard.modelData.kind);enabled:backend.connected&&!backend.busy;onClicked:{win.deleteJobId=jobCard.modelData.id;deleteJobDialog.open()}}Item{Layout.fillWidth:true}}
@@ -1064,8 +1070,8 @@ ApplicationWindow {
         implicitHeight:102;height:implicitHeight;radius:7;color:backend.lightTheme?"#ffffff":"#282d34";border.color:win.borderColor
         ColumnLayout{anchors.fill:parent;anchors.margins:8;spacing:4
             RowLayout{Layout.fillWidth:true
-                CheckBox{visible:resultCard.modelData.kind==="short";enabled:backend.savedIds.indexOf(resultCard.modelData.id)<0;checked:backend.savedIds.indexOf(resultCard.modelData.id)>=0||win.selectedShorts.indexOf(resultCard.modelData.id)>=0;onClicked:win.selectedShorts=checked?win.selectedShorts.concat([resultCard.modelData.id]):win.selectedShorts.filter(x=>x!==resultCard.modelData.id)}
-                ColumnLayout{Layout.fillWidth:true;spacing:2;Label{text:resultCard.modelData.title||resultCard.modelData.name||resultCard.modelData.id;Layout.fillWidth:true;elide:Text.ElideRight;font.bold:true}Hint{text:win.resultMeta(resultCard.modelData);Layout.fillWidth:true;elide:Text.ElideRight}}
+                StudioCheckBox{visible:resultCard.modelData.kind==="short";enabled:backend.savedIds.indexOf(resultCard.modelData.id)<0;checked:backend.savedIds.indexOf(resultCard.modelData.id)>=0||win.selectedShorts.indexOf(resultCard.modelData.id)>=0;onClicked:win.selectedShorts=checked?win.selectedShorts.concat([resultCard.modelData.id]):win.selectedShorts.filter(x=>x!==resultCard.modelData.id)}
+                ColumnLayout{Layout.fillWidth:true;spacing:2;StudioLabel{text:resultCard.modelData.title||resultCard.modelData.name||resultCard.modelData.id;Layout.fillWidth:true;elide:Text.ElideRight;font.bold:true}Hint{text:win.resultMeta(resultCard.modelData);Layout.fillWidth:true;elide:Text.ElideRight}}
             }
             RowLayout{Layout.fillWidth:true;spacing:4
                 ActionButton{text:"Смотреть";glyph:"play";onClicked:win.showPreview(resultCard.modelData.id,resultCard.modelData.title||resultCard.modelData.name||resultCard.modelData.id,true)}
@@ -1083,7 +1089,7 @@ ApplicationWindow {
             anchors.fill: parent; anchors.margins: 12
             ColumnLayout {
                 Layout.fillWidth: true; spacing: 6
-                Label { text: modelData.kind + " · " + (modelData.status || ""); font.bold: true; Layout.fillWidth: true; elide: Text.ElideRight }
+                StudioLabel { text: modelData.kind + " · " + (modelData.status || ""); font.bold: true; Layout.fillWidth: true; elide: Text.ElideRight }
                 Hint { text: modelData.error || modelData.message || modelData.id; Layout.fillWidth: true; maximumLineCount: 2; elide: Text.ElideRight }
                 ProgressBar { Layout.fillWidth: true; from: 0; to: 100; value: Number(modelData.progress || 0); visible: ["queued","running"].indexOf(modelData.status) >= 0 }
             }
@@ -1124,6 +1130,6 @@ ApplicationWindow {
     footer: Rectangle {
         height: 26; color: (backend.lightTheme ? "#f6f8fc" : "#1d2025")
         Hint { anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 18; text: backend.notice; width: parent.width - 160; elide: Text.ElideRight; wrapMode: Text.NoWrap }
-        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"0.50.0 Alpha 8.1"}
+        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"0.50.0 Alpha 8.2"}
     }
 }

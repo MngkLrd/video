@@ -31,9 +31,9 @@ ScrollView {
         if(rows.length){root.timeline.checkpoint();root.timeline.subtitles=Object.assign({},root.timeline.subtitles,{cues:rows});root.timeline.captionAnchor=root.timeline.timingSignature()}
     }}
     FileDialog {id:srtExport;title:"Экспорт SRT";fileMode:FileDialog.SaveFile;defaultSuffix:"srt";nameFilters:["Субтитры (*.srt)"];onAccepted:backend.exportSrt(selectedFile,root.timeline.subtitles.cues)}
-    Dialog {id:replaceSrt;title:"Заменить текущие субтитры?";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel;onAccepted:srtImport.open();Label{text:"Текущие реплики будут заменены; отмена доступна через Ctrl+Z."}}
+    StudioDialog {id:replaceSrt;title:"Заменить текущие субтитры?";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel;onAccepted:srtImport.open();StudioLabel{text:"Текущие реплики будут заменены; отмена доступна через Ctrl+Z."}}
     FileDialog {id:fontDialog;title:"Добавить шрифт";nameFilters:["Шрифты (*.ttf *.otf)"];onAccepted:backend.importCaptionFont(selectedFile)}
-    Dialog {
+    StudioDialog {
         id:presetDialog;title:"Сохранить пресет";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel
         onAccepted:backend.saveCaptionPreset(presetName.text,root.design)
         StudioField {id:presetName;placeholderText:"Название пресета";maximumLength:60;width:250}
@@ -44,7 +44,7 @@ ScrollView {
         let c=i>=0?timeline.subtitles.cues[i]:{start:Math.min(timeline.cursor,Math.max(0,timeline.duration-.1)),end:Math.min(timeline.duration,timeline.cursor+2),text:""}
         cueStart.text=c.start.toFixed(3);cueEnd.text=c.end.toFixed(3);cueText.text=c.text;cueDialog.open()
     }
-    Dialog{
+    StudioDialog{
         id:cueDialog;title:"Субтитр";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel
         onAccepted:root.timeline.setCue(root.editIndex,{start:Number(cueStart.text),end:Number(cueEnd.text),text:cueText.text.trim()})
         ColumnLayout{
@@ -56,19 +56,19 @@ ScrollView {
     }
     ColumnLayout {
         width:parent.width;spacing:7
-        Label{text:"Субтитры";font.bold:true;font.pixelSize:17}
+        StudioLabel{text:"Субтитры";font.bold:true;font.pixelSize:17}
         StudioCombo {id:whisper;Layout.fillWidth:true;model:["tiny","base","small","medium"];currentIndex:1}
         RowLayout{
             StudioButton {text:"Распознать";enabled:backend.connected&&!root.timeline.speechToken&&root.timeline.duration>0;onClicked:root.timeline.requestSpeech("captions",whisper.currentText)}
             StudioButton {text:"Автоцензура";enabled:backend.connected&&!root.timeline.speechToken&&root.timeline.duration>0;onClicked:root.timeline.requestSpeech("censor",whisper.currentText)}
         }
-        Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:root.timeline.speechStatus||"Whisper анализирует аудиомикс проекта.";color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
+        StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:root.timeline.speechStatus||"Whisper анализирует аудиомикс проекта.";color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
         StudioButton {text:"Отменить анализ";visible:!!root.timeline.speechJob;onClicked:backend.cancel(root.timeline.speechJob)}
         RowLayout{
             StudioButton {text:"Импорт SRT";enabled:root.timeline.duration>0;onClicked:(root.timeline.subtitles.cues||[]).length?replaceSrt.open():srtImport.open()}
             StudioButton {text:"Экспорт SRT";enabled:(root.timeline.subtitles.cues||[]).length>0&&root.timeline.captionAnchor===root.timeline.timingSignature();onClicked:srtExport.open()}
         }
-        Label{text:"Оформление";font.bold:true}
+        StudioLabel{text:"Оформление";font.bold:true}
         StudioCombo {Layout.fillWidth:true;model:root.presets;textRole:"name";onActivated:if(root.presets[currentIndex])root.timeline.setSubtitles({design:root.presets[currentIndex].design})}
         RowLayout{
             StudioButton {text:"Сохранить стиль";enabled:backend.connected;onClicked:presetDialog.open()}
@@ -76,41 +76,41 @@ ScrollView {
         }
         GridLayout{
             columns:2;Layout.fillWidth:true
-            Label{text:"Шрифт"}
+            StudioLabel{text:"Шрифт"}
             StudioCombo {Layout.fillWidth:true;model:root.fonts;textRole:"name";currentIndex:Math.max(0,root.fonts.findIndex(f=>f.id===(root.design.font_id||"legacy")));onActivated:if(root.fonts[currentIndex])root.change({font_id:root.fonts[currentIndex].id})}
-            Label{text:"Размер, %"}
-            SpinBox{from:50;to:150;value:Math.round(root.design.size||100);editable:true;onValueModified:root.change({size:value})}
-            Label{text:"Положение"}
+            StudioLabel{text:"Размер, %"}
+            StudioSpinBox{from:50;to:150;value:Math.round(root.design.size||100);editable:true;onValueModified:root.change({size:value})}
+            StudioLabel{text:"Положение"}
             StudioCombo {Layout.fillWidth:true;model:["Низ","Центр","Верх"];currentIndex:Math.max(0,["bottom","center","top"].indexOf(root.design.position||"bottom"));onActivated:root.change({position:["bottom","center","top"][currentIndex]})}
-            Label{text:"Обводка"}
-            SpinBox{from:0;to:15;value:Math.round(root.design.outline===undefined?6.5:root.design.outline);editable:true;onValueModified:root.change({outline:value})}
-            Label{text:"Тень"}
-            SpinBox{from:0;to:10;value:Math.round(root.design.shadow||0);editable:true;onValueModified:root.change({shadow:value})}
-            Label{text:"Цвет"}
+            StudioLabel{text:"Обводка"}
+            StudioSpinBox{from:0;to:15;value:Math.round(root.design.outline===undefined?6.5:root.design.outline);editable:true;onValueModified:root.change({outline:value})}
+            StudioLabel{text:"Тень"}
+            StudioSpinBox{from:0;to:10;value:Math.round(root.design.shadow||0);editable:true;onValueModified:root.change({shadow:value})}
+            StudioLabel{text:"Цвет"}
             StudioField {Layout.fillWidth:true;text:root.design.color||"#ffffff";maximumLength:7
                 validator:RegularExpressionValidator{regularExpression:/^#[0-9a-fA-F]{6}$/}
                 onEditingFinished:if(acceptableInput)root.change({color:text})}
-            Label{text:"Акцент"}
+            StudioLabel{text:"Акцент"}
             StudioField {Layout.fillWidth:true;text:root.design.accent||"#ffdb35";maximumLength:7
                 validator:RegularExpressionValidator{regularExpression:/^#[0-9a-fA-F]{6}$/}
                 onEditingFinished:if(acceptableInput)root.change({accent:text})}
-            Label{text:"Анимация"}
+            StudioLabel{text:"Анимация"}
             StudioCombo {Layout.fillWidth:true;model:["Нет","Появление","Pop"];currentIndex:Math.max(0,["none","fade","pop"].indexOf(root.design.animation||"none"));onActivated:root.change({animation:["none","fade","pop"][currentIndex]})}
-            Label{text:"Обводка: цвет"}
+            StudioLabel{text:"Обводка: цвет"}
             StudioField{Layout.fillWidth:true;text:root.design.outline_color||"#000000";maximumLength:7;validator:RegularExpressionValidator{regularExpression:/^#[0-9a-fA-F]{6}$/}
  onEditingFinished:if(acceptableInput)root.change({outline_color:text})}
-            Label{text:"Стиль"}
+            StudioLabel{text:"Стиль"}
             StudioCombo{Layout.fillWidth:true;model:["Обычный","Жирный","Подложка"];currentIndex:Math.max(0,["clean","bold","boxed"].indexOf(root.design.style||"clean"));onActivated:root.change({style:["clean","bold","boxed"][currentIndex]})}
-            CheckBox{text:"Подсветка слова";checked:!!root.design.highlight;Layout.columnSpan:2;onClicked:root.change({highlight:checked})}
-            CheckBox{text:"Цензура текста при экспорте";checked:!!root.timeline.subtitles.censor_text;Layout.columnSpan:2;onClicked:root.timeline.setSubtitles({censor_text:checked})}
+            StudioCheckBox{text:"Подсветка слова";checked:!!root.design.highlight;Layout.columnSpan:2;onClicked:root.change({highlight:checked})}
+            StudioCheckBox{text:"Цензура текста при экспорте";checked:!!root.timeline.subtitles.censor_text;Layout.columnSpan:2;onClicked:root.timeline.setSubtitles({censor_text:checked})}
         }
         RowLayout{
-            Label{text:"Реплики ("+(root.timeline.subtitles.cues||[]).length+")";font.bold:true;Layout.fillWidth:true}
+            StudioLabel{text:"Реплики ("+(root.timeline.subtitles.cues||[]).length+")";font.bold:true;Layout.fillWidth:true}
             StudioButton {text:"+";enabled:root.timeline.duration>0;onClicked:root.edit(-1)}
             StudioButton {text:"Очистить";enabled:(root.timeline.subtitles.cues||[]).length>0;onClicked:root.timeline.clearCaptions()}
         }
         StudioField{Layout.fillWidth:true;placeholderText:"Найти реплику";text:root.cueSearch;onTextEdited:root.cueSearch=text}
-        Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;visible:root.filteredCues.length===0;text:root.cueSearch?"Нет совпадений":"Распознайте речь или добавьте реплику."}
+        StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;visible:root.filteredCues.length===0;text:root.cueSearch?"Нет совпадений":"Распознайте речь или добавьте реплику."}
         ListView{
             Layout.fillWidth:true;Layout.preferredHeight:180;clip:true;spacing:4;model:root.filteredCues
             delegate:RowLayout{
@@ -119,8 +119,8 @@ ScrollView {
                 width:ListView.view.width
                 ColumnLayout{
                     Layout.fillWidth:true
-                    Label{text:modelData.cue.start.toFixed(2)+"–"+modelData.cue.end.toFixed(2)+" с";font.pixelSize:11;color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
-                    Label{text:modelData.cue.text;Layout.fillWidth:true;elide:Text.ElideRight}
+                    StudioLabel{text:modelData.cue.start.toFixed(2)+"–"+modelData.cue.end.toFixed(2)+" с";font.pixelSize:11;color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
+                    StudioLabel{text:modelData.cue.text;Layout.fillWidth:true;elide:Text.ElideRight}
                 }
                 StudioButton {text:"К реплике";onClicked:{root.timeline.pauseRequested();root.timeline.cursor=Math.min(root.timeline.duration,root.timeline.frame(modelData.cue.start))}}
                 StudioButton {text:"Правка";onClicked:root.edit(modelData.index)}
@@ -128,7 +128,7 @@ ScrollView {
             }
         }
         RowLayout{
-            Label{text:"Цензура звука ("+root.timeline.censorRanges.length+")";font.bold:true;Layout.fillWidth:true}
+            StudioLabel{text:"Цензура звука ("+root.timeline.censorRanges.length+")";font.bold:true;Layout.fillWidth:true}
             StudioButton {text:"+ 0,2 с";enabled:root.timeline.censorEditable;onClicked:root.timeline.addCensor()}
             StudioButton {text:"Очистить";onClicked:root.timeline.clearCensor()}
         }
@@ -138,7 +138,7 @@ ScrollView {
                 required property var modelData
                 required property int index
                 width:ListView.view.width
-                Label{text:modelData.start.toFixed(2)+"–"+modelData.end.toFixed(2)+" с";Layout.fillWidth:true}
+                StudioLabel{text:modelData.start.toFixed(2)+"–"+modelData.end.toFixed(2)+" с";Layout.fillWidth:true}
                 StudioButton {text:"К интервалу";onClicked:{root.timeline.pauseRequested();root.timeline.cursor=Math.min(root.timeline.duration,root.timeline.frame(modelData.start))}}
                 StudioButton {text:"×";onClicked:root.timeline.removeCensor(index)}
             }

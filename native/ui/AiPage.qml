@@ -30,7 +30,7 @@ Item {
     onActiveChanged:if(active)backend.refreshAi()
     onQwenChoicesChanged:{let i=qwenChoices.indexOf(preferredQwen);if(i>=0)qw.currentIndex=i}
     Timer{interval:4000;repeat:true;running:root.active;onTriggered:backend.refreshAi()}
-    component Hint:Label{color:root.muted;wrapMode:Text.WordWrap;font.pixelSize:13;Layout.fillWidth:true}
+    component Hint:StudioLabel{color:root.muted;wrapMode:Text.WordWrap;font.pixelSize:13;Layout.fillWidth:true}
     component Card:Rectangle{
         id:card
         default property alias body:content.data
@@ -38,7 +38,7 @@ Item {
         property string detail:""
         Layout.fillWidth:true;implicitHeight:content.implicitHeight+28;radius:7;color:(backend.lightTheme ? "#ffffff" : "#20242b");border.color:(backend.lightTheme ? "#c6cfdd" : "#343b45")
         ColumnLayout{id:content;anchors.fill:parent;anchors.margins:14;spacing:9
-            Label{text:card.heading;font.pixelSize:17;font.bold:true;Layout.fillWidth:true}
+            StudioLabel{text:card.heading;font.pixelSize:17;font.bold:true;Layout.fillWidth:true}
             Hint{text:card.detail;visible:text!==""}}
     }
     component Action:StudioButton{implicitHeight:36;font.pixelSize:13}
@@ -47,8 +47,8 @@ Item {
         anchors.fill:parent;clip:true;rightPadding:14;ScrollBar.horizontal.policy:ScrollBar.AlwaysOff;contentWidth:availableWidth
         ColumnLayout{
             width:aiScroll.availableWidth;spacing:12
-            RowLayout{Layout.fillWidth:true;ColumnLayout{Layout.fillWidth:true;Label{text:"AI-компоненты";font.pixelSize:26;font.bold:true}Hint{text:"Установка движков и моделей на этот компьютер."}}Action{text:"Проверить установку";enabled:backend.connected&&!root.installing&&!backend.busy;onClicked:backend.installComponent("check","")}}
-            RowLayout{Layout.fillWidth:true;Repeater{model:[{title:"Whisper",ready:deps.faster_whisper},{title:"Ollama",ready:comp.ollama_installed},{title:"OpenCV",ready:deps.opencv},{title:"Chromium",ready:browser.chromium_installed}];delegate:Rectangle{required property var modelData;Layout.fillWidth:true;Layout.preferredHeight:58;radius:6;color:backend.lightTheme?"#ffffff":"#20242b";border.color:backend.lightTheme?"#c6cfdd":"#343b45";ColumnLayout{anchors.fill:parent;anchors.margins:7;Label{text:modelData.title;font.bold:true}Label{text:modelData.ready===true?"Готов":modelData.ready===false?"Не установлен":"Не проверен";color:modelData.ready===true?(backend.lightTheme?"#23734c":"#7ed4b0"):root.muted;font.pixelSize:12}}}}}
+            RowLayout{Layout.fillWidth:true;ColumnLayout{Layout.fillWidth:true;StudioLabel{text:"AI-компоненты";font.pixelSize:26;font.bold:true}Hint{text:"Установка движков и моделей на этот компьютер."}}Action{text:"Проверить установку";enabled:backend.connected&&!root.installing&&!backend.busy;onClicked:backend.installComponent("check","")}}
+            RowLayout{Layout.fillWidth:true;Repeater{model:[{title:"Whisper",ready:deps.faster_whisper},{title:"Ollama",ready:comp.ollama_installed},{title:"OpenCV",ready:deps.opencv},{title:"Chromium",ready:browser.chromium_installed}];delegate:Rectangle{required property var modelData;Layout.fillWidth:true;Layout.preferredHeight:58;radius:6;color:backend.lightTheme?"#ffffff":"#20242b";border.color:backend.lightTheme?"#c6cfdd":"#343b45";ColumnLayout{anchors.fill:parent;anchors.margins:7;StudioLabel{text:modelData.title;font.bold:true}StudioLabel{text:modelData.ready===true?"Готов":modelData.ready===false?"Не установлен":"Не проверен";color:modelData.ready===true?(backend.lightTheme?"#23734c":"#7ed4b0"):root.muted;font.pixelSize:12}}}}}
             Hint{visible:!!comp.poll_error;color:backend.lightTheme?"#a83232":"#f19999";text:"Нет ответа от сервера установки: "+(comp.poll_error||"")+". Последние известные статусы могут быть устаревшими."}
             Hint{visible:comp.supported===false;text:"Установка доступна в полной Windows-сборке."}
             Hint{text:root.compatibility(deps.faster_whisper===true,root.installedQwen)}
@@ -58,7 +58,7 @@ Item {
                 Card{
                     heading:"Совместимость AI";detail:"Модели используются в зависимости от выбранного способа анализа.";Layout.alignment:Qt.AlignTop
                     GridLayout{Layout.fillWidth:true;columns:2
-                        Repeater{model:[["Без моделей","Звук и кадры"],["Только Whisper","Речь и субтитры"],["Только Qwen","Оценка готового SRT"],["Whisper + Qwen","Речь и смысл эпизодов"]];delegate:Rectangle{required property var modelData;Layout.fillWidth:true;implicitHeight:65;radius:4;color:(backend.lightTheme ? "#e8edf4" : "#1b2027");border.color:(backend.lightTheme ? "#c6cfdd" : "#343b45");ColumnLayout{anchors.fill:parent;anchors.margins:7;Label{text:modelData[0];font.bold:true;Layout.fillWidth:true;wrapMode:Text.WordWrap}Hint{text:modelData[1]}}}}
+                        Repeater{model:[["Без моделей","Звук и кадры"],["Только Whisper","Речь и субтитры"],["Только Qwen","Оценка готового SRT"],["Whisper + Qwen","Речь и смысл эпизодов"]];delegate:Rectangle{required property var modelData;Layout.fillWidth:true;implicitHeight:65;radius:4;color:(backend.lightTheme ? "#e8edf4" : "#1b2027");border.color:(backend.lightTheme ? "#c6cfdd" : "#343b45");ColumnLayout{anchors.fill:parent;anchors.margins:7;StudioLabel{text:modelData[0];font.bold:true;Layout.fillWidth:true;wrapMode:Text.WordWrap}Hint{text:modelData[1]}}}}
                     }
                 }
                 Card{
@@ -72,12 +72,12 @@ Item {
                 }
                 Card{
                     heading:"Состояние установки";detail:comp.message||"Нет активной установки";Layout.alignment:Qt.AlignTop
-                    RowLayout{Layout.fillWidth:true;Label{text:root.phaseLabel(comp.phase);font.bold:true;Layout.fillWidth:true;color:comp.phase==="failed"?(backend.lightTheme?"#a83232":"#f19999"):root.accent}Label{text:root.progressKnown(comp.progress)?Math.round(Math.max(0,Math.min(100,Number(comp.progress))))+"%":""}}
+                    RowLayout{Layout.fillWidth:true;StudioLabel{text:root.phaseLabel(comp.phase);font.bold:true;Layout.fillWidth:true;color:comp.phase==="failed"?(backend.lightTheme?"#a83232":"#f19999"):root.accent}StudioLabel{text:root.progressKnown(comp.progress)?Math.round(Math.max(0,Math.min(100,Number(comp.progress))))+"%":""}}
                     ProgressBar{Layout.fillWidth:true;visible:root.installing||comp.phase==="completed";from:0;to:100;value:root.progressKnown(comp.progress)?Math.max(0,Math.min(100,Number(comp.progress))):0;indeterminate:root.installing&&!root.progressKnown(comp.progress)}
                     Hint{text:root.installing?("Компонент: "+(comp.current||"")+" "+(comp.model||"")+". Можно перейти в другой раздел."):comp.phase==="failed"?"Устраните причину ошибки и повторите операцию.":"Компоненты доступны в анализе и монтаже."}
                     Action{text:"Повторить";visible:comp.phase==="failed";enabled:root.ready||comp.current==="check"&&backend.connected&&!root.installing&&!backend.busy&&!comp.poll_error;onClicked:{if(comp.current==="check")backend.installComponent("check","");else root.retry()}}
-                    Label{text:"Системные инструменты";font.bold:true}
-                    Repeater{model:[["FFmpeg","ffmpeg"],["FFprobe","ffprobe"],["yt-dlp","yt_dlp"]];delegate:RowLayout{required property var modelData;Layout.fillWidth:true;Label{text:modelData[0];Layout.fillWidth:true}Label{text:deps[modelData[1]]===true?"Готов":deps[modelData[1]]===false?"Не найден":"Не проверен";color:deps[modelData[1]]===true?(backend.lightTheme ? "#23734c" : "#7ed4b0"):root.muted}}}
+                    StudioLabel{text:"Системные инструменты";font.bold:true}
+                    Repeater{model:[["FFmpeg","ffmpeg"],["FFprobe","ffprobe"],["yt-dlp","yt_dlp"]];delegate:RowLayout{required property var modelData;Layout.fillWidth:true;StudioLabel{text:modelData[0];Layout.fillWidth:true}StudioLabel{text:deps[modelData[1]]===true?"Готов":deps[modelData[1]]===false?"Не найден":"Не проверен";color:deps[modelData[1]]===true?(backend.lightTheme ? "#23734c" : "#7ed4b0"):root.muted}}}
                     RowLayout{Layout.fillWidth:true;Action{text:root.showLog?"Скрыть журнал":"Журнал установки";checkable:true;checked:root.showLog;onClicked:root.showLog=!root.showLog}Action{text:"Копировать";enabled:backend.connected;onClicked:backend.copyDiagnosticText(root.diagnostic())}}
                     TextArea{Layout.fillWidth:true;Layout.preferredHeight:Math.min(240,implicitHeight);visible:root.showLog;readOnly:true;selectByMouse:true;wrapMode:TextEdit.WrapAnywhere;text:(comp.log||[]).join("\n")||comp.message||"Нет записей";font.pixelSize:11}
                 }

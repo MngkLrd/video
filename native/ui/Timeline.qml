@@ -145,9 +145,9 @@ Rectangle {
         if(backend.writeNativeDraft(value))savedDraft=value
         else message="Не удалось сохранить черновик."
     }
-    Dialog {
+    StudioDialog {
         id:recoverDialog;title:"Восстановить предыдущий монтаж?";modal:true;standardButtons:Dialog.Yes|Dialog.No
-        Label{text:"Сохранён локальный черновик нативного редактора.";wrapMode:Text.WordWrap;width:330}
+        StudioLabel{text:"Сохранён локальный черновик нативного редактора.";wrapMode:Text.WordWrap;width:330}
         onAccepted:{
             try{
                 let p=JSON.parse(root.savedDraft),s=JSON.parse(p.snapshot)
@@ -453,13 +453,13 @@ Rectangle {
     FileDialog { id: saveDialog; title:"Сохранить проект"; fileMode:FileDialog.SaveFile; nameFilters:["Clipper (*.clipper.json)"]; defaultSuffix:"clipper.json"; onAccepted: if(backend.writeProject(selectedFile,JSON.stringify({format:"clipper-native-project-1",project:root.project(),sidecar_anchor:root.sidecarAnchor,caption_anchor:root.captionAnchor,censor_anchor:root.censorAnchor})))root.dirty=false }
     FileDialog { id: loadDialog; title:"Открыть проект"; nameFilters:["Clipper (*.clipper.json)","JSON (*.json)"]; onAccepted:root.openProject(selectedFile) }
     FileDialog { id: mediaDialog; title:"Импорт в монтаж"; nameFilters:["Медиа (*.mp4 *.mkv *.mov *.webm *.wav *.mp3 *.m4a *.aac *.flac *.ogg *.png *.jpg *.jpeg *.webp)","Все файлы (*)"]; onAccepted:backend.importEditor(selectedFile) }
-    Dialog{id:renameTrackDialog;title:"Название дорожки";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel;onOpened:trackName.text=(root.tracks.find(t=>t.id===root.menuTrack)||{}).name||"";onAccepted:root.renameTrack(root.menuTrack,trackName.text);StudioField{id:trackName;width:280;maximumLength:80}}
+    StudioDialog{id:renameTrackDialog;title:"Название дорожки";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel;onOpened:trackName.text=(root.tracks.find(t=>t.id===root.menuTrack)||{}).name||"";onAccepted:root.renameTrack(root.menuTrack,trackName.text);StudioField{id:trackName;width:280;maximumLength:80}}
     Menu{id:trackMenu
         MenuItem{text:"Переименовать";onTriggered:renameTrackDialog.open()}
         MenuItem{text:"Удалить пустую дорожку";enabled:root.tracks.length>1&&root.tracks.some(t=>t.id===root.menuTrack&&!t.locked&&!t.clips.length);onTriggered:root.removeEmptyTrack(root.menuTrack)}
     }
-    Dialog{id:censorDialog;title:"Интервал запикивания";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel;property int targetIndex:-1;property string anchor:"";onAccepted:if(anchor===root.snapshot())root.editCensor(targetIndex,{start:Number(censorStart.text),end:Number(censorEnd.text)})
-        ColumnLayout{width:280;Label{text:"Начало, сек."}StudioField{id:censorStart;Layout.fillWidth:true;validator:DoubleValidator{bottom:0;top:14400;decimals:3;locale:"C"}}Label{text:"Конец, сек."}StudioField{id:censorEnd;Layout.fillWidth:true;validator:DoubleValidator{bottom:0;top:14400;decimals:3;locale:"C"}}}
+    StudioDialog{id:censorDialog;title:"Интервал запикивания";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel;property int targetIndex:-1;property string anchor:"";onAccepted:if(anchor===root.snapshot())root.editCensor(targetIndex,{start:Number(censorStart.text),end:Number(censorEnd.text)})
+        ColumnLayout{width:280;StudioLabel{text:"Начало, сек."}StudioField{id:censorStart;Layout.fillWidth:true;validator:DoubleValidator{bottom:0;top:14400;decimals:3;locale:"C"}}StudioLabel{text:"Конец, сек."}StudioField{id:censorEnd;Layout.fillWidth:true;validator:DoubleValidator{bottom:0;top:14400;decimals:3;locale:"C"}}}
     }
     Menu{id:censorMenu;MenuItem{text:"Изменить границы";enabled:root.censorEditable&&root.selectedCensor>=0;onTriggered:root.editCensorDialog(root.selectedCensor)}MenuItem{text:"Удалить интервал";enabled:root.selectedCensor>=0;onTriggered:root.removeCensor(root.selectedCensor)}}
     Menu{id:clipMenu
@@ -474,28 +474,28 @@ Rectangle {
         MenuSeparator{}
         MenuItem{text:root.selectionIds.length>1?"Удалить группу":"Удалить клип";enabled:root.canGroupEdit;onTriggered:root.removeSelected()}
     }
-    Dialog{id:clearProjectDialog;title:"Очистить монтажную шкалу?";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel;onAccepted:root.clearProject();Label{text:"Исходники сохранятся. Действие можно отменить."}}
-    Dialog{id:projectOptions;title:"Настройки проекта";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel
+    StudioDialog{id:clearProjectDialog;title:"Очистить монтажную шкалу?";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel;onAccepted:root.clearProject();StudioLabel{text:"Исходники сохранятся. Действие можно отменить."}}
+    StudioDialog{id:projectOptions;title:"Настройки проекта";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel
         onOpened:{fpsChoice.currentIndex=Math.max(0,root.fpsLabels.indexOf(root.projectFps));autoEnabled.checked=!!root.autoTransitions.enabled;autoType.currentIndex=Math.max(0,["fade","dissolve","dip_black","dip_white"].indexOf(root.autoTransitions.preset));autoMs.value=Math.round((root.autoTransitions.seconds||.35)*1000)}
         onAccepted:{root.checkpoint();if(root.emptyProject)root.projectFps=fpsChoice.currentText;root.autoTransitions={enabled:autoEnabled.checked,preset:["fade","dissolve","dip_black","dip_white"][autoType.currentIndex],seconds:autoMs.value/1000}}
-        ColumnLayout{width:350;Label{text:"Частота кадров проекта"}StudioCombo{id:fpsChoice;Layout.fillWidth:true;model:root.fpsLabels;enabled:root.emptyProject}Label{visible:!root.emptyProject;Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"FPS меняется до добавления клипов, чтобы сохранить таймкоды существующего монтажа."}CheckBox{id:autoEnabled;text:"Автоматические переходы"}StudioCombo{id:autoType;Layout.fillWidth:true;model:["Появление","Растворение","Через чёрный","Через белый"]}RowLayout{Label{text:"Длительность, мс"}SpinBox{id:autoMs;from:100;to:1500;stepSize:50;editable:true}}Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Автоматические переходы рассчитываются при экспорте."}StudioButton{text:"Назначить авто на склейки без эффекта";onClicked:root.markAutomaticTransitions()}}
+        ColumnLayout{width:350;StudioLabel{text:"Частота кадров проекта"}StudioCombo{id:fpsChoice;Layout.fillWidth:true;model:root.fpsLabels;enabled:root.emptyProject}StudioLabel{visible:!root.emptyProject;Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"FPS меняется до добавления клипов, чтобы сохранить таймкоды существующего монтажа."}StudioCheckBox{id:autoEnabled;text:"Автоматические переходы"}StudioCombo{id:autoType;Layout.fillWidth:true;model:["Появление","Растворение","Через чёрный","Через белый"]}RowLayout{StudioLabel{text:"Длительность, мс"}StudioSpinBox{id:autoMs;from:100;to:1500;stepSize:50;editable:true}}StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Автоматические переходы рассчитываются при экспорте."}StudioButton{text:"Назначить авто на склейки без эффекта";onClicked:root.markAutomaticTransitions()}}
     }
-    Dialog { id: confirmOpen; title:"Открыть другой проект?"; modal:true; standardButtons:Dialog.Ok|Dialog.Cancel; onAccepted:loadDialog.open(); Label{text:"Несохранённые изменения останутся только в истории."} }
-    Dialog {
+    StudioDialog { id: confirmOpen; title:"Открыть другой проект?"; modal:true; standardButtons:Dialog.Ok|Dialog.Cancel; onAccepted:loadDialog.open(); StudioLabel{text:"Несохранённые изменения останутся только в истории."} }
+    StudioDialog {
         id: clearSidecars
         title:"Удалить субтитры и интервалы цензуры из проекта?"
         modal:true; standardButtons:Dialog.Ok|Dialog.Cancel
         onAccepted:{root.checkpoint();root.subtitles={cues:[]};root.censorRanges=[];root.sidecarAnchor="";root.captionAnchor="";root.censorAnchor="";root.message="Субтитры и цензура удалены только из проекта."}
-        Label{text:"Исходные файлы и sidecar остаются. В экспорт попадёт нецензурированный звук.";wrapMode:Text.WordWrap;width:360}
+        StudioLabel{text:"Исходные файлы и sidecar остаются. В экспорт попадёт нецензурированный звук.";wrapMode:Text.WordWrap;width:360}
     }
-    Dialog { id: exportDialog; title:"Экспорт MP4"; modal:true; standardButtons:Dialog.Ok|Dialog.Cancel; onAccepted:{
+    StudioDialog { id: exportDialog; title:"Экспорт MP4"; modal:true; standardButtons:Dialog.Ok|Dialog.Cancel; onAccepted:{
         let t=root.tracks.find(x=>x.type==="video"&&x.clips.length)
         if(t){root.pauseRequested();root.exportToken=root.uid("export");root.exportSignature=root.snapshot();root.clearAfterExport=clearExport.checked;backend.exportProjectWithId(root.project(),t.clips[0].source_id,exportName.text.trim(),root.exportToken)}
     }
         ColumnLayout {
             StudioField {id:exportName;placeholderText:"Название файла (необязательно)";Layout.preferredWidth:320}
             StudioCombo {Layout.fillWidth:true;model:["Быстро","Баланс","Высокое"];currentIndex:Math.max(0,["fast","balanced","high"].indexOf(root.projectQuality));onActivated:{root.checkpoint();root.projectQuality=["fast","balanced","high"][currentIndex]}}
-            CheckBox{id:clearExport;checked:true;text:"Очистить монтаж после успешного экспорта"}
+            StudioCheckBox{id:clearExport;checked:true;text:"Очистить монтаж после успешного экспорта"}
         }
     }
     Connections {
@@ -557,12 +557,12 @@ Rectangle {
             Layout.fillWidth:true
             StudioButton{text:"Проект";onClicked:projectOptions.open()}
             StudioButton{text:"Очистить";onClicked:clearProjectDialog.open()}
-            Label {text:"Монтажная шкала"+(root.dirty?" *":"");font.bold:true}
+            StudioLabel {text:"Монтажная шкала"+(root.dirty?" *":"");font.bold:true}
             StudioButton {text:"Импорт";enabled:backend.connected&&!backend.busy;onClicked:mediaDialog.open()}
             StudioCombo {id:media;Layout.fillWidth:true;model:backend.sources.filter(s=>s.local_path&&s.duration>0);textRole:"name";valueRole:"id"}
             StudioButton {text:"+ Видео";enabled:!!media.currentValue;onClicked:root.addSource(root.source(media.currentValue),false)}
             StudioButton {text:"+ Звук";enabled:!!media.currentValue;onClicked:root.addSource(root.source(media.currentValue),true)}
-            Label{text:root.tracks.length+" дорожки · "+root.duration.toFixed(1)+" с";color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
+            StudioLabel{text:root.tracks.length+" дорожки · "+root.duration.toFixed(1)+" с";color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
         }
         Flow {
             Layout.fillWidth:true;Layout.preferredHeight:implicitHeight;spacing:4
@@ -580,9 +580,9 @@ Rectangle {
             StudioButton{text:"Копировать";glyph:"duplicate";help:"Ctrl+C";enabled:root.selectedRows.length>0;onClicked:root.copySelection()}
             StudioButton{text:"Вставить";help:"Ctrl+V · на курсор";enabled:root.canPaste;onClicked:root.pasteSelection()}
             StudioButton{text:"Все";help:"Выделить все клипы · Ctrl+A";enabled:!root.emptyProject;onClicked:root.selectAll()}
-            CheckBox{text:"Привязка";checked:root.snap;onClicked:{root.checkpoint();root.snap=checked}}
+            StudioCheckBox{text:"Привязка";checked:root.snap;onClicked:{root.checkpoint();root.snap=checked}}
             StudioCombo {width:74;model:["9:16","16:9","1:1"];currentIndex:model.indexOf(root.aspect);onActivated:{root.checkpoint();root.aspect=currentText}}
-            Label{text:root.cursor.toFixed(2)+" с";height:30;verticalAlignment:Text.AlignVCenter}
+            StudioLabel{text:root.cursor.toFixed(2)+" с";height:30;verticalAlignment:Text.AlignVCenter}
             StudioButton {text:"-";onClicked:root.pixelsPerSecond=Math.max(2,root.pixelsPerSecond/1.3)}
             StudioButton{text:"Волны";checkable:true;checked:root.showWaveforms;onClicked:root.showWaveforms=checked}
             StudioButton{text:"Кадры";checkable:true;checked:root.showThumbnails;onClicked:root.showThumbnails=checked}
@@ -603,7 +603,7 @@ Rectangle {
                     x:125;width:parent.width-125;height:25;color:(backend.lightTheme ? "#edf1f7" : "#242930")
                     Repeater {
                         model:Math.min(2000,Math.ceil(parent.width/(root.pixelsPerSecond*(root.pixelsPerSecond<8?30:root.pixelsPerSecond<25?5:1))))
-                        delegate:Label {
+                        delegate:StudioLabel {
                             required property int index
                             property int step:root.pixelsPerSecond<8?30:root.pixelsPerSecond<25?5:1
                             x:index*step*root.pixelsPerSecond+2;y:3;text:root.rulerTime(index*step);font.pixelSize:11;color:(backend.lightTheme ? "#627088" : "#9fa8b5")
@@ -623,7 +623,7 @@ Rectangle {
                             MouseArea{anchors.fill:parent;acceptedButtons:Qt.LeftButton|Qt.RightButton;onClicked:mouse=>{root.activeTrack=row.modelData.id;if(mouse.button===Qt.RightButton){root.menuTrack=row.modelData.id;trackMenu.popup()}}}
                             Column {
                                 anchors.fill:parent;anchors.margins:4
-                                Label{text:row.modelData.name;font.pixelSize:11}
+                                StudioLabel{text:row.modelData.name;font.pixelSize:11}
                                 Row {
                                     spacing:3
                                     StudioButton {text:row.modelData.muted?"M*":"M";width:29;height:23;onClicked:root.toggleTrack(row.modelData.id,"muted")}
@@ -635,7 +635,7 @@ Rectangle {
                         Rectangle {
                             id: lane
                             x:125;width:parent.width-125;height:46;color:(backend.lightTheme ? "#ffffff" : "#20242b");radius:3
-                            Label{anchors.left:parent.left;anchors.leftMargin:8;anchors.verticalCenter:parent.verticalCenter;visible:row.modelData.clips.length===0;text:row.modelData.type==="effects"?"Добавьте общую маску":"Выберите материал и добавьте на дорожку";font.pixelSize:11;color:(backend.lightTheme ? "#627088" : "#8994a4")}
+                            StudioLabel{anchors.left:parent.left;anchors.leftMargin:8;anchors.verticalCenter:parent.verticalCenter;visible:row.modelData.clips.length===0;text:row.modelData.type==="effects"?"Добавьте общую маску":"Выберите материал и добавьте на дорожку";font.pixelSize:11;color:(backend.lightTheme ? "#627088" : "#8994a4")}
                             DropArea{anchors.fill:parent;enabled:!row.modelData.locked&&row.modelData.type!=="effects";onDropped:function(drop){let id=drop.getDataAsString("application/x-clipper-source-id");let s=root.source(id);if(!s)return;root.addSegment(s,0,Math.min(s.duration,s.kind==="editor_image"?5:14400),row.modelData.type==="audio",root.snapTime(drop.x/root.pixelsPerSecond,""),row.modelData.id);drop.acceptProposedAction()}}
                             MouseArea{anchors.fill:parent;onClicked:mouse=>{root.forceActiveFocus();root.selectOnly("");root.activeTrack=row.modelData.id;root.seek(mouse.x/root.pixelsPerSecond)}}
                             Repeater {
@@ -663,7 +663,7 @@ Rectangle {
                                         showWaveform:root.showWaveforms
                                         showThumbnail:root.showThumbnails
                                     }
-                                    Label{anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top;anchors.margins:4;text:clipBox.modelData.title||"Клип";elide:Text.ElideRight;font.pixelSize:11;color:"#ffffff";style:Text.Outline;styleColor:"#1b2736"}
+                                    StudioLabel{anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top;anchors.margins:4;text:clipBox.modelData.title||"Клип";elide:Text.ElideRight;font.pixelSize:11;color:"#ffffff";style:Text.Outline;styleColor:"#1b2736"}
                                     MouseArea {
                                         anchors.fill:parent;acceptedButtons:Qt.LeftButton;cursorShape:row.modelData.locked?Qt.ArrowCursor:Qt.OpenHandCursor
                                         property real startGlobal:0
@@ -697,7 +697,7 @@ Rectangle {
                 Item{id:censorLane;visible:root.censorLaneVisible;x:0;y:27+root.tracks.length*48;width:parent.width;height:46
                     Rectangle{width:123;height:46;radius:4;color:backend.lightTheme?"#fae8db":"#47332f"
                         Column{anchors.fill:parent;anchors.margins:4;spacing:0
-                            Label{text:"Цензура · "+root.censorRanges.length;font.pixelSize:11;font.bold:true}
+                            StudioLabel{text:"Цензура · "+root.censorRanges.length;font.pixelSize:11;font.bold:true}
                             StudioButton{text:"+ Пик";glyph:"audio";height:23;width:105;enabled:root.censorEditable;help:"Приглушение 0,2 с · Ctrl+B";onClicked:root.addCensor()}
                         }
                     }
@@ -708,7 +708,7 @@ Rectangle {
                                 property real dragOffset:0
                                 x:modelData.start*root.pixelsPerSecond+dragOffset;y:5;height:36;width:Math.max(6,(modelData.end-modelData.start)*root.pixelsPerSecond);radius:3
                                 color:root.censorEditable?"#bd7947":"#806b5e";border.color:root.selectedCensor===index?"#fff4e8":"#e8b17b";border.width:root.selectedCensor===index?2:1
-                                Label{anchors.centerIn:parent;visible:span.width>34;text:"Пик";font.pixelSize:10;color:"white"}
+                                StudioLabel{anchors.centerIn:parent;visible:span.width>34;text:"Пик";font.pixelSize:10;color:"white"}
                                 MouseArea{id:spanMouse;anchors.fill:parent;hoverEnabled:true;acceptedButtons:Qt.LeftButton|Qt.RightButton;cursorShape:root.censorEditable?Qt.OpenHandCursor:Qt.ArrowCursor;property real origin:0
                                     onPressed:mouse=>{root.forceActiveFocus();root.selectCensor(span.index);origin=mapToItem(censorBody,mouse.x,mouse.y).x;if(mouse.button===Qt.RightButton)censorMenu.popup()}
                                     onPositionChanged:mouse=>{if(pressed&&pressedButtons===Qt.LeftButton&&root.censorEditable)span.dragOffset=Math.max(-span.modelData.start*root.pixelsPerSecond,Math.min((root.duration-span.modelData.end)*root.pixelsPerSecond,mapToItem(censorBody,mouse.x,mouse.y).x-origin))}
@@ -726,11 +726,11 @@ Rectangle {
         }
         RowLayout {
             Layout.fillWidth:true;visible:root.selectionIds.length===1&&!!root.selection
-            Label{text:"Клип:"}
-            Label{text:root.selection?root.selection.clip.title:"";Layout.fillWidth:true;elide:Text.ElideRight}
-            Label{text:"In, с"}
+            StudioLabel{text:"Клип:"}
+            StudioLabel{text:root.selection?root.selection.clip.title:"";Layout.fillWidth:true;elide:Text.ElideRight}
+            StudioLabel{text:"In, с"}
             StudioField {id:inField;Layout.preferredWidth:85;text:root.selection?root.selection.clip.source_in.toFixed(3):"";validator:DoubleValidator{bottom:0;top:14400;decimals:3;locale:"C"}}
-            Label{text:"Out, с"}
+            StudioLabel{text:"Out, с"}
             StudioField {id:outField;Layout.preferredWidth:85;text:root.selection?root.selection.clip.source_out.toFixed(3):"";validator:DoubleValidator{bottom:0;top:14400;decimals:3;locale:"C"}}
             StudioButton {text:"Обрезать";enabled:!!root.selection&&inField.acceptableInput&&outField.acceptableInput;onClicked:{let x=root.selection;root.updateClip(x.track.id,x.clip.id,x.clip.timeline_start,Number(inField.text),Number(outField.text))}}
             StudioButton {text:"Извлечь звук";enabled:root.selectionIds.length===1&&root.canGroupEdit&&root.selection.track.type==="video";onClicked:root.extractAudio()}
@@ -738,16 +738,16 @@ Rectangle {
             StudioButton {text:"Ниже";onClicked:root.moveSelected(1)}
         }
         RowLayout{Layout.fillWidth:true;visible:root.selectedCensor>=0&&root.selectedCensor<root.censorRanges.length
-            Label{Layout.fillWidth:true;text:root.selectedCensor>=0&&root.censorRanges[root.selectedCensor]?"Цензура: "+root.censorRanges[root.selectedCensor].start.toFixed(3)+"–"+root.censorRanges[root.selectedCensor].end.toFixed(3)+" с":""}
+            StudioLabel{Layout.fillWidth:true;text:root.selectedCensor>=0&&root.censorRanges[root.selectedCensor]?"Цензура: "+root.censorRanges[root.selectedCensor].start.toFixed(3)+"–"+root.censorRanges[root.selectedCensor].end.toFixed(3)+" с":""}
             StudioButton{text:"Границы";enabled:root.censorEditable;onClicked:root.editCensorDialog(root.selectedCensor)}StudioButton{text:"Удалить";onClicked:root.removeCensor(root.selectedCensor)}
         }
         RowLayout{Layout.fillWidth:true;visible:root.selectionIds.length>1
-            Label{Layout.fillWidth:true;text:"Выделено: "+root.selectionIds.length+(root.canGroupEdit?" · Перетащите группу по времени или на совместимые дорожки":" · Есть заблокированные дорожки")}
+            StudioLabel{Layout.fillWidth:true;text:"Выделено: "+root.selectionIds.length+(root.canGroupEdit?" · Перетащите группу по времени или на совместимые дорожки":" · Есть заблокированные дорожки")}
             StudioButton{text:"Снять выделение";onClicked:root.selectOnly("")}
         }
         RowLayout {
             Layout.fillWidth:true
-            Label{Layout.fillWidth:true;text:root.sidecarsStale?"Таймкоды субтитров/цензуры устарели. Отмените правки или удалите эти данные из проекта.":root.message||"Черновой предпросмотр; точные DSP и эффекты при экспорте.";font.pixelSize:11;color:root.sidecarsStale?(backend.lightTheme ? "#87500c" : "#e8b17b"):(backend.lightTheme ? "#4a566a" : "#a1a9b5");elide:Text.ElideRight}
+            StudioLabel{Layout.fillWidth:true;text:root.sidecarsStale?"Таймкоды субтитров/цензуры устарели. Отмените правки или удалите эти данные из проекта.":root.message||"Черновой предпросмотр; точные DSP и эффекты при экспорте.";font.pixelSize:11;color:root.sidecarsStale?(backend.lightTheme ? "#87500c" : "#e8b17b"):(backend.lightTheme ? "#4a566a" : "#a1a9b5");elide:Text.ElideRight}
             StudioButton {visible:root.sidecarsStale;text:"Убрать субтитры/цензуру";onClicked:clearSidecars.open()}
         }
     }

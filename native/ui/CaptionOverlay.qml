@@ -23,13 +23,13 @@ Item {
         visible:!!root.cue;color:root.design.style==="boxed"?"#92000000":"transparent";radius:4
         opacity:root.design.animation==="fade"&&root.cue?Math.max(0,Math.min(1,(root.timeline.cursor-root.cue.start)/.18)):1
         scale:root.design.animation==="pop"&&!!root.cue ? .85+.15*Math.max(0,Math.min(1,(root.timeline.cursor-root.cue.start)/.18)):1
-        Label{
+        StudioLabel{
             anchors.centerIn:parent;anchors.verticalCenterOffset:Math.max(1,root.textSize*(root.design.shadow||0)/100);width:caption.width
             visible:Number(root.design.shadow||0)>0
             horizontalAlignment:Text.AlignHCenter;wrapMode:Text.WordWrap;textFormat:Text.RichText;text:root.styledText(true);font:caption.font
             style:Text.Outline;styleColor:"#000000";opacity:.8
         }
-        Label{
+        StudioLabel{
             id:caption;anchors.centerIn:parent;width:Math.min(root.width*.9,implicitWidth)
             horizontalAlignment:Text.AlignHCenter;wrapMode:Text.WordWrap;textFormat:Text.RichText;text:root.styledText(false)
             color:root.design.color||"#ffffff";font.pixelSize:root.textSize;font.family:captionFont.status===FontLoader.Ready?captionFont.name:"Arial";font.bold:root.design.style==="bold"

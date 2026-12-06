@@ -60,12 +60,12 @@ Item {
         }
         function onExportSubtitlesSaved(t,error){if(t!==root.token)return;root.saving=false;if(error){root.notice=error;return}root.dirty=false;root.sidecarExists=true;root.notice="SRT сохранён. Видео не изменено."}
     }
-    Dialog{id:switchDialog;title:"Отменить несохранённые изменения?";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel;property string nextId:"";onAccepted:{root.dirty=false;root.selectExport(nextId)}}
-    Dialog{id:editDialog;title:"Реплика";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel;onAccepted:root.commitCue()
-        ColumnLayout{width:360;RowLayout{Label{text:"Начало, с"}StudioField{id:cueStart;Layout.fillWidth:true}Label{text:"Конец, с"}StudioField{id:cueEnd;Layout.fillWidth:true}}TextArea{id:cueText;Layout.fillWidth:true;Layout.preferredHeight:110;wrapMode:TextEdit.WordWrap}}
+    StudioDialog{id:switchDialog;title:"Отменить несохранённые изменения?";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel;property string nextId:"";onAccepted:{root.dirty=false;root.selectExport(nextId)}}
+    StudioDialog{id:editDialog;title:"Реплика";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel;onAccepted:root.commitCue()
+        ColumnLayout{width:360;RowLayout{StudioLabel{text:"Начало, с"}StudioField{id:cueStart;Layout.fillWidth:true}StudioLabel{text:"Конец, с"}StudioField{id:cueEnd;Layout.fillWidth:true}}TextArea{id:cueText;Layout.fillWidth:true;Layout.preferredHeight:110;wrapMode:TextEdit.WordWrap}}
     }
-    Dialog{id:renderWarning;title:"Чистого мастера нет";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel;onAccepted:root.render();Label{width:360;wrapMode:Text.WordWrap;text:"Если в исходном MP4 уже вшиты субтитры, они останутся. Новый файл может содержать два слоя текста. Продолжить?"}}
-    Dialog{id:replaceDialog;title:"Заменить реплики из SRT?";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel;onAccepted:importFile.open()}
+    StudioDialog{id:renderWarning;title:"Чистого мастера нет";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel;onAccepted:root.render();StudioLabel{width:360;wrapMode:Text.WordWrap;text:"Если в исходном MP4 уже вшиты субтитры, они останутся. Новый файл может содержать два слоя текста. Продолжить?"}}
+    StudioDialog{id:replaceDialog;title:"Заменить реплики из SRT?";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel;onAccepted:importFile.open()}
     FileDialog{id:importFile;title:"Импорт SRT";nameFilters:["Субтитры (*.srt)"];onAccepted:{let rows=backend.importSrt(selectedFile,root.duration);if(rows.length){root.cues=rows;root.dirty=true}}}
     FileDialog{id:saveFile;title:"Экспорт SRT";fileMode:FileDialog.SaveFile;defaultSuffix:"srt";nameFilters:["Субтитры (*.srt)"];onAccepted:backend.exportSrt(selectedFile,root.cues)}
     MediaPlayer{id:player;source:root.loaded?(root.cleanAvailable?backend.exportCleanUrl(root.exportId):backend.mediaUrl(root.exportId,true)):"";audioOutput:AudioOutput{}
@@ -74,15 +74,15 @@ Item {
     QtObject{id:previewTimeline;property var subtitles:({design:root.design,cues:root.cues});property real cursor:player.position/1000;property string captionAnchor:"export";function timingSignature(){return "export"}}
     ColumnLayout{
         anchors.fill:parent;spacing:10
-        RowLayout{Layout.fillWidth:true;Label{text:"Субтитры готовых видео";font.pixelSize:24;font.bold:true;Layout.fillWidth:true}Label{text:root.dirty?"Несохранённые изменения":"";color:(backend.lightTheme ? "#87500c" : "#e8b17b")}}
+        RowLayout{Layout.fillWidth:true;StudioLabel{text:"Субтитры готовых видео";font.pixelSize:24;font.bold:true;Layout.fillWidth:true}StudioLabel{text:root.dirty?"Несохранённые изменения":"";color:(backend.lightTheme ? "#87500c" : "#e8b17b")}}
         RowLayout{Layout.fillWidth:true
             StudioCombo{id:results;Layout.fillWidth:true;model:backend.exports.map(e=>({id:e.id,name:e.name||e.title||e.id}));textRole:"name";valueRole:"id";currentIndex:model.findIndex(e=>e.id===root.exportId);displayText:currentIndex<0?"Выберите экспорт":currentText;onActivated:root.askSwitch(String(currentValue))}
             StudioButton{text:"Загрузить";enabled:!root.saving&&!root.loading&&!root.dirty&&!!root.exportId;onClicked:root.load()}
             StudioButton{text:"Сохранить SRT";enabled:root.dirty&&root.loaded&&!root.saving;onClicked:root.save()}
             StudioButton{text:"Пересобрать MP4";enabled:root.loaded&&!root.dirty&&!root.saving&&root.sidecarExists&&root.cues.length>0&&backend.connected&&!backend.busy;onClicked:root.cleanAvailable?root.render():renderWarning.open()}
         }
-        Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:root.notice;color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
-        Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;visible:root.loaded&&!root.cleanAvailable;text:"Чистый мастер отсутствует. Предпросмотр показывает опубликованное видео; старый вшитый текст нельзя удалить.";color:(backend.lightTheme ? "#87500c" : "#e8b17b")}
+        StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:root.notice;color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
+        StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;visible:root.loaded&&!root.cleanAvailable;text:"Чистый мастер отсутствует. Предпросмотр показывает опубликованное видео; старый вшитый текст нельзя удалить.";color:(backend.lightTheme ? "#87500c" : "#e8b17b")}
         RowLayout{
             Layout.fillWidth:true;Layout.fillHeight:true;spacing:12
             ColumnLayout{
@@ -91,13 +91,13 @@ Item {
                     Layout.fillWidth:true;Layout.fillHeight:true;color:"#11151b";radius:6
                     VideoOutput{id:video;anchors.fill:parent;fillMode:VideoOutput.PreserveAspectFit}
                     CaptionOverlay{timeline:previewTimeline;visible:root.loaded&&root.showOverlay&&root.cleanAvailable;x:video.contentRect.x;y:video.contentRect.y;width:video.contentRect.width;height:video.contentRect.height}
-                    Label{anchors.centerIn:parent;visible:!root.loaded;text:"Выберите готовое видео";color:"#e5e8ed"}
+                    StudioLabel{anchors.centerIn:parent;visible:!root.loaded;text:"Выберите готовое видео";color:"#e5e8ed"}
                 }
                 RowLayout{Layout.fillWidth:true;StudioButton{text:player.playbackState===MediaPlayer.PlayingState?"Пауза":"Play";enabled:root.loaded;onClicked:player.playbackState===MediaPlayer.PlayingState?player.pause():player.play()}
                     Slider{Layout.fillWidth:true;from:0;to:Math.max(1,player.duration);value:player.position;onMoved:player.position=value}
-                    Label{text:(player.position/1000).toFixed(1)+" / "+root.duration.toFixed(1)+" с"}
+                    StudioLabel{text:(player.position/1000).toFixed(1)+" / "+root.duration.toFixed(1)+" с"}
                 }
-                RowLayout{Layout.fillWidth:true;CheckBox{text:"Предпросмотр нового текста";checked:root.showOverlay;enabled:root.cleanAvailable;onClicked:root.showOverlay=checked}Item{Layout.fillWidth:true}Label{text:"Качество"}StudioCombo{id:quality;model:["Быстро","Баланс","Высокое"];currentIndex:1}}
+                RowLayout{Layout.fillWidth:true;StudioCheckBox{text:"Предпросмотр нового текста";checked:root.showOverlay;enabled:root.cleanAvailable;onClicked:root.showOverlay=checked}Item{Layout.fillWidth:true}StudioLabel{text:"Качество"}StudioCombo{id:quality;model:["Быстро","Баланс","Высокое"];currentIndex:1}}
             }
             Rectangle{
                 Layout.preferredWidth:Math.min(root.width*.46,570);Layout.minimumWidth:360;Layout.fillHeight:true;color:(backend.lightTheme ? "#ffffff" : "#20242b");radius:6;border.color:(backend.lightTheme ? "#c6cfdd" : "#343b45")
@@ -105,23 +105,23 @@ Item {
                     anchors.fill:parent;anchors.margins:10;spacing:8
                     RowLayout{Layout.fillWidth:true;StudioButton{text:"+ Реплика";enabled:root.loaded&&!root.saving;onClicked:root.edit(-1)}StudioButton{text:"Импорт SRT";enabled:root.loaded&&!root.saving;onClicked:root.cues.length?replaceDialog.open():importFile.open()}StudioButton{text:"Экспорт SRT";enabled:root.cues.length>0;onClicked:saveFile.open()}}
                     GridLayout{Layout.fillWidth:true;columns:2;enabled:root.loaded&&!root.saving
-                        Label{text:"Пресет"}StudioCombo{Layout.fillWidth:true;model:backend.captionPresets;textRole:"name";currentIndex:-1;displayText:currentIndex<0?"Выберите стиль":currentText;onActivated:root.patchDesign(model[currentIndex].design)}
-                        Label{text:"Шрифт"}StudioCombo{Layout.fillWidth:true;model:backend.captionFonts;textRole:"name";currentIndex:model.findIndex(f=>f.id===root.design.font_id);onActivated:root.patchDesign({font_id:model[currentIndex].id})}
-                        Label{text:"Оформление"}StudioCombo{Layout.fillWidth:true;model:["clean","bold","boxed"];currentIndex:Math.max(0,model.indexOf(root.design.style));onActivated:root.patchDesign({style:currentText})}
-                        Label{text:"Положение"}StudioCombo{Layout.fillWidth:true;model:["bottom","center","top"];currentIndex:Math.max(0,model.indexOf(root.design.position));onActivated:root.patchDesign({position:currentText})}
-                        Label{text:"Размер, %"}SpinBox{from:50;to:150;value:Math.round(root.design.size||100);editable:true;onValueModified:root.patchDesign({size:value})}
-                        Label{text:"Анимация"}StudioCombo{Layout.fillWidth:true;model:["none","fade","pop"];currentIndex:Math.max(0,model.indexOf(root.design.animation));onActivated:root.patchDesign({animation:currentText})}
-                        Label{text:"Обводка, %"}SpinBox{from:0;to:15;value:Math.round(root.design.outline===undefined?6.5:root.design.outline);editable:true;onValueModified:root.patchDesign({outline:value})}
-                        Label{text:"Тень, %"}SpinBox{from:0;to:10;value:Math.round(root.design.shadow||0);editable:true;onValueModified:root.patchDesign({shadow:value})}
-                        Label{text:"Цвет обводки"}StudioField{Layout.fillWidth:true;text:root.design.outline_color||"#000000";maximumLength:7;validator:RegularExpressionValidator{regularExpression:/^#[0-9a-fA-F]{6}$/}
+                        StudioLabel{text:"Пресет"}StudioCombo{Layout.fillWidth:true;model:backend.captionPresets;textRole:"name";currentIndex:-1;displayText:currentIndex<0?"Выберите стиль":currentText;onActivated:root.patchDesign(model[currentIndex].design)}
+                        StudioLabel{text:"Шрифт"}StudioCombo{Layout.fillWidth:true;model:backend.captionFonts;textRole:"name";currentIndex:model.findIndex(f=>f.id===root.design.font_id);onActivated:root.patchDesign({font_id:model[currentIndex].id})}
+                        StudioLabel{text:"Оформление"}StudioCombo{Layout.fillWidth:true;model:["clean","bold","boxed"];currentIndex:Math.max(0,model.indexOf(root.design.style));onActivated:root.patchDesign({style:currentText})}
+                        StudioLabel{text:"Положение"}StudioCombo{Layout.fillWidth:true;model:["bottom","center","top"];currentIndex:Math.max(0,model.indexOf(root.design.position));onActivated:root.patchDesign({position:currentText})}
+                        StudioLabel{text:"Размер, %"}StudioSpinBox{from:50;to:150;value:Math.round(root.design.size||100);editable:true;onValueModified:root.patchDesign({size:value})}
+                        StudioLabel{text:"Анимация"}StudioCombo{Layout.fillWidth:true;model:["none","fade","pop"];currentIndex:Math.max(0,model.indexOf(root.design.animation));onActivated:root.patchDesign({animation:currentText})}
+                        StudioLabel{text:"Обводка, %"}StudioSpinBox{from:0;to:15;value:Math.round(root.design.outline===undefined?6.5:root.design.outline);editable:true;onValueModified:root.patchDesign({outline:value})}
+                        StudioLabel{text:"Тень, %"}StudioSpinBox{from:0;to:10;value:Math.round(root.design.shadow||0);editable:true;onValueModified:root.patchDesign({shadow:value})}
+                        StudioLabel{text:"Цвет обводки"}StudioField{Layout.fillWidth:true;text:root.design.outline_color||"#000000";maximumLength:7;validator:RegularExpressionValidator{regularExpression:/^#[0-9a-fA-F]{6}$/}
  onEditingFinished:if(acceptableInput)root.patchDesign({outline_color:text})}
-                        Label{text:"Акцент"}StudioField{Layout.fillWidth:true;text:root.design.accent||"#ffdb35";maximumLength:7;validator:RegularExpressionValidator{regularExpression:/^#[0-9a-fA-F]{6}$/}
+                        StudioLabel{text:"Акцент"}StudioField{Layout.fillWidth:true;text:root.design.accent||"#ffdb35";maximumLength:7;validator:RegularExpressionValidator{regularExpression:/^#[0-9a-fA-F]{6}$/}
  onEditingFinished:if(acceptableInput)root.patchDesign({accent:text})}
-                        Label{text:"Цвет текста"}StudioField{Layout.fillWidth:true;text:root.design.color||"#ffffff";validator:RegularExpressionValidator{regularExpression:/^#[0-9a-fA-F]{6}$/}
+                        StudioLabel{text:"Цвет текста"}StudioField{Layout.fillWidth:true;text:root.design.color||"#ffffff";validator:RegularExpressionValidator{regularExpression:/^#[0-9a-fA-F]{6}$/}
                             onEditingFinished:if(acceptableInput)root.patchDesign({color:text})}
                     }
-                    CheckBox{text:"Цензура текста при экспорте";enabled:root.loaded&&!root.saving;checked:root.captionCensor;onClicked:{root.captionCensor=checked;root.dirty=true}}
-                    CheckBox{text:"Акцент по таймкодам слов";enabled:root.loaded&&!root.saving;checked:!!root.design.highlight;onClicked:root.patchDesign({highlight:checked})}
+                    StudioCheckBox{text:"Цензура текста при экспорте";enabled:root.loaded&&!root.saving;checked:root.captionCensor;onClicked:{root.captionCensor=checked;root.dirty=true}}
+                    StudioCheckBox{text:"Акцент по таймкодам слов";enabled:root.loaded&&!root.saving;checked:!!root.design.highlight;onClicked:root.patchDesign({highlight:checked})}
                     ListView{
                         Layout.fillWidth:true;Layout.fillHeight:true;clip:true;spacing:5;model:root.cues
                         delegate:Rectangle{
@@ -130,8 +130,8 @@ Item {
                             required property var modelData
                             width:ListView.view.width;height:Math.max(76,cueBody.implicitHeight+12);radius:4;color:player.position/1000>=modelData.start&&player.position/1000<modelData.end?(backend.lightTheme ? "#dce8fa" : "#30486a"):(backend.lightTheme ? "#edf1f7" : "#292e36")
                             ColumnLayout{id:cueBody;anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top;anchors.margins:6
-                                RowLayout{Layout.fillWidth:true;Label{Layout.fillWidth:true;text:Number(cueTile.modelData.start).toFixed(2)+" – "+Number(cueTile.modelData.end).toFixed(2)+" с"}StudioButton{text:"К кадру";onClicked:player.position=cueTile.modelData.start*1000}StudioButton{text:"Правка";enabled:!root.saving;onClicked:root.edit(cueTile.index)}StudioButton{text:"Удалить";enabled:!root.saving;onClicked:{let a=root.clone(root.cues);a.splice(cueTile.index,1);root.cues=a;root.dirty=true}}}
-                                Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:cueTile.modelData.text}
+                                RowLayout{Layout.fillWidth:true;StudioLabel{Layout.fillWidth:true;text:Number(cueTile.modelData.start).toFixed(2)+" – "+Number(cueTile.modelData.end).toFixed(2)+" с"}StudioButton{text:"К кадру";onClicked:player.position=cueTile.modelData.start*1000}StudioButton{text:"Правка";enabled:!root.saving;onClicked:root.edit(cueTile.index)}StudioButton{text:"Удалить";enabled:!root.saving;onClicked:{let a=root.clone(root.cues);a.splice(cueTile.index,1);root.cues=a;root.dirty=true}}}
+                                StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:cueTile.modelData.text}
                             }
                         }
                     }

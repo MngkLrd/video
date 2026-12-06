@@ -120,9 +120,9 @@ Item {
             }
         }
         CaptionOverlay {anchors.fill:parent;timeline:root.timeline;z:30}
-        Label {anchors.centerIn:parent;visible:root.layerKeys.length===0;text:"Нет видео на курсоре";color:"#a1a9b5"}
+        StudioLabel {anchors.centerIn:parent;visible:root.layerKeys.length===0;text:"Нет видео на курсоре";color:"#a1a9b5"}
     }
-    Label {
+    StudioLabel {
         anchors.top:parent.top;anchors.right:parent.right
         visible:root.activeCount>4||root.audioCount>8
         text:"Лимит предпросмотра: "+Math.min(4,root.activeCount)+"/"+root.activeCount+" видео · "+Math.min(8,root.audioCount)+"/"+root.audioCount+" аудио"

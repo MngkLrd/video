@@ -60,24 +60,24 @@ Rectangle {
         anchors.fill:parent;anchors.margins:18;spacing:12
         RowLayout {
             Layout.fillWidth:true
-            Label{text:"Live Scout";font.pixelSize:23;font.bold:true}
+            StudioLabel{text:"Live Scout";font.pixelSize:23;font.bold:true}
             Item{Layout.fillWidth:true}
-            Label{text:backend.liveBrowser.running?"Chromium открыт":"Chromium не запущен";color:backend.liveBrowser.running?(backend.lightTheme ? "#23734c" : "#62d6c6"):(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
+            StudioLabel{text:backend.liveBrowser.running?"Chromium открыт":"Chromium не запущен";color:backend.liveBrowser.running?(backend.lightTheme ? "#23734c" : "#62d6c6"):(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
             StudioButton{text:"Обновить";onClicked:{backend.refreshLive();backend.refreshLiveCapabilities()}}
         }
-        Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Захват и анализ выбранной Twitch-вкладки выполняются существующим расширением в отдельном Chromium. Откройте эфир, затем выберите вкладку в панели захвата.";color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
-        RowLayout{Layout.fillWidth:true;Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Захват: "+root.healthText(root.summary.telemetry_health)+" · "+(root.session.capture_tab_title||"Вкладка не выбрана")+" · "+(root.summary.telemetry_age_seconds!=null?root.summary.telemetry_age_seconds+" с с последнего пакета":"нет данных");color:root.summary.telemetry_health==="lost"?(backend.lightTheme ? "#87500c" : "#e8b17b"):(backend.lightTheme ? "#4a566a" : "#a1a9b5")}StudioButton{text:"Установить Chromium";visible:root.caps.playwright_chromium_installed===false;enabled:backend.connected&&!backend.busy;onClicked:backend.installComponent("browser","")}}
-        Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:root.captureHint();color:root.summary.telemetry_health==="lost"?(backend.lightTheme?"#a83232":"#f19999"):(backend.lightTheme?"#4a566a":"#a1a9b5")}
+        StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Захват и анализ выбранной Twitch-вкладки выполняются существующим расширением в отдельном Chromium. Откройте эфир, затем выберите вкладку в панели захвата.";color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
+        RowLayout{Layout.fillWidth:true;StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Захват: "+root.healthText(root.summary.telemetry_health)+" · "+(root.session.capture_tab_title||"Вкладка не выбрана")+" · "+(root.summary.telemetry_age_seconds!=null?root.summary.telemetry_age_seconds+" с с последнего пакета":"нет данных");color:root.summary.telemetry_health==="lost"?(backend.lightTheme ? "#87500c" : "#e8b17b"):(backend.lightTheme ? "#4a566a" : "#a1a9b5")}StudioButton{text:"Установить Chromium";visible:root.caps.playwright_chromium_installed===false;enabled:backend.connected&&!backend.busy;onClicked:backend.installComponent("browser","")}}
+        StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:root.captureHint();color:root.summary.telemetry_health==="lost"?(backend.lightTheme?"#a83232":"#f19999"):(backend.lightTheme?"#4a566a":"#a1a9b5")}
         RowLayout{
             Layout.fillWidth:true
-            StudioField{id:channel;Layout.fillWidth:true;placeholderText:"Логин Twitch (без URL)";maximumLength:25}
-            StudioCombo{id:profile;model:["Универсальный","Игры","Разговорный","Подкаст"]}
+            StudioField{id:channel;Layout.fillWidth:true;placeholderText:"Логин Twitch (без URL)";help:"Введи имя Twitch-канала без ссылки. Live Scout будет искать эфир этого канала.";maximumLength:25}
+            StudioCombo{id:profile;help:"Выбери профиль сигналов для Live Scout: универсальный, игровой, разговорный или подкастный.";model:["Универсальный","Игры","Разговорный","Подкаст"]}
             StudioButton{text:"Начать";enabled:backend.connected&&!root.busy&&!root.anyCapturing&&/^[a-zA-Z0-9_]{1,25}$/.test(channel.text.trim());onClicked:backend.startLive(channel.text.trim(),["universal","gaming","talk","podcast"][profile.currentIndex])}
             StudioButton{text:"Панель захвата";enabled:backend.connected&&!root.busy&&backend.liveBrowser.running===true;onClicked:backend.liveAction("browser/control-panel",{})}
             StudioButton{text:"Остановить";enabled:root.capturing&&!root.busy;onClicked:backend.liveAction("stop",{})}
         }
         StudioCombo{
-            id:sessions;Layout.fillWidth:true;enabled:!root.busy;model:backend.liveSessions;textRole:"channel";valueRole:"id"
+            id:sessions;help:"Выбери активную или сохранённую сессию Live Scout, чтобы просмотреть её события и сигналы.";Layout.fillWidth:true;enabled:!root.busy;model:backend.liveSessions;textRole:"channel";valueRole:"id"
             displayText:root.session.id?(root.session.channel||"Сессия")+" · "+(root.session.status||"")+" · "+(root.session.started_at||""):"Выберите сессию"
             onActivated:backend.selectLive(currentValue)
             onModelChanged:{let n=indexOfValue(backend.liveSelected);if(n>=0)currentIndex=n}
@@ -90,33 +90,33 @@ Rectangle {
                     required property var modelData
                     Layout.fillWidth:true;Layout.preferredHeight:65;color:(backend.lightTheme ? "#e8edf4" : "#171b21");radius:7
                     Column{anchors.centerIn:parent;spacing:4
-                        Label{text:modelData.k;color:(backend.lightTheme ? "#4a566a" : "#a1a9b5");font.pixelSize:12}
-                        Label{text:modelData.v;font.pixelSize:18;font.bold:true}
+                        StudioLabel{text:modelData.k;color:(backend.lightTheme ? "#4a566a" : "#a1a9b5");font.pixelSize:12}
+                        StudioLabel{text:modelData.v;font.pixelSize:18;font.bold:true}
                     }
                 }
             }
         }
-        RowLayout{Layout.fillWidth:true;Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Аудио: "+(root.summary.telemetry_health==="healthy"?(Number(root.signalsData.audio_rms||0)>.0001?"сигнал":"тишина / нет аудио"):"нет свежих данных")+"  |  Чат OCR: "+(root.caps.chat_ocr===true?(root.session.chat_messages||0)+" сообщений":root.caps.chat_ocr===false?"недоступен":"не проверен")+"  |  Аудиоотпечатки: "+(root.fingerprints.usable_count||0);color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}Label{text:"Без live ASR / LLM";color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}}
+        RowLayout{Layout.fillWidth:true;StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Аудио: "+(root.summary.telemetry_health==="healthy"?(Number(root.signalsData.audio_rms||0)>.0001?"сигнал":"тишина / нет аудио"):"нет свежих данных")+"  |  Чат OCR: "+(root.caps.chat_ocr===true?(root.session.chat_messages||0)+" сообщений":root.caps.chat_ocr===false?"недоступен":"не проверен")+"  |  Аудиоотпечатки: "+(root.fingerprints.usable_count||0);color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}StudioLabel{text:"Без live ASR / LLM";color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}}
         SplitView{
             Layout.fillWidth:true;Layout.fillHeight:true
             Rectangle{
                 SplitView.fillWidth:true;color:(backend.lightTheme ? "#e8edf4" : "#191c21");radius:8
                 ColumnLayout{
                     anchors.fill:parent;anchors.margins:12;spacing:8
-                    Label{text:"Интересные моменты ("+(root.detail.events||[]).length+")";font.bold:true;font.pixelSize:17}
+                    StudioLabel{text:"Интересные моменты ("+(root.detail.events||[]).length+")";font.bold:true;font.pixelSize:17}
                     RowLayout{
-                        StudioField{id:marker;Layout.fillWidth:true;placeholderText:"Ручная отметка";maximumLength:180}
+                        StudioField{id:marker;Layout.fillWidth:true;placeholderText:"Ручная отметка";help:"Короткая заметка к текущему моменту эфира, чтобы потом понять, почему ты отметил этот участок.";maximumLength:180}
                         StudioButton{text:"Отметить · Ctrl+M";enabled:root.capturing&&!root.busy&&root.summary.telemetry_health==="healthy";onClicked:root.mark()}
                     }
                     RowLayout{
-                        Label{text:"До / после, с"}
-                        SpinBox{id:pre;from:0;to:120;value:25;editable:true}
-                        SpinBox{id:post;from:0;to:120;value:30;editable:true}
+                        StudioLabel{text:"До / после, с"}
+                        StudioSpinBox{id:pre;from:0;to:120;value:25;editable:true}
+                        StudioSpinBox{id:post;from:0;to:120;value:30;editable:true}
                     }
                     RowLayout{Layout.fillWidth:true;StudioField{Layout.fillWidth:true;placeholderText:"Найти событие";text:root.eventSearch;onTextEdited:root.eventSearch=text}StudioCombo{model:["Все","Ручные","Автоматические"];currentIndex:root.eventFilter;onActivated:root.eventFilter=currentIndex}}
-                    CheckBox{id:onlySelected;text:"Восстанавливать только отмеченные события";enabled:!root.capturing;onClicked:if(!checked)root.selectedEvents=[]}
-                    RowLayout{Layout.fillWidth:true;visible:onlySelected.checked;Label{Layout.fillWidth:true;text:"Выбрано: "+root.selectedEvents.length}StudioButton{text:"Все видимые";enabled:!root.capturing;onClicked:root.selectedEvents=Array.from(new Set(root.selectedEvents.concat(root.filteredEvents.filter(e=>e.status==="candidate").map(e=>e.id))))}StudioButton{text:"Снять";onClicked:root.selectedEvents=[]}}
-                    Label{Layout.fillWidth:true;visible:!root.filteredEvents.length;wrapMode:Text.WordWrap;text:root.events.length?"Нет совпадений":"Пока нет событий. Кандидаты появятся при совпадении сигналов."}
+                    StudioCheckBox{id:onlySelected;text:"Восстанавливать только отмеченные события";enabled:!root.capturing;onClicked:if(!checked)root.selectedEvents=[]}
+                    RowLayout{Layout.fillWidth:true;visible:onlySelected.checked;StudioLabel{Layout.fillWidth:true;text:"Выбрано: "+root.selectedEvents.length}StudioButton{text:"Все видимые";enabled:!root.capturing;onClicked:root.selectedEvents=Array.from(new Set(root.selectedEvents.concat(root.filteredEvents.filter(e=>e.status==="candidate").map(e=>e.id))))}StudioButton{text:"Снять";onClicked:root.selectedEvents=[]}}
+                    StudioLabel{Layout.fillWidth:true;visible:!root.filteredEvents.length;wrapMode:Text.WordWrap;text:root.events.length?"Нет совпадений":"Пока нет событий. Кандидаты появятся при совпадении сигналов."}
                     ListView{
                         Layout.fillWidth:true;Layout.fillHeight:true;clip:true;spacing:5;model:root.filteredEvents
                         delegate:Rectangle{
@@ -124,12 +124,12 @@ Rectangle {
                             id:eventTile
                             width:ListView.view.width;height:Math.max(82,eventBody.implicitHeight+14);color:modelData.kind==="manual_marker"?(backend.lightTheme ? "#dce8fa" : "#314862"):(backend.lightTheme ? "#edf1f7" : "#292e35");radius:6
                             RowLayout{anchors.fill:parent;anchors.margins:7
-                                CheckBox{visible:onlySelected.checked;enabled:!root.capturing&&eventTile.modelData.status==="candidate";checked:root.selectedEvents.includes(eventTile.modelData.id);onClicked:root.selectEvent(eventTile.modelData.id,checked)}
+                                StudioCheckBox{visible:onlySelected.checked;enabled:!root.capturing&&eventTile.modelData.status==="candidate";checked:root.selectedEvents.includes(eventTile.modelData.id);onClicked:root.selectEvent(eventTile.modelData.id,checked)}
                                 ColumnLayout{id:eventBody;Layout.fillWidth:true
-                                    Label{text:root.eventTitle(eventTile.modelData)+" · "+(eventTile.modelData.kind==="manual_marker"?"Ручное":Math.round(eventTile.modelData.score||0)+"/100");Layout.fillWidth:true;elide:Text.ElideRight;font.bold:true}
-                                    Label{text:root.secs(eventTile.modelData.start_sec||0)+" – "+root.secs(eventTile.modelData.end_sec||0);color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
-                                    Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:root.proof(eventTile.modelData.evidence||{});color:(backend.lightTheme ? "#4a566a" : "#b9c5d5");font.pixelSize:11}
-                                    Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:root.breakdown(eventTile.modelData);visible:text!=="";color:backend.lightTheme?"#4a566a":"#a1a9b5";font.pixelSize:11}
+                                    StudioLabel{text:root.eventTitle(eventTile.modelData)+" · "+(eventTile.modelData.kind==="manual_marker"?"Ручное":Math.round(eventTile.modelData.score||0)+"/100");Layout.fillWidth:true;elide:Text.ElideRight;font.bold:true}
+                                    StudioLabel{text:root.secs(eventTile.modelData.start_sec||0)+" – "+root.secs(eventTile.modelData.end_sec||0);color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
+                                    StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:root.proof(eventTile.modelData.evidence||{});color:(backend.lightTheme ? "#4a566a" : "#b9c5d5");font.pixelSize:11}
+                                    StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:root.breakdown(eventTile.modelData);visible:text!=="";color:backend.lightTheme?"#4a566a":"#a1a9b5";font.pixelSize:11}
                                 }
                             }
                         }
@@ -142,37 +142,37 @@ Rectangle {
                     id:recoveryScroll;anchors.fill:parent;anchors.margins:12;clip:true;rightPadding:14;ScrollBar.horizontal.policy:ScrollBar.AlwaysOff;contentWidth:availableWidth
                     ColumnLayout{
                         width:recoveryScroll.availableWidth;spacing:9
-                        Label{text:"Восстановление из VOD";font.bold:true;font.pixelSize:17}
-                        Label{text:root.session.vod_url||"Архив не привязан";Layout.fillWidth:true;wrapMode:Text.WrapAnywhere;color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
-                        StudioField{id:vod;Layout.fillWidth:true;placeholderText:"https://www.twitch.tv/videos/…"}
+                        StudioLabel{text:"Восстановление из VOD";font.bold:true;font.pixelSize:17}
+                        StudioLabel{text:root.session.vod_url||"Архив не привязан";Layout.fillWidth:true;wrapMode:Text.WrapAnywhere;color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
+                        StudioField{id:vod;Layout.fillWidth:true;placeholderText:"https://www.twitch.tv/videos/…";help:"Вставь ссылку на архив Twitch, к которому нужно привязать текущую сессию."}
                         StudioButton{text:"Привязать VOD";Layout.fillWidth:true;enabled:!!root.session.id&&!root.capturing&&!root.busy&&vod.text.trim().length>0;onClicked:backend.liveAction("vod",{url:vod.text.trim()})}
                         GridLayout{
                             columns:2;Layout.fillWidth:true
-                            Label{text:"Задержка, с"} SpinBox{id:delay;from:0;to:180;value:15;editable:true}
-                            Label{text:"Ручной offset"} StudioField{id:offset;Layout.fillWidth:true;placeholderText:"Авто"}
-                            Label{text:"Минимальный балл"} SpinBox{id:threshold;from:0;to:100;value:25;editable:true}
-                            Label{text:"Лимит, мин."} SpinBox{id:budget;from:1;to:360;value:60;editable:true}
-                            Label{text:"Макс. диапазонов"} SpinBox{id:segmentLimit;from:1;to:250;value:100;editable:true}
-                            Label{text:"Контекст, с"} SpinBox{id:handle;from:0;to:30;value:5;editable:true}
-                            Label{text:"Склейка пауз, с"} SpinBox{id:mergeGap;from:0;to:60;value:8;editable:true}
+                            StudioLabel{text:"Задержка, с"} StudioSpinBox{id:delay;from:0;to:180;value:15;editable:true}
+                            StudioLabel{text:"Ручной offset"} StudioField{id:offset;Layout.fillWidth:true;placeholderText:"Авто";help:"Ручное смещение таймкодов, если автоматическая синхронизация Live Scout с VOD дала неточный результат."}
+                            StudioLabel{text:"Минимальный балл"} StudioSpinBox{id:threshold;from:0;to:100;value:25;editable:true}
+                            StudioLabel{text:"Лимит, мин."} StudioSpinBox{id:budget;from:1;to:360;value:60;editable:true}
+                            StudioLabel{text:"Макс. диапазонов"} StudioSpinBox{id:segmentLimit;from:1;to:250;value:100;editable:true}
+                            StudioLabel{text:"Контекст, с"} StudioSpinBox{id:handle;from:0;to:30;value:5;editable:true}
+                            StudioLabel{text:"Склейка пауз, с"} StudioSpinBox{id:mergeGap;from:0;to:60;value:8;editable:true}
                         }
                         StudioButton{text:"Сопоставить таймкоды";Layout.fillWidth:true;enabled:!!root.session.vod_url&&!root.capturing&&!root.busy;onClicked:{let p=root.recovery();if(p)backend.liveAction("align",p)}}
                         RowLayout{
-                            StudioCombo{id:radius;model:[60,120,180,300];currentIndex:1}
+                            StudioCombo{id:radius;help:"Радиус поиска аудиоотпечатка вокруг предполагаемого таймкода.";model:[60,120,180,300];currentIndex:1}
                             StudioButton{text:"По аудиоотпечаткам";Layout.fillWidth:true;enabled:!!root.session.alignment&&!root.capturing&&!root.busy&&!!(root.detail.fingerprints||{}).available&&!root.syncJob;onClicked:backend.liveAction("fingerprint-align",{radius_seconds:Number(radius.currentText)})}
                         }
                         RowLayout{visible:!!root.syncJob;Layout.fillWidth:true;ProgressBar{Layout.fillWidth:true;from:0;to:100;value:Number((root.syncJob||{}).progress||0)}StudioButton{text:"Отменить";enabled:!!root.syncJob;onClicked:backend.cancel(root.syncJob.id)}}
-                        Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:root.alignment.vod_duration_seconds?"VOD "+root.secs(root.alignment.vod_duration_seconds)+" · Смещение "+Number(root.alignment.offset_seconds||0).toFixed(1)+" с"+(root.alignment.fingerprint_sync?" · Аудиосинхронизация":""):"Сопоставление ещё не выполнено";color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
-                        Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:root.alignmentInfo(root.alignment);font.pixelSize:11;color:backend.lightTheme?"#4a566a":"#a1a9b5"}
-                        Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Аудиоотпечатки: "+(root.fingerprints.usable_count||0)+" / "+(root.fingerprints.count||0)+(Number.isFinite(root.fingerprints.coverage)?" · покрытие "+Math.round(root.fingerprints.coverage*100)+"%":"");font.pixelSize:11}
+                        StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:root.alignment.vod_duration_seconds?"VOD "+root.secs(root.alignment.vod_duration_seconds)+" · Смещение "+Number(root.alignment.offset_seconds||0).toFixed(1)+" с"+(root.alignment.fingerprint_sync?" · Аудиосинхронизация":""):"Сопоставление ещё не выполнено";color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
+                        StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:root.alignmentInfo(root.alignment);font.pixelSize:11;color:backend.lightTheme?"#4a566a":"#a1a9b5"}
+                        StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Аудиоотпечатки: "+(root.fingerprints.usable_count||0)+" / "+(root.fingerprints.count||0)+(Number.isFinite(root.fingerprints.coverage)?" · покрытие "+Math.round(root.fingerprints.coverage*100)+"%":"");font.pixelSize:11}
                         StudioButton{text:"Рассчитать диапазоны";Layout.fillWidth:true;enabled:!!root.session.alignment&&!root.capturing&&!root.busy&&!root.previewBusy&&!root.syncJob;onClicked:root.preview()}
-                        Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:root.previewNotice+(root.previewKey&&root.previewKey!==root.currentKey?" · параметры изменились, пересчитайте":"");color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
-                        Repeater{model:root.previewValid?root.previewRanges:[];delegate:Label{required property var modelData;Layout.fillWidth:true;wrapMode:Text.WordWrap;text:root.secs(modelData.start)+" – "+root.secs(modelData.end)+" · "+Math.round(modelData.score||0)+"/100"}}
+                        StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:root.previewNotice+(root.previewKey&&root.previewKey!==root.currentKey?" · параметры изменились, пересчитайте":"");color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
+                        Repeater{model:root.previewValid?root.previewRanges:[];delegate:StudioLabel{required property var modelData;Layout.fillWidth:true;wrapMode:Text.WordWrap;text:root.secs(modelData.start)+" – "+root.secs(modelData.end)+" · "+Math.round(modelData.score||0)+"/100"}}
                         StudioButton{text:"Загрузить рассчитанные моменты";Layout.fillWidth:true;enabled:root.previewValid&&!root.capturing&&!root.busy&&!root.syncJob;onClicked:{let p=root.recovery();if(p){backend.liveAction("recover",p);root.previewKey=""}}}
                     }
                 }
             }
         }
-        Label{id:notice;text:backend.liveNotice;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
+        StudioLabel{id:notice;text:backend.liveNotice;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
     }
 }

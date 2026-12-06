@@ -1,10 +1,11 @@
-"""Guard the Create page's two-column production panel and webcam picker lifecycle."""
+"""Guard the native Create page, webcam picker, modal placement and hover help."""
 from pathlib import Path
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-MAIN = (ROOT / "native" / "ui" / "Main.qml").read_text(encoding="utf-8")
-CAMERA = (ROOT / "native" / "ui" / "CameraDialog.qml").read_text(encoding="utf-8")
+UI = ROOT / "native" / "ui"
+MAIN = (UI / "Main.qml").read_text(encoding="utf-8")
+CAMERA = (UI / "CameraDialog.qml").read_text(encoding="utf-8")
 
 
 class MainScreenContracts(unittest.TestCase):
@@ -24,13 +25,54 @@ class MainScreenContracts(unittest.TestCase):
         self.assertIn("Layout.preferredWidth: Math.max(420,Math.round((win.width-36)*.44))", panel_source)
         self.assertIn("Layout.minimumWidth:420", panel_source)
 
-    def test_manual_webcam_dialog_does_not_cancel_during_open_animation(self):
+    def test_modal_dialogs_are_centered_and_do_not_close_on_outside_click(self):
+        shared = (UI / "StudioDialog.qml").read_text(encoding="utf-8")
+        compact = "".join(shared.split())
+        self.assertIn("parent:Overlay.overlay", compact)
+        self.assertIn("modal:true", compact)
+        self.assertIn("Popup.CloseOnEscape", shared)
+        self.assertIn("parent.width-width", compact)
+        self.assertIn("parent.height-height", compact)
+        for path in UI.glob("*.qml"):
+            if path.name == "StudioDialog.qml":
+                continue
+            source = path.read_text(encoding="utf-8")
+            self.assertNotRegex(source, r"(?<![A-Za-z])Dialog\s*\{")
+        self.assertIn("StudioDialog", CAMERA)
+        self.assertNotIn("anchors.centerIn:parent", "".join(CAMERA.split()))
+
+    def test_manual_webcam_request_is_not_duplicated_or_cancelled_by_outside_click(self):
         compact = "".join(CAMERA.split())
-        self.assertIn("functionrequestFrame()", compact)
-        self.assertIn("if(visible)requestFrame()elseopen()", compact)
-        self.assertIn("onOpened:{standardButton(Dialog.Ok).enabled=false;root.requestFrame()}", compact)
-        self.assertIn("functiononCameraQueued(t,id){if(t!==root.token){backend.cancelCamera(id);return}", compact)
-        self.assertIn("backend.requestCamera(Object.assign({},requestSource,{start_seconds:frameSeconds,webcam_hint:requestHint}),token)", compact)
+        self.assertIn("propertyboolrequestPending:false", compact)
+        self.assertIn("propertyboolrequestSent:false", compact)
+        self.assertIn("if(!visible||!token||!requestPending||requestSent)return", compact)
+        self.assertIn("Qt.callLater(function(){root.requestFrame()})", compact)
+        self.assertIn("if(t!==root.token||!root.visible){backend.cancelCamera(id);return}", compact)
+        self.assertIn("if(jobId&&loading)backend.cancelCamera(jobId)", compact)
+        self.assertIn("Предпросмотр ждёт текущую задачу", CAMERA)
+        self.assertIn("cropConfirmed(key,crop)", compact)
+
+    def test_contextual_help_is_available_on_shared_controls_and_production_rows(self):
+        style = (UI / "StudioStyle.js").read_text(encoding="utf-8")
+        button = (UI / "StudioButton.qml").read_text(encoding="utf-8")
+        combo = (UI / "StudioCombo.qml").read_text(encoding="utf-8")
+        field = (UI / "StudioField.qml").read_text(encoding="utf-8")
+        label = (UI / "StudioLabel.qml").read_text(encoding="utf-8")
+        checkbox = (UI / "StudioCheckBox.qml").read_text(encoding="utf-8")
+        spinbox = (UI / "StudioSpinBox.qml").read_text(encoding="utf-8")
+        cmake = (ROOT / "native" / "CMakeLists.txt").read_text(encoding="utf-8")
+        self.assertIn("function explain(value)", style)
+        self.assertIn("property string help:StudioStyle.explain(text)", button.replace(" ", ""))
+        self.assertIn("ToolTip.visible:hovered&&help.length>0", combo.replace(" ", ""))
+        self.assertIn("ToolTip.visible:hovered&&help.length>0", field.replace(" ", ""))
+        self.assertIn("ToolTip.visible:hovered&&help.length>0", checkbox.replace(" ", ""))
+        self.assertIn("ToolTip.visible:hovered&&help.length>0", spinbox.replace(" ", ""))
+        self.assertIn("HoverHandler", label)
+        self.assertIn("Включает поиск веб-камеры", style)
+        self.assertIn("help:", MAIN)
+        self.assertIn('title: "Clipper · Native 0.50.0 alpha 8.2"', MAIN)
+        for component in ("StudioDialog.qml", "StudioLabel.qml", "StudioCheckBox.qml", "StudioSpinBox.qml"):
+            self.assertIn("ui/" + component, cmake)
 
 
 if __name__ == "__main__":

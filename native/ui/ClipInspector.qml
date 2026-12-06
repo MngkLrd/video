@@ -23,15 +23,15 @@ Rectangle {
     function editGeometry(i,geometry){let m=(clipData.masks||[])[i];if(!m||!editable)return;let g=PreviewMath.boundedGeometry(geometry);if(!(m.keyframes||[]).length){setMask(i,g);return}let t=maskTime(),keys=(m.keyframes||[]).filter(k=>Math.abs(k.t-t)>.001);if(keys.length>=200){timeline.message="Лимит ключевых кадров.";return}keys.push(Object.assign({t:t},g));keys.sort((a,b)=>a.t-b.t);setMask(i,{keyframes:keys})}
     function addKey(i){let m=(clipData.masks||[])[i];if(!m||!editable)return;let at=maskTime(),keys=(m.keyframes||[]).filter(k=>Math.abs(k.t-at)>.001);if(keys.length>=200)return;keys.push(Object.assign({t:at},PreviewMath.boundedGeometry(maskGeometry(i))));keys.sort((a,b)=>a.t-b.t);setMask(i,{keyframes:keys})}
     function removeMask(i){let ms=timeline.clone(clipData.masks||[]);if(selection&&selection.track.type==="effects"&&ms.length===1){timeline.message="Удалите клип эффекта целиком.";return}ms.splice(i,1);patch({masks:ms})}
-    component NumberField: SpinBox { editable:true; Layout.fillWidth:true }
-    component Caption: Label {font.pixelSize:12;color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
+    component NumberField: StudioSpinBox { editable:true; Layout.fillWidth:true }
+    component Caption: StudioLabel {font.pixelSize:12;color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
     ScrollView {
         anchors.fill:parent;anchors.margins:10;clip:true;rightPadding:14;ScrollBar.horizontal.policy:ScrollBar.AlwaysOff;contentWidth:availableWidth
         ColumnLayout {
             width:parent.width;spacing:7
-            Label{text:root.maskable?(root.section===1?"Вебкамера":root.section===2?"Маски":"Видео · настройки"):"Выберите клип";font.bold:true;font.pixelSize:16}
-            Label{text:root.clipData.title||"";Layout.fillWidth:true;elide:Text.ElideRight}
-            Label{visible:!root.maskable;text:"Выберите видеоклип на монтажной шкале. Для аудиомикшера откройте инструмент «Звук».";wrapMode:Text.WordWrap;Layout.fillWidth:true;color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
+            StudioLabel{text:root.maskable?(root.section===1?"Вебкамера":root.section===2?"Маски":"Видео · настройки"):"Выберите клип";font.bold:true;font.pixelSize:16}
+            StudioLabel{text:root.clipData.title||"";Layout.fillWidth:true;elide:Text.ElideRight}
+            StudioLabel{visible:!root.maskable;text:"Выберите видеоклип на монтажной шкале. Для аудиомикшера откройте инструмент «Звук».";wrapMode:Text.WordWrap;Layout.fillWidth:true;color:(backend.lightTheme ? "#4a566a" : "#a1a9b5")}
             GridLayout {
                 visible:root.video&&root.section===0;enabled:root.editable;columns:2;Layout.fillWidth:true
                 Caption{text:"Название клипа"}
@@ -47,14 +47,14 @@ Rectangle {
                 NumberField{from:0;to:100;value:Math.round(root.val("opacity",1)*100);onValueModified:root.patch({opacity:value/100})}
                 Caption{text:"Кадрирование"}
                 StudioCombo {Layout.fillWidth:true;model:["Вписать","Заполнить","Размыть фон"];currentIndex:Math.max(0,["contain","crop","blur_background"].indexOf(root.val("framing","contain")));onActivated:root.patch({framing:["contain","crop","blur_background"][currentIndex]})}
-                CheckBox{text:"Отразить";Layout.columnSpan:2;checked:!!root.clipData.mirror;onClicked:root.patch({mirror:checked})}
+                StudioCheckBox{text:"Отразить";Layout.columnSpan:2;checked:!!root.clipData.mirror;onClicked:root.patch({mirror:checked})}
                 Caption{text:"Переход"}
                 StudioCombo {Layout.fillWidth:true;model:["Склейка","Появление","Растворение","Через чёрный","Через белый","Слайд влево","Слайд вправо","Шторка влево","Шторка вправо"];currentIndex:Math.max(0,["cut","fade","dissolve","dip_black","dip_white","slideleft","slideright","wipeleft","wiperight"].indexOf(root.val("transition","cut")));onActivated:root.patch({transition:["cut","fade","dissolve","dip_black","dip_white","slideleft","slideright","wipeleft","wiperight"][currentIndex],transition_auto:false})}
                 Caption{text:"Переход, мс"}
                 NumberField{from:100;to:1500;stepSize:50;value:Math.round(root.val("transition_seconds",.35)*1000);onValueModified:root.patch({transition_seconds:value/1000})}
             }
-            Label{visible:root.video&&root.section===1;text:"Вебкамера";font.bold:true}
-            CheckBox{visible:root.video&&root.section===1;enabled:root.editable;text:"Включить вебку";checked:!!(root.clipData.webcam||{}).enabled;onClicked:root.setWebcam({enabled:checked})}
+            StudioLabel{visible:root.video&&root.section===1;text:"Вебкамера";font.bold:true}
+            StudioCheckBox{visible:root.video&&root.section===1;enabled:root.editable;text:"Включить вебку";checked:!!(root.clipData.webcam||{}).enabled;onClicked:root.setWebcam({enabled:checked})}
             GridLayout {
                 visible:root.video&&root.section===1&&!!(root.clipData.webcam||{}).enabled;enabled:root.editable;columns:2;Layout.fillWidth:true
                 property var cam:root.clipData.webcam||{}
@@ -72,11 +72,11 @@ Rectangle {
                 StudioCombo {Layout.fillWidth:true;model:["Верх справа","Верх слева","Низ справа","Низ слева","Верх центр"];currentIndex:Math.max(0,["top-right","top-left","bottom-right","bottom-left","top-center"].indexOf(web.cam.position));onActivated:root.setWebcam({position:["top-right","top-left","bottom-right","bottom-left","top-center"][currentIndex]})}
                 Caption{text:"Размер, %"}
                 NumberField{from:12;to:90;value:Math.round((web.cam.size||.28)*100);onValueModified:root.setWebcam({size:value/100})}
-                CheckBox{text:"Скрыть исходную вебку";Layout.columnSpan:2;checked:web.cam.mask_original!==false;onClicked:root.setWebcam({mask_original:checked})}
+                StudioCheckBox{text:"Скрыть исходную вебку";Layout.columnSpan:2;checked:web.cam.mask_original!==false;onClicked:root.setWebcam({mask_original:checked})}
             }
             RowLayout {
                 visible:root.maskable&&root.section===2;Layout.fillWidth:true
-                Label{text:"Маски";font.bold:true;Layout.fillWidth:true}
+                StudioLabel{text:"Маски";font.bold:true;Layout.fillWidth:true}
                 StudioButton {text:"+ Маска";enabled:root.editable&&(root.clipData.masks||[]).length<16;onClicked:root.addMask()}
             }
             Repeater {
@@ -92,7 +92,7 @@ Rectangle {
                         StudioButton {text:"×";onClicked:root.removeMask(mask.index)}
                     }
                     RowLayout{Layout.fillWidth:true;StudioButton{text:"+ Ключ на курсоре";onClicked:root.addKey(mask.index)}StudioButton{text:"Сбросить ключи";enabled:(mask.modelData.keyframes||[]).length>0;onClicked:root.setMask(mask.index,{keyframes:[]})}}
-                    Repeater{model:mask.modelData.keyframes||[];delegate:RowLayout{required property var modelData;required property int index;Label{Layout.fillWidth:true;text:modelData.t.toFixed(2)+" с"}StudioButton{text:"К ключу";onClicked:root.timeline.cursor=root.clipData.timeline_start+modelData.t}StudioButton{text:"Удалить";onClicked:{let keys=root.timeline.clone(mask.modelData.keyframes||[]);keys.splice(index,1);root.setMask(mask.index,{keyframes:keys})}}}}
+                    Repeater{model:mask.modelData.keyframes||[];delegate:RowLayout{required property var modelData;required property int index;StudioLabel{Layout.fillWidth:true;text:modelData.t.toFixed(2)+" с"}StudioButton{text:"К ключу";onClicked:root.timeline.cursor=root.clipData.timeline_start+modelData.t}StudioButton{text:"Удалить";onClicked:{let keys=root.timeline.clone(mask.modelData.keyframes||[]);keys.splice(index,1);root.setMask(mask.index,{keyframes:keys})}}}}
                     Rectangle{id:maskMap;Layout.fillWidth:true;Layout.preferredHeight:120;radius:4;color:"#151920";border.color:"#424b59";clip:true
                         property var gesture:null
                         readonly property var shown:gesture||mask.geometry
@@ -112,12 +112,12 @@ Rectangle {
                                 }
                             }
                         }
-                        Label{anchors.left:parent.left;anchors.bottom:parent.bottom;anchors.margins:4;text:"Схема · перетащите область или угол";font.pixelSize:10;color:"#e5e8ed"}
+                        StudioLabel{anchors.left:parent.left;anchors.bottom:parent.bottom;anchors.margins:4;text:"Схема · перетащите область или угол";font.pixelSize:10;color:"#e5e8ed"}
                     }
                     Caption{Layout.fillWidth:true;wrapMode:Text.WordWrap;visible:(mask.modelData.keyframes||[]).length>0;text:"Геометрия на курсоре · "+root.maskTime().toFixed(2)+" с. Изменение создаёт или обновляет ключ."}
                     GridLayout {
                         columns:2;Layout.fillWidth:true
-                        CheckBox{Layout.columnSpan:2;text:"Маска включена";checked:mask.modelData.enabled!==false;onClicked:root.setMask(mask.index,{enabled:checked})}
+                        StudioCheckBox{Layout.columnSpan:2;text:"Маска включена";checked:mask.modelData.enabled!==false;onClicked:root.setMask(mask.index,{enabled:checked})}
                         Caption{text:"Непрозрачность, %"}
                         NumberField{from:0;to:100;value:Math.round((mask.modelData.opacity===undefined?1:mask.modelData.opacity)*100);onValueModified:root.setMask(mask.index,{opacity:value/100})}
                         Caption{text:"Форма"}

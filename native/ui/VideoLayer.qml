@@ -160,5 +160,5 @@ Item {
             }
         }
     }
-    Label { anchors.centerIn:parent; visible:player.error!==MediaPlayer.NoError; text:player.errorString; color:"#e8b17b";wrapMode:Text.WordWrap;width:parent.width-12 }
+    StudioLabel { anchors.centerIn:parent; visible:player.error!==MediaPlayer.NoError; text:player.errorString; color:"#e8b17b";wrapMode:Text.WordWrap;width:parent.width-12 }
 }

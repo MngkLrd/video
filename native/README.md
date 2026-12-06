@@ -1,4 +1,4 @@
-# Clipper Native — 0.50.0 alpha 8.1
+# Clipper Native — 0.50.0 alpha 8.2
 
 Restores production source/output cards, duration presets, job filters, results actions, editor media browser and tool tabs, expanded timeline controls, source in/out trim, real highlight browser, drag-to-track and a full AI component dashboard. Native loopback HTTP bypasses system proxies and records diagnostics. Restores global adjustment/effects tracks with static masks, including native draft preview and existing FFmpeg export. Full feature parity and exact mask-keyframe preview are not claimed.
 
@@ -127,3 +127,14 @@ Default local moment analysis now uses the event-anchored episode engine with tr
 
 ## Alpha 8.1 — UI recovery build
 Restored the Create page's two-column layout with the Production panel on the right, including the output summary, start action, job filters and result list. The left-side controls retain the compact ordering used by the earlier layout. Webcam manual selection now queues its preview scan only after the dialog is opened; a delayed queue response is cancelled only when its request token is stale, not because the dialog is still becoming visible. Added UI contract tests for both regressions. The Windows package workflow runs QML startup/capture checks and the packaged application smoke test.
+
+ 
+## Alpha 8.2 — webcam picker and modal stability
+
+The manual webcam picker now waits until its dialog is open before requesting a frame, guards against duplicate preview requests, and distinguishes a preview queued behind another media task from a failed preview. The dialog no longer closes on an outside click; Escape and the explicit Cancel button remain available. A stale response is cancelled only when its request token no longer belongs to the active dialog.
+
+All custom modal dialogs now share one placement component: they are parented to the application overlay and centered against the application window. Native Windows file/folder pickers remain OS-managed.
+
+Russian hover explanations are available on shared buttons, labels, fields, selectors, checkboxes and numeric controls. The Create page includes explicit descriptions for the production options, including the webcam controls.
+
+This is a source-only iteration. No Python media-analysis, FFmpeg rendering, encoder-selection or export pipeline behavior is intentionally changed.
