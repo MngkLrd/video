@@ -86,7 +86,10 @@ class LongPipeline(unittest.TestCase):
     def test_cpu_and_decoder_insertion(self):
         cmd=['ffmpeg','-ss','2','-i','sample.mp4','-c:v','libx264','out.mp4']
         self.assertEqual(decoder_args(cmd,'cpu'),cmd)
-        self.assertEqual(decoder_args(cmd,'d3d11va')[3:6],['-hwaccel','d3d11va','-i'])
+        self.assertEqual(decoder_args(cmd,'d3d11va'),cmd)  # No unpinned/default adapter is allowed.
+        pinned=decoder_args(cmd,'d3d11va','amd')
+        self.assertIn('d3d11va=clipper_d3d11:,vendor_id=0x1002',pinned)
+        self.assertIn('clipper_d3d11',pinned)
         self.assertEqual(choose_long_decoder('ffmpeg','not-needed.mp4',0,lambda:False,preference='cpu')['decoder'],'cpu')
 
     @unittest.skipUnless(shutil.which('ffmpeg') and shutil.which('ffprobe'),'FFmpeg required')

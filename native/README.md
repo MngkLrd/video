@@ -1,4 +1,4 @@
-# Clipper Native — 0.50.0 alpha 7.25
+# Clipper Native — 0.50.0 alpha 8.0
 
 Restores production source/output cards, duration presets, job filters, results actions, editor media browser and tool tabs, expanded timeline controls, source in/out trim, real highlight browser, drag-to-track and a full AI component dashboard. Native loopback HTTP bypasses system proxies and records diagnostics. Restores global adjustment/effects tracks with static masks, including native draft preview and existing FFmpeg export. Full feature parity and exact mask-keyframe preview are not claimed.
 
@@ -118,3 +118,6 @@ Time-indexed source frame tiles, capped at 24 per visible clip, stable clip-rela
 
 ## Alpha 7.25 — regression hardening
 Fixed QML JS flatMap incompatibility found in successful 7.23 CI logs. Added actual Timeline action smoke using temporary synthetic effects clips, covering Ctrl/Shift/all selection, group lane transfer, undo/redo, copy/cut/paste, lock rejection and censorship insert/edit/delete/undo. UI and screenshot CI now fail on QML TypeError/ReferenceError/binding loop diagnostics. Guarded filmstrip initialization and repaint. No actual user files modified by smoke. Real Windows pointer, Twitch, GPU and full audiovisual parity still require separate validation.
+
+## Alpha 8.0 — vendor-isolated GPU acceleration
+Windows display-class hardware IDs select the adapter without launching NVIDIA/Radeon control panels or vendor utilities. Auto mode prefers AMD when a Radeon adapter is present and probes only `h264_amf`; if AMF fails it falls back to CPU and does not probe NVENC. NVENC is used only when NVIDIA is the selected adapter (or explicitly selected by the user). Intel QSV remains separate. Long-form D3D11VA probing is pinned by FFmpeg `vendor_id`, never to the system-default adapter. Registry detection and CI tests do not replace validation on physical AMD/NVIDIA hardware.

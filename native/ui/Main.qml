@@ -17,7 +17,7 @@ ApplicationWindow {
     height: 900
     minimumWidth: 960
     minimumHeight: 640
-    title: "Clipper · Native 0.50.0 alpha 7.25"
+    title: "Clipper · Native 0.50.0 alpha 8.0"
     color: (backend.lightTheme ? "#e9edf3" : "#15171b")
     palette.window: (backend.lightTheme ? "#e9edf3" : "#15171b")
     palette.windowText: (backend.lightTheme ? "#202a39" : "#e5e8ed")
@@ -669,6 +669,7 @@ ApplicationWindow {
                                 StudioCombo { id: quality; Layout.fillWidth: true; model: ["Быстро", "Баланс", "Высокое"]; currentIndex: 1 }
                                 Label { text: "Кодировщик" }
                                 StudioCombo { id: encoder; Layout.fillWidth: true; model: ["Авто", "CPU", "AMD AMF", "NVIDIA NVENC", "Intel QSV"] }
+                                Hint { Layout.columnSpan: 2; Layout.fillWidth: true; text: "Авто: при наличии AMD Radeon выбирается AMD AMF. Если AMF недоступен, будет CPU, а не проверка NVIDIA. Панели управления видеокартами не запускаются." }
                                 Label { text: "Whisper" }
                                 StudioCombo { id: whisper; Layout.fillWidth: true; model: ["Авто", "tiny", "base", "small", "medium"] }
                                 Label { text: "Qwen" }
@@ -1041,6 +1042,7 @@ ApplicationWindow {
                 ProgressBar{Layout.fillWidth:true;visible:jobCard.active;from:0;to:100;value:Math.max(0,win.taskPercent(jobCard.modelData.progress));indeterminate:win.taskPercent(jobCard.modelData.progress)<0}
                 Hint{Layout.fillWidth:true;visible:!!(jobCard.modelData.message||jobCard.modelData.error);text:jobCard.modelData.error||jobCard.modelData.message||""}
                 Hint{Layout.fillWidth:true;visible:!!((jobCard.modelData.production_result||{}).encoders||[]).length;text:"Кодирование: "+((jobCard.modelData.production_result||{}).encoders||[]).map(x=>({h264_nvenc:"NVIDIA NVENC",h264_amf:"AMD AMF",h264_qsv:"Intel Quick Sync",libx264:"CPU / x264"})[x]||x).join(" + ")}
+                Hint{Layout.fillWidth:true;visible:!!(jobCard.modelData.production_result||{}).encoder_fallback;text:"Аппаратный fallback: "+((jobCard.modelData.production_result||{}).encoder_fallback||"")}
                 Hint{Layout.fillWidth:true;visible:!!(jobCard.modelData.production_result||{}).encoder_fallback;text:(jobCard.modelData.production_result||{}).encoder_fallback||""}
                 Hint{Layout.fillWidth:true;visible:Number.isFinite((jobCard.modelData.production_result||{}).phase_seconds?.total);text:"Время обработки: "+win.timecode(Number((jobCard.modelData.production_result||{}).phase_seconds?.total||0)*1000)}
                 Hint{Layout.fillWidth:true;visible:text!=="";text:win.statsText(jobCard.modelData)}
@@ -1121,6 +1123,6 @@ ApplicationWindow {
     footer: Rectangle {
         height: 26; color: (backend.lightTheme ? "#f6f8fc" : "#1d2025")
         Hint { anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 18; text: backend.notice; width: parent.width - 160; elide: Text.ElideRight; wrapMode: Text.NoWrap }
-        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"0.50.0 Alpha 7.25"}
+        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"0.50.0 Alpha 8.0"}
     }
 }

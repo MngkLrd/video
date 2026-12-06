@@ -70,7 +70,7 @@ class JobManager:
         self.active_process: subprocess.Popen | None = None
         self.job_ollama=None
         self._twitch_media=None
-        self.encoder_preference="auto";self.job_encoder=None;self.job_encoding=[];self.encoder_fallback=""
+        self.encoder_preference="auto";self.job_encoder=None;self.job_encoding=[];self.encoder_fallback="";self.job_gpu_profile=None
         self.active_id: str | None = None
         self.thread = threading.Thread(target=self._loop, daemon=True, name='media-jobs')
         for job in repo.pending_jobs():
@@ -196,7 +196,7 @@ class JobManager:
             self._ollama_warmed=set();self._ollama_recovery_used=False;self._ollama_failed=False;self._ollama_partial=0
             self._twitch_media=None
             self._webcam_layouts={}
-            self.job_encoding=[];self.job_encoder=None;self.encoder_fallback=""
+            self.job_encoding=[];self.job_encoder=None;self.encoder_fallback="";self.job_gpu_profile=None
             self._decode_policy={}
             outputs=None
             self._production_timings={}
@@ -310,6 +310,7 @@ class JobManager:
             {'schema':2,'files':files,'long_duration':sum(f['duration'] for f in files if f['kind']=='long'),
              'short_count':sum(f['kind']=='short' for f in files),'webcam_total_parts':cam_total,'webcam_missing_parts':cam_missing,
              'encoders':sorted(set(self.job_encoding)),'encoder_fallback':self.encoder_fallback,
+             'hardware_profile':self.job_gpu_profile or {},
              'decoder_policies':list(getattr(self,'_decode_policy',{}).values()),
              'semantic_warning':bool(getattr(self,'_ollama_failed',False) or getattr(self,'_ollama_partial',0)),
              'analysis_cache':self._feature_summary(),
@@ -531,17 +532,27 @@ class JobManager:
                 f"подходят по длительности и не дублируются: {metrics.get('initial',0)}; "
                 f"отклонено склеек: {metrics.get('rejected_groups',0)}; заменено: {metrics.get('replaced',0)}.")
 
+    def _gpu_profile(self):
+        if self.job_gpu_profile is None:
+            from .hardware import gpu_profile
+            self.job_gpu_profile=gpu_profile(self.encoder_preference)
+        return self.job_gpu_profile
+
     def _run(self, cmd: list[str], ident: str, event: threading.Event,
              percent_parser, complete_message: str):
-        from .hardware import is_cpu_render, select_encoder, rewrite_encoder, LABELS
+        from .hardware import is_cpu_render, select_encoder, rewrite_encoder, LABELS, ENCODERS
         if not is_cpu_render(cmd):
             return self._run_process(cmd,ident,event,percent_parser,complete_message)
         if event.is_set() or self.stop.is_set():raise Cancelled()
+        profile=self._gpu_profile()
         if self.job_encoder is None:
-            self.repo.update_job(ident,message='Проверка аппаратного кодировщика')
+            self.repo.update_job(ident,message='Проверка выбранного графического адаптера')
             self.job_encoder=select_encoder(self.encoder_preference,cmd[0])
             if self.job_encoder=='libx264' and self.encoder_preference!='cpu':
-                self.encoder_fallback='Нет доступного аппаратного кодировщика; CPU'
+                vendor=profile.get('selected_vendor')
+                if vendor:self.encoder_fallback=LABELS[ENCODERS[vendor]]+' недоступен; повтор на CPU. Другие производители не проверялись.'
+                elif self.encoder_preference in ENCODERS:self.encoder_fallback=self.encoder_preference.upper()+' не обнаружена; CPU'
+                else:self.encoder_fallback='Совместимый GPU не обнаружен; CPU'
         encoder=self.job_encoder
         self.repo.update_job(ident,message=complete_message+' · '+LABELS[encoder])
         try:
@@ -561,25 +572,31 @@ class JobManager:
         return result
 
     def _long_render(self,cmd,job,event,meta,source,start,message,progress):
-        from .hardware import choose_long_decoder,decoder_args
+        from .hardware import choose_long_decoder,decoder_args,ENCODERS,LABELS
+        profile=self._gpu_profile()
         cancelled=lambda:event.is_set() or self.stop.is_set()
         key=(meta.get('codec_name'),meta.get('profile'),meta.get('pix_fmt'),meta.get('width'),meta.get('height'))
         policy=getattr(self,'_decode_policy',None)
         if policy is None:policy=self._decode_policy={}
         if key not in policy:
             self.repo.update_job(job['id'],message='Длинный монтаж: проверка декодирования исходника')
-            policy[key]=choose_long_decoder(cmd[0],source,start,cancelled,preference=self.encoder_preference)
+            policy[key]=choose_long_decoder(cmd[0],source,start,cancelled,preference=self.encoder_preference,
+                                               selected_vendor=profile.get('selected_vendor'))
         decision=policy[key]
         if decision['decoder']=='d3d11va':
             # Keep decode failure separate from the hardware encoder's own
             # fallback; otherwise a decode problem permanently disables AMF.
             try:
-                from .hardware import select_encoder,rewrite_encoder,LABELS
+                from .hardware import select_encoder,rewrite_encoder
                 if self.job_encoder is None:
                     self.job_encoder=select_encoder(self.encoder_preference,cmd[0])
-                    if self.job_encoder=='libx264' and self.encoder_preference!='cpu':self.encoder_fallback='Нет доступного аппаратного кодировщика; CPU'
+                    if self.job_encoder=='libx264' and self.encoder_preference!='cpu':
+                        vendor=profile.get('selected_vendor')
+                        if vendor:self.encoder_fallback=LABELS[ENCODERS[vendor]]+' недоступен; повтор на CPU. Другие производители не проверялись.'
+                        elif self.encoder_preference in ENCODERS:self.encoder_fallback=self.encoder_preference.upper()+' не обнаружена; CPU'
+                        else:self.encoder_fallback='Совместимый GPU не обнаружен; CPU'
                 encoder=self.job_encoder
-                self._run_process(decoder_args(rewrite_encoder(cmd,encoder),'d3d11va'),job['id'],event,progress,
+                self._run_process(decoder_args(rewrite_encoder(cmd,encoder),'d3d11va',decision.get('vendor')),job['id'],event,progress,
                     message+' · D3D11VA + '+LABELS[encoder])
                 self.job_encoding.append(encoder)
                 return

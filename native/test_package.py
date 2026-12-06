@@ -27,6 +27,11 @@ with tempfile.TemporaryDirectory(prefix='native-qa-') as temp:
     meta=json.loads(subprocess.check_output([str(probe),'-v','error','-show_streams','-show_format','-of','json',str(out)]))
     assert {s['codec_type'] for s in meta['streams']}=={'audio','video'}
     assert 3.8<float(meta['format']['duration'])<4.2
+    encoders=subprocess.check_output([str(ff),'-hide_banner','-encoders'],env=env,stderr=subprocess.STDOUT,text=True,errors='replace')
+    hwaccels=subprocess.check_output([str(ff),'-hide_banner','-hwaccels'],env=env,stderr=subprocess.STDOUT,text=True,errors='replace')
+    for name in ('h264_amf','h264_nvenc'):
+        if name not in encoders:raise RuntimeError(f'Packaged FFmpeg lacks required hardware encoder: {name}')
+    if 'd3d11va' not in hwaccels:raise RuntimeError('Packaged FFmpeg lacks vendor-pinned D3D11VA decoding')
     # Real Tiny model load and transcription on a short synthetic audio track.
     script="from faster_whisper import WhisperModel; import sys; m=WhisperModel(sys.argv[1],device='cpu',compute_type='int8'); s,i=m.transcribe(sys.argv[2],language='en',vad_filter=True); list(s); print('Whisper Tiny inference OK')"
     subprocess.run([str(runtime/'python.exe'),'-X','utf8','-c',script,str(pkg/'AppPayload/models/whisper/tiny'),str(src)],env=env,check=True,timeout=90)

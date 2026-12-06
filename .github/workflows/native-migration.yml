@@ -26,6 +26,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python native/tests/test_editorial_gate.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Vendor-isolated GPU selection gate
+        shell: pwsh
+        run: |
+          $env:PYTHONPATH = Join-Path $PWD 'AppPayload'
+          python -m unittest discover -s AppPayload/tests -p 'test_hardware_selection.py' -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Critical Native preview parity
         shell: pwsh
         run: node native/tests/preview_parity.cjs
@@ -66,7 +72,7 @@ jobs:
           Get-ChildItem $screens
       - uses: actions/upload-artifact@v4
         with:
-          name: Clipper-Native-Alpha7.25-screenshots
+          name: Clipper-Native-Alpha8.0-screenshots
           path: native/build/screenshots/*.png
           if-no-files-found: error
           retention-days: 7
@@ -80,7 +86,7 @@ jobs:
       - name: Publish complete Native Windows ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: Clipper_Native_0.50.0-alpha.7.25_Windows_x64
+          name: Clipper_Native_0.50.0-alpha.8.0_Windows_x64
           path: native/build/package/
           compression-level: 1
           if-no-files-found: error
