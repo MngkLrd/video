@@ -75,7 +75,7 @@ function captionParts(text,words,time,highlight){
 }
 
  // Group edits are planned on a copy; either all clips fit or none are committed.
-function groupPlacement(tracks,ids,delta,fps,duplicate,newIds){
+function groupPlacement(tracks,ids,delta,fps,duplicate,newIds,trackShift){
     let out=JSON.parse(JSON.stringify(tracks)),picked=new Set(ids),rows=[]
     for(let tr of out)for(let c of tr.clips)if(picked.has(c.id))rows.push({track:tr,clip:c})
     if(!rows.length||rows.length!==picked.size||rows.some(r=>r.track.locked))return null
@@ -84,11 +84,13 @@ function groupPlacement(tracks,ids,delta,fps,duplicate,newIds){
     let assigned=[]
     for(let i=0;i<rows.length;i++){
         let r=rows[i],c=Object.assign({},r.clip),start=Math.round((c.timeline_start+delta)*fps)/fps
+        let dest=out[out.indexOf(r.track)+(trackShift||0)]
+        if(!dest||dest.locked||dest.type!==r.track.type)return null
         if(duplicate){if(!newIds||!newIds[i])return null;c.id=newIds[i]}
         c.timeline_start=start
         let end=start+c.source_out-c.source_in
-        if(start<-.00001||end>14400.01||end<=start||r.track.clips.length>=300||r.track.clips.some(x=>x.timeline_start<end-.0001&&x.timeline_start+x.source_out-x.source_in>start+.0001))return null
-        r.track.clips.push(c);assigned.push(c.id)
+        if(start<-.00001||end>14400.01||end<=start||dest.clips.length>=300||dest.clips.some(x=>x.timeline_start<end-.0001&&x.timeline_start+x.source_out-x.source_in>start+.0001))return null
+        dest.clips.push(c);assigned.push(c.id)
     }
     return {tracks:out,ids:assigned}
 }
@@ -103,4 +105,22 @@ function editedCensor(ranges,index,row,duration){
     let out=ranges.slice()
     if(index<0)out.push(row);else out[index]=row
     return out.sort((a,b)=>a.start-b.start||a.end-b.end)
+}
+
+function clipboardPlacement(tracks,clipboard,cursor,fps,newIds,activeTrack,sourceExists){
+    if(!clipboard||!Array.isArray(clipboard.rows)||!clipboard.rows.length||!Number.isFinite(cursor)||!Number.isFinite(fps)||fps<=0)return null
+    let out=JSON.parse(JSON.stringify(tracks)),rows=clipboard.rows,ids=[],origin=clipboard.origin
+    if(!Number.isFinite(origin)||out.reduce((n,t)=>n+t.clips.length,0)+rows.length>600)return null
+    // Prefer original track IDs. If a single source track is copied, allow paste onto
+    // the selected compatible track; mixed groups retain their relative original lanes.
+    let one=rows.every(r=>r.trackId===rows[0].trackId),active=out.find(t=>t.id===activeTrack)
+    for(let i=0;i<rows.length;i++){
+        let r=rows[i],c=JSON.parse(JSON.stringify(r.clip)),dest=one&&active&&active.type===r.kind?active:out.find(t=>t.id===r.trackId&&t.type===r.kind)
+        if(!dest||dest.locked||!newIds[i]||r.kind!=="effects"&&!sourceExists(c.source_id))return null
+        c.id=newIds[i];c.timeline_start=Math.round((cursor+c.timeline_start-origin)*fps)/fps
+        let end=c.timeline_start+c.source_out-c.source_in
+        if(!Number.isFinite(end)||c.timeline_start<0||end>14400.01||end<=c.timeline_start||dest.clips.length>=300||dest.clips.some(x=>x.timeline_start<end-.0001&&x.timeline_start+x.source_out-x.source_in>c.timeline_start+.0001))return null
+        dest.clips.push(c);ids.push(c.id)
+    }
+    return {tracks:out,ids:ids}
 }

@@ -26,6 +26,13 @@ Rectangle {
     property var groupIds:[]
     property string selectionAnchor:""
     property real groupDragOffset:0
+    property int groupTrackShift:0
+    property var clipClipboard:null
+    readonly property bool canPaste:!recoveryPending&&clipClipboard!==null&&clipClipboard.rows.length>0
+    function copySelection(){if(!selectedRows.length||recoveryPending)return false;clipClipboard={origin:Math.min(...selectedRows.map(r=>r.clip.timeline_start)),rows:clone(selectedRows.map(r=>({trackId:r.track.id,kind:r.track.type,clip:r.clip})))};message="Скопировано клипов: "+clipClipboard.rows.length;return true}
+    function cutSelection(){if(!canGroupEdit)return;if(copySelection())removeSelected()}
+    function pasteSelection(){if(!canPaste)return;let plan=PreviewMath.clipboardPlacement(tracks,clipClipboard,frame(cursor),fpsValue,clipClipboard.rows.map(()=>uid("clip")),activeTrack,id=>!!source(id));if(!plan){message="Вставка невозможна: пересечение, исходник или дорожка недоступны.";return}pauseRequested();checkpoint();tracks=plan.tracks;selectGroup(plan.ids,plan.ids[0]);message="Вставлено клипов: "+plan.ids.length}
+    function trackShiftFor(y,tid){return Math.floor((y-27)/48)-tracks.findIndex(t=>t.id===tid)}
     readonly property var selectionIds:groupIds.includes(selected)?groupIds:(selected?[selected]:[])
     readonly property var selectedRows:tracks.flatMap(tr=>tr.clips.filter(c=>selectionIds.includes(c.id)).map(c=>({track:tr,clip:c})))
     readonly property bool canGroupEdit:selectedRows.length>0&&selectedRows.length===selectionIds.length&&selectedRows.every(r=>!r.track.locked)&&!recoveryPending
@@ -50,12 +57,13 @@ Rectangle {
         if(Math.abs(cursor-proposed)<threshold)best=cursor
         return Math.round((best-selection.clip.timeline_start)*fpsValue)/fpsValue
     }
-    function moveGroup(delta){
+    function moveGroup(delta,shift){
         if(!canGroupEdit)return
-        delta=groupSnap(delta);if(Math.abs(delta)<.00001)return
-        let plan=PreviewMath.groupPlacement(tracks,selectionIds,delta,fpsValue,false,[])
-        if(!plan){message="Группа пересекает другой клип или выходит за границы.";return}
-        pauseRequested();checkpoint();tracks=plan.tracks;message=""
+        shift=shift||0;delta=groupSnap(delta);if(Math.abs(delta)<.00001&&!shift)return
+        let plan=PreviewMath.groupPlacement(tracks,selectionIds,delta,fpsValue,false,[],shift)
+        if(!plan){message="Группа не помещается: пересечение, границы или несовместимые дорожки.";return}
+        let destination=tracks.findIndex(t=>t.id===activeTrack)+shift
+        pauseRequested();checkpoint();tracks=plan.tracks;if(tracks[destination])activeTrack=tracks[destination].id;message=""
     }
     function duplicateGroup(){
         if(!canGroupEdit)return
@@ -453,6 +461,10 @@ Rectangle {
     }
     Menu{id:censorMenu;MenuItem{text:"Изменить границы";enabled:root.censorEditable&&root.selectedCensor>=0;onTriggered:root.editCensorDialog(root.selectedCensor)}MenuItem{text:"Удалить интервал";enabled:root.selectedCensor>=0;onTriggered:root.removeCensor(root.selectedCensor)}}
     Menu{id:clipMenu
+        MenuItem{text:"Копировать";enabled:root.selectedRows.length>0;onTriggered:root.copySelection()}
+        MenuItem{text:"Вырезать";enabled:root.canGroupEdit;onTriggered:root.cutSelection()}
+        MenuItem{text:"Вставить на курсор";enabled:root.canPaste;onTriggered:root.pasteSelection()}
+        MenuSeparator{}
         MenuItem{text:"Разделить по курсору";enabled:root.selectionIds.length===1&&root.canGroupEdit;onTriggered:root.splitSelected()}
         MenuItem{text:root.selectionIds.length>1?"Дублировать группу":"Дублировать";enabled:root.canGroupEdit;onTriggered:root.duplicateSelected()}
         MenuItem{text:"Извлечь звук";enabled:root.selectionIds.length===1&&root.canGroupEdit&&root.selection.track.type==="video";onTriggered:root.extractAudio()}
@@ -530,6 +542,9 @@ Rectangle {
     Shortcut { sequences:[StandardKey.Redo]; enabled:root.visible&&root.redoStack.length>0; onActivated:root.redo() }
     Shortcut { sequence:"Ctrl+D"; enabled:root.visible&&root.keyboardAllowed&&root.canGroupEdit; onActivated:root.duplicateSelected() }
     Shortcut { sequence:"Ctrl+A"; enabled:root.visible&&root.keyboardAllowed; onActivated:root.selectAll() }
+    Shortcut { sequence:"Ctrl+C"; enabled:root.visible&&root.keyboardAllowed&&root.selectedRows.length>0; onActivated:root.copySelection() }
+    Shortcut { sequence:"Ctrl+X"; enabled:root.visible&&root.keyboardAllowed&&root.canGroupEdit; onActivated:root.cutSelection() }
+    Shortcut { sequence:"Ctrl+V"; enabled:root.visible&&root.keyboardAllowed&&root.canPaste; onActivated:root.pasteSelection() }
     Shortcut { sequence:"Delete"; enabled:root.visible&&root.keyboardAllowed&&(root.canGroupEdit||root.selectedCensor>=0); onActivated:root.deleteSelection() }
     Shortcut { sequence:"Ctrl+B"; enabled:root.visible&&root.keyboardAllowed&&root.censorEditable; onActivated:root.addCensor() }
     Shortcut { sequence:"Escape"; enabled:root.visible&&root.keyboardAllowed&&(root.selectionIds.length>0||root.selectedCensor>=0); onActivated:root.selectOnly("") }
@@ -560,6 +575,8 @@ Rectangle {
             StudioButton {text:"Дубль";help:"Дублировать выделение · Ctrl+D";enabled:root.canGroupEdit;onClicked:root.duplicateSelected()}
             StudioButton {text:"Извлечь звук";enabled:root.selectionIds.length===1&&root.canGroupEdit&&root.selection.track.type==="video";onClicked:root.extractAudio()}
             StudioButton{text:"+ Пик";glyph:"audio";help:"Приглушить 0,2 с вокруг курсора · Ctrl+B";enabled:root.censorEditable;onClicked:root.addCensor()}
+            StudioButton{text:"Копировать";glyph:"duplicate";help:"Ctrl+C";enabled:root.selectedRows.length>0;onClicked:root.copySelection()}
+            StudioButton{text:"Вставить";help:"Ctrl+V · на курсор";enabled:root.canPaste;onClicked:root.pasteSelection()}
             StudioButton{text:"Все";help:"Выделить все клипы · Ctrl+A";enabled:!root.emptyProject;onClicked:root.selectAll()}
             CheckBox{text:"Привязка";checked:root.snap;onClicked:{root.checkpoint();root.snap=checked}}
             StudioCombo {width:74;model:["9:16","16:9","1:1"];currentIndex:model.indexOf(root.aspect);onActivated:{root.checkpoint();root.aspect=currentText}}
@@ -649,16 +666,16 @@ Rectangle {
                                         property real startY:0
                                         property bool modifierClick:false
                                         onPressed:mouse=>{root.forceActiveFocus();root.pauseRequested();modifierClick=!!(mouse.modifiers&(Qt.ControlModifier|Qt.ShiftModifier));if(modifierClick||!root.selectionIds.includes(clipBox.modelData.id))root.selectClip(row.modelData.id,clipBox.modelData.id,mouse.modifiers);else {root.selected=clipBox.modelData.id;root.activeTrack=row.modelData.id}startGlobal=mapToItem(lane,mouse.x,mouse.y).x;startY=mapToItem(timelineCanvas,mouse.x,mouse.y).y}
-                                        onPositionChanged:mouse=>{if(!pressed||modifierClick||!root.canGroupEdit)return;let dx=mapToItem(lane,mouse.x,mouse.y).x-startGlobal;if(root.selectionIds.length>1)root.groupDragOffset=dx;else clipBox.offset=dx}
+                                        onPositionChanged:mouse=>{if(!pressed||modifierClick||!root.canGroupEdit)return;let dx=mapToItem(lane,mouse.x,mouse.y).x-startGlobal;if(root.selectionIds.length>1){root.groupDragOffset=dx;root.groupTrackShift=root.trackShiftFor(mapToItem(timelineCanvas,mouse.x,mouse.y).y,row.modelData.id)}else clipBox.offset=dx}
                                         onReleased:mouse=>{
                                             if(modifierClick)return
                                             let c=clipBox.modelData,dx=root.selectionIds.length>1?root.groupDragOffset:clipBox.offset;let y=mapToItem(timelineCanvas,mouse.x,mouse.y).y,dy=y-startY,target=root.destinationTrack(y,row.modelData.type);clipBox.offset=0;root.groupDragOffset=0
-                                            if(root.selectionIds.length>1){if(Math.abs(dx)>2)root.moveGroup(dx/root.pixelsPerSecond);return}
+                                            if(root.selectionIds.length>1){let shift=root.trackShiftFor(y,row.modelData.id);root.groupTrackShift=0;if(Math.abs(dx)>2||shift)root.moveGroup(dx/root.pixelsPerSecond,shift);return}
                                             if(row.modelData.locked)return
                                             if(Math.abs(dx)>2||Math.abs(dy)>12){if(target)root.updateClip(row.modelData.id,c.id,root.snapTime(c.timeline_start+dx/root.pixelsPerSecond,c.id),c.source_in,c.source_out,target);else root.message="Выберите незаблокированную дорожку того же типа."}
                                             else {root.cursor=c.timeline_start;root.previewRequested(c.source_id,c.title,c.source_in)}
                                         }
-                                        onCanceled:{clipBox.offset=0;root.groupDragOffset=0}
+                                        onCanceled:{clipBox.offset=0;root.groupDragOffset=0;root.groupTrackShift=0}
                                     }
                                     MouseArea{anchors.fill:parent;acceptedButtons:Qt.RightButton;onClicked:{if(!root.selectionIds.includes(clipBox.modelData.id))root.selectOnly(clipBox.modelData.id);else root.selected=clipBox.modelData.id;root.activeTrack=row.modelData.id;clipMenu.popup()}}
                                     Repeater{model:["left","right"];delegate:Rectangle{id:edgeHandle;required property string modelData;visible:clipBox.width>=16&&!row.modelData.locked&&root.selectionIds.length<=1;width:6;height:clipBox.height;x:modelData==="left"?0:clipBox.width-width;color:edgeDrag.containsMouse||edgeDrag.pressed?"#e8ffff":"#ffffff55";z:4
@@ -721,7 +738,7 @@ Rectangle {
             StudioButton{text:"Границы";enabled:root.censorEditable;onClicked:root.editCensorDialog(root.selectedCensor)}StudioButton{text:"Удалить";onClicked:root.removeCensor(root.selectedCensor)}
         }
         RowLayout{Layout.fillWidth:true;visible:root.selectionIds.length>1
-            Label{Layout.fillWidth:true;text:"Выделено: "+root.selectionIds.length+(root.canGroupEdit?" · Перетащите группу по времени":" · Есть заблокированные дорожки")}
+            Label{Layout.fillWidth:true;text:"Выделено: "+root.selectionIds.length+(root.canGroupEdit?" · Перетащите группу по времени или на совместимые дорожки":" · Есть заблокированные дорожки")}
             StudioButton{text:"Снять выделение";onClicked:root.selectOnly("")}
         }
         RowLayout {

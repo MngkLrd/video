@@ -1,4 +1,4 @@
-# Clipper Native — 0.50.0 alpha 7.19
+# Clipper Native — 0.50.0 alpha 7.20
 
 Restores production source/output cards, duration presets, job filters, results actions, editor media browser and tool tabs, expanded timeline controls, source in/out trim, real highlight browser, drag-to-track and a full AI component dashboard. Native loopback HTTP bypasses system proxies and records diagnostics. Restores global adjustment/effects tracks with static masks, including native draft preview and existing FFmpeg export. Full feature parity and exact mask-keyframe preview are not claimed.
 
@@ -100,3 +100,6 @@ Removed production width cap and reduced margins, reserved scrollbar space in pr
 
 ## Alpha 7.19 — dedicated censorship effects lane
 Derived timeline lane appears whenever censor_ranges contains imported or manually added intervals. + Пик and Ctrl+B insert centered 0.2s mute; range move, exact timing edit and deletion are undoable. Existing clean master sidecar, draft serialization and FFmpeg volume-mute pipeline remain authoritative; no duplicate project track or new audible tone. Lane disappears when last interval is deleted. Invalidated timing blocks add/move until corrected; deletion remains possible. Preview uses composition audio and refreshes on censor changes. Smoke tests bounded ranges. Real playback/edit validation pending.
+
+## Alpha 7.20 — clip clipboard and group track movement
+Internal session clipboard with Ctrl+C/X/V, copy/cut/paste menu and toolbar. Paste aligns earliest clip to playhead; single-lane selection can target compatible active lane; mixed selection retains original lane IDs. Vertical group movement preserves physical track offset, validates all lane types/locks and collisions before one checkpoint. Media source existence and project limits checked. Clipboard holds clips only, not project-level caption or censor sidecars, and is not the OS clipboard. Vertical drag preview stays on original lanes until drop. CI tests placement and rejection. Windows interaction still pending.
