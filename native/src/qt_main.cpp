@@ -524,9 +524,43 @@ public:
         if (!connected_) { emit cameraFailed(token, "Движок не подключён."); return; }
         request("/api/production/webcam-preview", QJsonObject::fromVariantMap(options), true,
             [this, token](const QJsonObject &o, const QString &error) {
-                if (!error.isEmpty()) emit cameraFailed(token,error);
-                else { emit cameraQueued(token,o.value("id").toString()); refresh(); }
+                if (!error.isEmpty()) {
+                    emit cameraFailed(token,error);
+                    return;
+                }
+                const QString id=o.value("id").toString();
+                if(!QRegularExpression("^[a-f0-9]{12}$").match(id).hasMatch()) {
+                    emit cameraFailed(token,QStringLiteral("Сервер не вернул ID задачи предпросмотра."));
+                    return;
+                }
+                emit cameraQueued(token,id);
+                refresh();
             });
+    }
+    Q_INVOKABLE void cameraStatus(const QString &id, const QString &token) {
+        if (!QRegularExpression("^[a-f0-9]{12}$").match(id).hasMatch()) {
+            emit cameraStatusFailed(token,id,QStringLiteral("Некорректный ID задачи предпросмотра."));
+            return;
+        }
+        request("/api/jobs/status",{},false,[this,id,token](const QJsonObject&o,const QString&error) {
+            if(!error.isEmpty()) {
+                emit cameraStatusFailed(token,id,error);
+                return;
+            }
+            const auto jobs=o.value("jobs").toArray();
+            for(const auto &value:jobs) {
+                const auto job=value.toObject();
+                if(job.value("id").toString()==id) {
+                    emit cameraStatusReady(token,id,job.toVariantMap());
+                    return;
+                }
+            }
+            QVariantMap pending;
+            pending.insert(QStringLiteral("status"),QStringLiteral("queued"));
+            pending.insert(QStringLiteral("message"),QStringLiteral("Ожидаем появления задачи в очереди"));
+            pending.insert(QStringLiteral("progress"),0);
+            emit cameraStatusReady(token,id,pending);
+        });
     }
     Q_INVOKABLE void cameraResult(const QString &id, const QString &token) {
         if (!QRegularExpression("^[a-f0-9]{12}$").match(id).hasMatch()) return;
@@ -645,6 +679,8 @@ signals:
     void speechFailed(QString token,QString error);
     void exportQueued(QString token,QString id,QString error);
     void cameraQueued(QString token,QString id);
+    void cameraStatusReady(QString token,QString id,QVariantMap job);
+    void cameraStatusFailed(QString token,QString id,QString error);
     void cameraReady(QString token,QVariantMap result);
     void cameraFailed(QString token,QString error);
     void componentsChanged();

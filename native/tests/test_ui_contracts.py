@@ -46,23 +46,52 @@ class MainScreenContracts(unittest.TestCase):
         self.assertIn("propertyboolrequestPending:false", compact)
         self.assertIn("propertyboolrequestSent:false", compact)
         self.assertIn("propertyboolrequestInFlight:false", compact)
-        self.assertIn("if(!visible||!token||!requestPending||requestSent||requestInFlight)return", compact)
-        self.assertIn("requestPending=false;requestSent=true;requestInFlight=true", compact)
-        self.assertIn("functiononCameraQueued(t,id){root.requestInFlight=false;", compact)
-        self.assertIn("functiononCameraFailed(t,error){root.requestInFlight=false;", compact)
-        self.assertIn("if(t!==root.token||!root.visible){backend.cancelCamera(id);", compact)
-        self.assertIn("if(root.visible&&root.requestPending)Qt.callLater(function(){root.requestFrame()})", compact)
-        closed = compact.split("onClosed:{", 1)[1].split("}", 1)[0]
+        self.assertIn("propertybooldialogOpened:false", compact)
+        self.assertIn("if(!dialogOpened||!token||!requestPending||requestSent||requestInFlight)return", compact)
+        self.assertIn('requestPending=false;requestSent=true;requestInFlight=true;postRequestToken=token', compact)
+        self.assertIn('functiononCameraQueued(t,id){if(t===root.postRequestToken){root.requestInFlight=false;root.postRequestToken="";}', compact)
+        self.assertIn("if(t!==root.token||!root.dialogOpened){backend.cancelCamera(id);", compact)
+        self.assertIn("if(root.dialogOpened&&root.requestPending)Qt.callLater(function(){root.requestFrame()})", compact)
+        closed = compact.split("onClosed:{", 1)[1].split("onAccepted:", 1)[0]
         self.assertNotIn("requestInFlight=false", closed)
+        self.assertIn("if(jobId&&loading&&!reading)backend.cancelCamera(jobId)", compact)
+        start = compact.split("functionstart(", 1)[1].split("functionpollJob", 1)[0]
+        self.assertNotIn("backend.cancelCamera", start)
         self.assertIn("Qt.callLater(function(){root.requestFrame()})", compact)
-        self.assertIn("if(jobId&&loading)backend.cancelCamera(jobId)", compact)
-        self.assertIn("Предпросмотр ждёт текущую задачу", CAMERA)
-        self.assertIn("cropConfirmed(key,crop)", compact)
+
+    def test_webcam_preview_uses_main_style_status_polling(self):
+        compact = "".join(CAMERA.split())
+        qt = (ROOT / "native/src/qt_main.cpp").read_text(encoding="utf-8")
+        qt_compact = "".join(qt.split())
+        self.assertIn("interval:1100", compact)
+        self.assertIn("backend.cameraStatus(jobId,token)", compact)
+        self.assertIn("functiononCameraStatusReady(t,id,job)", compact)
+        self.assertIn("functiononCameraStatusFailed(t,id,error)", compact)
+        self.assertNotIn("backend.jobs.find", compact)
+        self.assertIn('request("/api/jobs/status",{},false', qt_compact)
+        self.assertIn("emitcameraStatusReady(token,id,job.toVariantMap())", qt_compact)
+        self.assertIn('pending.insert(QStringLiteral("status"),QStringLiteral("queued"))', qt_compact)
+        self.assertIn("emitcameraStatusFailed(token,id", qt_compact)
+        self.assertIn('Сервер не вернул ID задачи предпросмотра.', qt)
+        self.assertIn("backend.cameraResult(id,t)", compact)
+
+    def test_manual_webcam_crop_editor_restores_main_controls(self):
+        compact = "".join(CAMERA.split())
+        main_compact = "".join(MAIN.split())
+        for control in ("id:cropX", "id:cropY", "id:cropW", "id:cropH"):
+            self.assertIn(control, compact)
+        self.assertIn("sourceClipRect:", CAMERA)
+        self.assertIn("functionapplyCropFields()", compact)
+        self.assertIn("functionupdateCropFromFields()", compact)
+        self.assertIn("functionfieldsCrop()", compact)
+        self.assertIn("root.previewCrop=Object.assign({},root.crop)", compact)
+        self.assertIn(r'twitch\.tv\/videos\/(\d+)', MAIN)
+        self.assertIn('returnmatch?"vod:"+match[1]:""', main_compact)
 
     def test_camera_validator_object_binding_is_valid_qml(self):
         compact = "".join(CAMERA.split())
         self.assertNotIn('locale:"C"};help:', compact)
-        self.assertIn('validator:DoubleValidator{bottom:0;top:1000000;locale:"C"}help:', compact)
+        self.assertIn('validator:DoubleValidator{bottom:0;top:604788;decimals:3;locale:"C"}help:', compact)
 
     def test_shared_dark_theme_is_used_by_core_controls(self):
         theme = (UI / "StudioTheme.js").read_text(encoding="utf-8")
@@ -106,6 +135,15 @@ class MainScreenContracts(unittest.TestCase):
         self.assertIn("pageFadeTimer", main)
         self.assertIn("Behavior on opacity", main)
 
+    def test_native_product_version_is_semver_1_0_0(self):
+        cargo = (ROOT / "native/Cargo.toml").read_text(encoding="utf-8")
+        cmake = (ROOT / "native/CMakeLists.txt").read_text(encoding="utf-8")
+        package = (ROOT / "native/package_windows.py").read_text(encoding="utf-8")
+        self.assertIn('version = "1.0.0"', cargo)
+        self.assertIn("project(ClipperStudio VERSION 1.0.0", cmake)
+        self.assertIn("'version':'1.0.0'", package)
+        self.assertIn("Clipper Native 1.0.0", package)
+
     def test_contextual_help_is_available_on_shared_controls_and_production_rows(self):
         style = (UI / "StudioStyle.js").read_text(encoding="utf-8")
         button = (UI / "StudioButton.qml").read_text(encoding="utf-8")
@@ -124,7 +162,7 @@ class MainScreenContracts(unittest.TestCase):
         self.assertIn("HoverHandler", label)
         self.assertIn("Включает поиск веб-камеры", style)
         self.assertIn("help:", MAIN)
-        self.assertIn('title: "Clipper · Native 0.50.0 alpha 8.5"', MAIN)
+        self.assertIn('title: "Clipper · 1.0.0"', MAIN)
         for component in ("StudioDialog.qml", "StudioLabel.qml", "StudioCheckBox.qml", "StudioSpinBox.qml"):
             self.assertIn("ui/" + component, cmake)
 

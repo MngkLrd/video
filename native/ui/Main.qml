@@ -19,7 +19,7 @@ ApplicationWindow {
     height: 900
     minimumWidth: 960
     minimumHeight: 640
-    title: "Clipper · Native 0.50.0 alpha 8.5"
+    title: "Clipper · 1.0.0"
     color: Theme.color("window",backend.lightTheme)
     palette.window: Theme.color("window",backend.lightTheme)
     palette.windowText: Theme.color("text",backend.lightTheme)
@@ -342,7 +342,21 @@ ApplicationWindow {
         return (h?h+":"+String(m).padStart(2,"0"):String(Math.floor(s/60)))+":"+String(s%60).padStart(2,"0")
     }
     function cameraKey() {
-        return sourceMode.currentIndex === 0 ? "vod:" + vod.text.trim() : sourceMode.currentIndex === 1 ? "source:" + String(sourceSelect.currentValue || "") : ""
+        if (sourceMode.currentIndex === 0) {
+            let match = vod.text.trim().match(/twitch\.tv\/videos\/(\d+)/i)
+            return match ? "vod:" + match[1] : ""
+        }
+        if (sourceMode.currentIndex === 1) {
+            let id = String(sourceSelect.currentValue || "")
+            let source = backend.sources.find(s => s.id === id)
+            if (source && source.kind === "vod" && !source.local_path) {
+                let match = String(source.original || "").match(/twitch\.tv\/videos\/(\d+)/i)
+                if (match)
+                    return "vod:" + match[1]
+            }
+            return source ? "source:" + source.id : ""
+        }
+        return ""
     }
     function rangeValue(value) {
         let t = value.trim()
@@ -1137,6 +1151,6 @@ ApplicationWindow {
     footer: Rectangle {
         height: 26; color: Theme.color("surface",backend.lightTheme)
         Hint { anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 18; text: backend.notice; width: parent.width - 160; elide: Text.ElideRight; wrapMode: Text.NoWrap }
-        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"0.50.0 Alpha 8.5"}
+        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"1.0.0"}
     }
 }
