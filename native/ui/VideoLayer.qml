@@ -2,41 +2,36 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Effects
 import QtMultimedia
+import "PreviewMath.js" as PreviewMath
 
 Item {
     id:root
     property var entry:null
     property var metadata:null
     property real clock:0
+    property real projectFps:30
     property bool running:false
     readonly property var clipData:entry?entry.clip:({})
     readonly property real elapsed:Math.max(0,clock-(clipData.timeline_start||0))
-    readonly property real length:Math.max(0,(clipData.source_out||0)-(clipData.source_in||0))
-    readonly property real transitionDuration:Math.max(.001,Math.min(clipData.transition_seconds||.35,length*.45))
+    readonly property real length:entry?entry.length:0
+    readonly property real transitionDuration:entry&&entry.incoming?Math.max(.001,entry.incoming.seconds):.001
     readonly property real phase:Math.min(1,elapsed/transitionDuration)
-    readonly property string transition:clipData.transition||"cut"
+    readonly property string transition:entry&&entry.incoming?entry.incoming.kind:"cut"
+    readonly property var outro:entry?entry.outgoing:null
+    readonly property real outroPhase:outro?Math.max(0,Math.min(1,(elapsed-Math.max(0,length-outro.seconds-1/projectFps))/outro.seconds)):0
     readonly property var webcam:clipData.webcam||({})
     readonly property var crop:webcam.crop||{x:0,y:0,w:.25,h:.25}
     readonly property real sourceRatio:metadata&&metadata.width&&metadata.height?metadata.width/metadata.height:16/9
-    readonly property real targetMs:Math.max(0,1000*Math.min(Math.max(0,(clipData.source_out||0)-.034),(clipData.source_in||0)+elapsed))
+    readonly property real targetMs:Math.max(0,1000*Math.min(Math.max(0,(clipData.source_out||0)-(metadata?(metadata.fps_den||1)/(metadata.fps_num||30):1/projectFps)),(clipData.source_in||0)+elapsed))
     property real lastSeek:-10000
     property bool primed:false
     property bool awaitingFrame:false
     readonly property bool moving:running&&entry&&!entry.held
     clip:true
-    function animatedMask(mask,elapsed){
-        let keys=mask.keyframes||[]
-        if(!keys.length)return mask
-        let a=keys[0],b=keys[keys.length-1]
-        for(let i=1;i<keys.length;i++){if(elapsed<=keys[i].t){a=keys[i-1];b=keys[i];break}a=keys[i]}
-        let p=a===b?0:Math.max(0,Math.min(1,(elapsed-a.t)/Math.max(.0001,b.t-a.t))),out=Object.assign({},mask)
-        for(let k of ["x","y","w","h"])out[k]=a[k]+(b[k]-a[k])*p
-        return out
-    }
     function sync(force){
         if(!entry||!player.seekable)return
         let drift=Math.abs(player.position-targetMs)
-        if(force||(!moving&&Math.abs(lastSeek-targetMs)>22)||moving&&drift>260){
+        if(force||(!moving&&Math.abs(lastSeek-targetMs)>Math.max(1,450/projectFps))||moving&&drift>Math.max(120,4000/projectFps)){
             lastSeek=targetMs;player.position=targetMs
             if(!moving&&player.playbackState===MediaPlayer.StoppedState){awaitingFrame=true;player.play()}
         }
@@ -131,7 +126,7 @@ Item {
                     }
                 }
                 Repeater {
-                    model:(root.clipData.masks||[]).filter(m=>m.enabled!==false).map(m=>root.animatedMask(m,root.elapsed))
+                    model:(root.clipData.masks||[]).filter(m=>m.enabled!==false).map(m=>PreviewMath.maskAt(m,root.elapsed))
                     delegate:Item {
                         id:maskArea
                         required property var modelData
@@ -145,11 +140,11 @@ Item {
                         }
                         MultiEffect {
                             anchors.fill:parent;source:sample;visible:maskArea.modelData.effect==="blur"
-                            blurEnabled:true;blur:Math.min(1,(maskArea.modelData.strength||18)/32);blurMax:32
+                            opacity:maskArea.modelData.opacity===undefined?1:maskArea.modelData.opacity;blurEnabled:true;blur:Math.min(1,(maskArea.modelData.strength||18)/32);blurMax:32
                         }
                         ShaderEffectSource {
                             anchors.fill:parent;sourceItem:picture;live:true;smooth:false
-                            visible:maskArea.modelData.effect==="pixelate"
+                            visible:maskArea.modelData.effect==="pixelate";opacity:maskArea.modelData.opacity===undefined?1:maskArea.modelData.opacity
                             sourceRect:Qt.rect(maskArea.x,maskArea.y,maskArea.width,maskArea.height)
                             textureSize:Qt.size(Math.max(1,Math.round(maskArea.width/(maskArea.modelData.strength||18))),Math.max(1,Math.round(maskArea.height/(maskArea.modelData.strength||18))))
                         }
@@ -161,6 +156,7 @@ Item {
                     }
                 }
                 Rectangle { anchors.fill:parent;visible:["dip_black","dip_white"].includes(root.transition)&&root.phase<1;color:root.transition==="dip_white"?"white":"black";opacity:1-root.phase }
+                Rectangle{anchors.fill:parent;visible:root.outroPhase>0;color:root.outro&&root.outro.kind==="dip_white"?"white":"black";opacity:root.outroPhase}
             }
         }
     }

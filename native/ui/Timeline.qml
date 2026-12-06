@@ -1,3 +1,4 @@
+import "PreviewMath.js" as PreviewMath
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -103,6 +104,7 @@ Rectangle {
     property bool speechReading: false
     property string speechStatus: ""
     property var audioLevels: ({})
+    property var voiceLevels: ({})
     property string exportJob: ""
     property string exportToken: ""
     property string exportSignature: ""
@@ -157,7 +159,9 @@ Rectangle {
         pauseRequested();recordAnchor={track:t.id,at:frame(cursor),path:""};backend.startRecording()
         if(!backend.recording)recordAnchor=null
     }
-    function reportAudio(id,l,r) {let next=Object.assign({},audioLevels);next[id]=[l,r];audioLevels=next}
+    function reportAudio(id,track,l,r){let next=Object.assign({},voiceLevels);next[id]={track:track,left:l,right:r};voiceLevels=next;audioLevels=PreviewMath.trackPeaks(next)}
+    function removeAudioVoice(id){let next=Object.assign({},voiceLevels);delete next[id];voiceLevels=next;audioLevels=PreviewMath.trackPeaks(next)}
+    function resetAudioLevels(){voiceLevels={};audioLevels={}}
     function duplicateSelected() {
         if(!selection||selection.track.locked)return
         let t=selection.track,c=selection.clip,n=Object.assign({},clone(c),{id:uid("clip"),timeline_start:frame(endOf(c))})

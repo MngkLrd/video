@@ -574,6 +574,8 @@ public:
     Q_INVOKABLE void unpin(const QString &id) {
         mutate("/api/library/unpin", {{"source_id",id},{"confirmed",true}});
     }
+    Q_INVOKABLE void restartPreviewClock(){previewClock_.start();}
+    Q_INVOKABLE double previewClockSeconds()const{return previewClock_.isValid()?previewClock_.elapsed()/1000.0:0.;}
     Q_INVOKABLE QString localFolder(const QUrl &url) const { return url.isLocalFile() ? url.toLocalFile() : QString(); }
 signals:
     void stateChanged();
@@ -678,6 +680,7 @@ private:
     QVariantList captionFonts_,captionPresets_;bool captionCatalogBusy_=false;
     QAudioSource *recorder_=nullptr;QFile recordFile_;QString recordPath_;QAudioFormat recordFormat_;QElapsedTimer recordClock_;QTimer recTimer_;
     QTemporaryDir dspDir_;QAudioOutput dspOutput_;QMediaPlayer dspPlayer_;bool dspBusy_=false;quint64 dspGeneration_=0;
+    QElapsedTimer previewClock_;
     QUrl base_;
     QNetworkAccessManager net_;
     QTimer poll_, componentPoll_;

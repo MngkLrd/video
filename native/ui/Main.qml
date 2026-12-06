@@ -11,7 +11,7 @@ ApplicationWindow {
     height: 900
     minimumWidth: 960
     minimumHeight: 640
-    title: "Clipper · Native 0.50.0 alpha 7.5"
+    title: "Clipper · Native 0.50.0 alpha 7.6"
     color: "#15171b"
     palette.window: "#15171b"
     palette.windowText: "#e5e8ed"
@@ -769,10 +769,12 @@ ApplicationWindow {
                 RowLayout {
                     visible:win.compositionMode&&!win.batchMode; Layout.fillWidth:true
                     ActionButton { text:composition.playing?"Пауза":"Воспроизвести проект"; enabled:editorTimeline.duration>0; onClicked:{backend.stopDsp();composition.toggle()} }
-                    Label { text:win.timecode(editorTimeline.cursor*1000) }
+                    ActionButton{text:"−1 кадр";enabled:editorTimeline.duration>0;onClicked:{composition.stop();editorTimeline.cursor=editorTimeline.frame(Math.max(0,editorTimeline.cursor-1/editorTimeline.fpsValue))}}
+                    Label { text:win.timecode(editorTimeline.cursor*1000)+":"+String(Math.round((editorTimeline.cursor%1)*editorTimeline.fpsValue)).padStart(2,"0") }
+                    ActionButton{text:"+1 кадр";enabled:editorTimeline.duration>0;onClicked:{composition.stop();editorTimeline.cursor=Math.min(editorTimeline.duration,editorTimeline.frame(editorTimeline.cursor+1/editorTimeline.fpsValue))}}
                     Slider { Layout.fillWidth:true; from:0; to:Math.max(1,editorTimeline.duration); value:editorTimeline.cursor; onMoved:{composition.stop();editorTimeline.cursor=editorTimeline.frame(value)} }
                     Label { text:win.timecode(editorTimeline.duration*1000) }
-                    Hint { text:"Черновой предпросмотр · DSP при экспорте" }
+                    Hint { text:editorTimeline.projectFps+" FPS · черновой звук" }
                 }
                 Hint { Layout.fillWidth: true; color: "#e8b17b"; visible: !win.batchMode && !win.compositionMode && player.error !== MediaPlayer.NoError; text: player.errorString }
                 Rectangle{
@@ -865,6 +867,6 @@ ApplicationWindow {
     footer: Rectangle {
         height: 34; color: "#1d2025"
         Hint { anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 18; text: backend.notice; width: parent.width - 160; elide: Text.ElideRight; wrapMode: Text.NoWrap }
-        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"0.50.0 Alpha 7.5"}
+        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"0.50.0 Alpha 7.6"}
     }
 }

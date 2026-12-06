@@ -24,10 +24,10 @@ Item {
         if(timeline.censorAnchor===timeline.timingSignature()&&timeline.censorRanges.some(x=>clock>=x.start&&clock<x.end))gain=0
         voice.sync(backend.mediaUrl(c.source_id,false),sourceTime*1000,running,gain)
     }
-    NativeAudioVoice {id:voice;onLevelsChanged:if(root.entry)root.timeline.reportAudio(root.entry.trackId,left,right)}
+    NativeAudioVoice {id:voice;onLevelsChanged:if(root.entry)root.timeline.reportAudio(root.entry.clip.id,root.entry.trackId,left,right)}
     onEntryChanged:sync()
     onClockChanged:sync()
     onRunningChanged:sync()
     Component.onCompleted:{ready=true;sync()}
-    Component.onDestruction:if(entry&&timeline)timeline.reportAudio(entry.trackId,0,0)
+    Component.onDestruction:if(entry&&timeline)timeline.removeAudioVoice(entry.clip.id)
 }

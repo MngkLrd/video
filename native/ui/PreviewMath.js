@@ -1,0 +1,57 @@
+// Pure preview scheduling, matching project_transitions.py.
+// Does not mutate the project. Qt playback itself remains a draft.
+function transitionPlan(tracks,fps,config,sourceLookup){
+    let frame=1/fps,tolerance=frame*.51,incoming={},hold={},outgoing={}
+    let solo=tracks.some(t=>t.type==="video"&&t.solo&&!t.muted)
+    const span=c=>Math.max(frame,Math.round((c.source_out-c.source_in)*fps)*frame)
+    const end=c=>c.timeline_start+span(c)
+    const reveal=["dissolve","slideleft","slideright","wipeleft","wiperight"],dips=["dip_black","dip_white"]
+    for(let track of tracks){
+        if(track.type!=="video"||track.muted||(solo&&!track.solo))continue
+        let rows=track.clips.filter(c=>!c.muted).slice().sort((a,b)=>a.timeline_start-b.timeline_start||String(a.id).localeCompare(String(b.id)))
+        for(let i=0;i<rows.length;i++){
+            let c=rows[i],prev=rows[i-1],start=c.timeline_start
+            let linked=!!prev&&prev.timeline_start<start-tolerance&&end(prev)>=start-tolerance
+            let kind=c.transition||"cut",seconds=c.transition_seconds||.35
+            if(c.transition_auto===true){
+                let meta=sourceLookup(c.source_id)||{},srcFrame=(meta.fps_den||1)/(meta.fps_num||30)
+                let same=linked&&prev.source_id===c.source_id&&Math.abs(prev.source_out-c.source_in)<=Math.max(srcFrame,tolerance)+.001&&Math.abs(end(prev)-start)<=tolerance
+                kind=config.enabled&&linked&&!same?(config.preset||"dissolve"):"cut"
+                seconds=Math.min(1.5,Math.max(.1,config.seconds||.25))
+            }
+            if(kind==="cut")continue
+            let limit=Math.min(seconds,span(c)*.45)
+            if(linked)limit=Math.min(limit,span(prev)*.45)
+            let frames=Math.floor((limit+1e-8)/frame)
+            if(frames<1)continue
+            let actual=frames*frame
+            if(dips.includes(kind)&&linked&&Math.abs(end(prev)-start)<=tolerance){
+                actual=Math.max(frame,Math.floor(frames/2)*frame)
+                outgoing[prev.id]={kind:kind,seconds:actual}
+            }else if(reveal.includes(kind)&&linked){
+                let extension=start+actual-end(prev)
+                if(extension>tolerance)hold[prev.id]=Math.max(hold[prev.id]||0,extension)
+            }
+            incoming[c.id]={kind:kind,seconds:actual}
+        }
+    }
+    return {incoming:incoming,hold:hold,outgoing:outgoing}
+}
+function maskAt(mask,elapsed){
+    let keys=mask.keyframes||[]
+    if(!keys.length)return mask
+    let a=keys[0],b=keys[keys.length-1]
+    for(let i=1;i<keys.length;i++){if(elapsed<=keys[i].t){a=keys[i-1];b=keys[i];break}a=keys[i]}
+    let p=a===b?0:Math.max(0,Math.min(1,(elapsed-a.t)/Math.max(.0001,b.t-a.t))),out=Object.assign({},mask)
+    for(let k of ["x","y","w","h"])out[k]=a[k]+(b[k]-a[k])*p
+    return out
+}
+function trackPeaks(voices){
+    let result={}
+    for(let id of Object.keys(voices)){
+        let v=voices[id],p=result[v.track]||[0,0]
+        // Sum of peaks is an upper bound, not a measured mixed waveform.
+        result[v.track]=[Math.min(1,p[0]+v.left),Math.min(1,p[1]+v.right)]
+    }
+    return result
+}

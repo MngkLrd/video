@@ -60,7 +60,7 @@ ScrollView {
                 }
             }
         }
-        SmallLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Пики PCM по дорожкам. Черновое воспроизведение ограничивает усиление до 0 dB; итоговый микс и лимитер рассчитывает FFmpeg."}
+        SmallLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Суммарная верхняя оценка пиков PCM по дорожкам. Черновое воспроизведение ограничивает усиление до 0 dB; итоговый микс и лимитер рассчитывает FFmpeg."}
         Label{text:"Выбранный клип";font.bold:true}
         Label{text:root.clipData.title||"Выберите клип";Layout.fillWidth:true;elide:Text.ElideRight}
         GridLayout{

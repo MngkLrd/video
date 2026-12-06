@@ -26,6 +26,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python native/tests/test_editorial_gate.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Critical Native preview parity
+        shell: pwsh
+        run: node native/tests/preview_parity.cjs
       - uses: dtolnay/rust-toolchain@stable
       - uses: jurplel/install-qt-action@v4
         with:
@@ -63,7 +66,7 @@ jobs:
           Get-ChildItem $screens
       - uses: actions/upload-artifact@v4
         with:
-          name: Clipper-Native-Alpha7.5-screenshots
+          name: Clipper-Native-Alpha7.6-screenshots
           path: native/build/screenshots/*.png
           if-no-files-found: error
           retention-days: 7
@@ -77,7 +80,7 @@ jobs:
       - name: Publish complete Native Windows ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: Clipper_Native_0.50.0-alpha.7.5_Windows_x64
+          name: Clipper_Native_0.50.0-alpha.7.6_Windows_x64
           path: native/build/package/
           compression-level: 1
           if-no-files-found: error

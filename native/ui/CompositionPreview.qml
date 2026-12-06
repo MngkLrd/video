@@ -1,13 +1,16 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Effects
+import "PreviewMath.js" as PreviewMath
 
 Item {
     id: root
     required property var timeline
     property bool active: false
     property bool playing: false
-    property double lastTick: 0
+    property double playOrigin: 0
+    property var transitions:({incoming:{},hold:{},outgoing:{}})
+    function rebuild(){transitions=PreviewMath.transitionPlan(timeline.tracks,timeline.fpsValue,timeline.autoTransitions,id=>timeline.source(id))}
     property var layerKeys: []
     property var layerData: ({})
     property int activeCount: 0
@@ -37,16 +40,7 @@ Item {
         if(playing){stop();return}
         if(timeline.duration<=0)return
         if(timeline.cursor>=timeline.duration)timeline.cursor=0
-        lastTick=Date.now();playing=true
-    }
-    function animatedMask(mask,elapsed){
-        let keys=mask.keyframes||[]
-        if(!keys.length)return mask
-        let a=keys[0],b=keys[keys.length-1]
-        for(let i=1;i<keys.length;i++){if(elapsed<=keys[i].t){a=keys[i-1];b=keys[i];break}a=keys[i]}
-        let p=a===b?0:Math.max(0,Math.min(1,(elapsed-a.t)/Math.max(.0001,b.t-a.t))),out=Object.assign({},mask)
-        for(let k of ["x","y","w","h"])out[k]=a[k]+(b[k]-a[k])*p
-        return out
+        playOrigin=timeline.cursor;backend.restartPreviewClock();playing=true
     }
     function collect() {
         let entries=[],t=timeline.cursor,tracks=timeline.tracks
@@ -55,14 +49,12 @@ Item {
             if(track.type!=="video"||track.muted||(solo&&!track.solo))continue
             let clips=track.clips.filter(c=>!c.muted).slice().sort((a,b)=>a.timeline_start-b.timeline_start)
             for(let i=0;i<clips.length;i++){
-                let c=clips[i], end=timeline.endOf(c), next=clips[i+1], hold=0
-                if(next && ["dissolve","slideleft","slideright","wipeleft","wiperight"].includes(next.transition) && Math.abs(next.timeline_start-end)<.05)
-                    hold=Math.min(next.transition_seconds||.35,(end-c.timeline_start)*.45,(timeline.endOf(next)-next.timeline_start)*.45)
-                if(t>=c.timeline_start&&t<end+hold)entries.push({clip:c,held:t>=end})
+                let c=clips[i],length=Math.max(1,Math.round((c.source_out-c.source_in)*timeline.fpsValue))/timeline.fpsValue,end=c.timeline_start+length,hold=transitions.hold[c.id]||0
+                if(t>=c.timeline_start&&t<end+hold)entries.push({clip:c,held:t>=end,length:length,incoming:transitions.incoming[c.id]||null,outgoing:transitions.outgoing[c.id]||null})
             }
         }
         let se=tracks.some(x=>x.type==="effects"&&x.solo&&!x.muted),masks=[]
-        for(let tr of tracks)if(tr.type==="effects"&&!tr.muted&&(!se||tr.solo))for(let c of tr.clips)if(!c.muted&&t>=c.timeline_start&&t<timeline.endOf(c))masks.push(...(c.masks||[]).filter(m=>m.enabled!==false).map(m=>animatedMask(m,t-c.timeline_start)))
+        for(let tr of tracks)if(tr.type==="effects"&&!tr.muted&&(!se||tr.solo))for(let c of tr.clips)if(!c.muted&&t>=c.timeline_start&&t<timeline.endOf(c))masks.push(...(c.masks||[]).filter(m=>m.enabled!==false).map(m=>PreviewMath.maskAt(m,t-c.timeline_start)))
         if(JSON.stringify(masks)!==JSON.stringify(globalMasks))globalMasks=masks
         collectAudio()
         activeCount=entries.length
@@ -71,18 +63,19 @@ Item {
         if(JSON.stringify(data)!==JSON.stringify(layerData))layerData=data
         if(JSON.stringify(keys)!==JSON.stringify(layerKeys))layerKeys=keys
     }
-    onActiveChanged: {if(!active){stop();globalMasks=[];layerKeys=[];layerData={};activeCount=0;audioKeys=[];audioData={};audioCount=0;timeline.audioLevels={}}else collect()}
+    onActiveChanged: {if(!active){stop();globalMasks=[];layerKeys=[];layerData={};activeCount=0;audioKeys=[];audioData={};audioCount=0;timeline.resetAudioLevels()}else {rebuild();collect()}}
     Connections {
         target:root.timeline
         function onCursorChanged(){if(root.active)root.collect()}
-        function onTracksChanged(){if(root.active){root.stop();root.collect()}}
+        function onTracksChanged(){if(root.active){root.stop();root.rebuild();root.collect()}}
+        function onAutoTransitionsChanged(){if(root.active){root.stop();root.rebuild();root.collect()}}
+        function onProjectFpsChanged(){if(root.active){root.stop();root.rebuild();root.collect()}}
     }
     Timer {
-        interval:33;repeat:true;running:root.active&&root.playing
+        interval:Math.max(16,Math.floor(1000/root.timeline.fpsValue));repeat:true;running:root.active&&root.playing
         onTriggered:{
-            let now=Date.now(), delta=Math.min(.15,(now-root.lastTick)/1000);root.lastTick=now
-            let t=root.timeline.cursor+delta
-            if(t>=root.timeline.duration){root.timeline.cursor=root.timeline.duration;root.stop()}else root.timeline.cursor=t
+            let t=root.playOrigin+backend.previewClockSeconds()
+            if(t>=root.timeline.duration){root.timeline.cursor=root.timeline.duration;root.stop()}else root.timeline.cursor=Math.floor(t*root.timeline.fpsValue)/root.timeline.fpsValue
         }
     }
     Repeater {
@@ -112,6 +105,7 @@ Item {
                 entry:root.layerData[modelData]||null
                 metadata:entry?root.timeline.source(entry.clip.source_id):null
                 clock:root.timeline.cursor
+                projectFps:root.timeline.fpsValue
                 running:root.playing
             }
         }
@@ -120,8 +114,8 @@ Item {
             model:root.globalMasks.slice(0,8)
             delegate:Item{id:maskArea;required property var modelData;x:modelData.x*frame.width;y:modelData.y*frame.height;width:modelData.w*frame.width;height:modelData.h*frame.height;clip:true;z:20
                 ShaderEffectSource{id:sample;visible:false;sourceItem:compositePicture;live:true;sourceRect:Qt.rect(maskArea.x,maskArea.y,maskArea.width,maskArea.height);textureSize:Qt.size(Math.max(1,Math.round(maskArea.width/2)),Math.max(1,Math.round(maskArea.height/2)))}
-                MultiEffect{anchors.fill:parent;source:sample;visible:maskArea.modelData.effect==="blur";blurEnabled:true;blur:Math.min(1,(maskArea.modelData.strength||18)/32);blurMax:32}
-                ShaderEffectSource{anchors.fill:parent;sourceItem:compositePicture;live:true;smooth:false;visible:maskArea.modelData.effect==="pixelate";sourceRect:Qt.rect(maskArea.x,maskArea.y,maskArea.width,maskArea.height);textureSize:Qt.size(Math.max(1,Math.round(maskArea.width/(maskArea.modelData.strength||18))),Math.max(1,Math.round(maskArea.height/(maskArea.modelData.strength||18))))}
+                MultiEffect{anchors.fill:parent;source:sample;visible:maskArea.modelData.effect==="blur";opacity:maskArea.modelData.opacity===undefined?1:maskArea.modelData.opacity;blurEnabled:true;blur:Math.min(1,(maskArea.modelData.strength||18)/32);blurMax:32}
+                ShaderEffectSource{anchors.fill:parent;sourceItem:compositePicture;live:true;smooth:false;visible:maskArea.modelData.effect==="pixelate";opacity:maskArea.modelData.opacity===undefined?1:maskArea.modelData.opacity;sourceRect:Qt.rect(maskArea.x,maskArea.y,maskArea.width,maskArea.height);textureSize:Qt.size(Math.max(1,Math.round(maskArea.width/(maskArea.modelData.strength||18))),Math.max(1,Math.round(maskArea.height/(maskArea.modelData.strength||18))))}
                 Rectangle{anchors.fill:parent;visible:["solid","tint"].includes(maskArea.modelData.effect);color:maskArea.modelData.color||"#111111";opacity:maskArea.modelData.opacity===undefined?1:maskArea.modelData.opacity;radius:maskArea.modelData.shape==="ellipse"?Math.min(width,height)/2:0}
             }
         }
