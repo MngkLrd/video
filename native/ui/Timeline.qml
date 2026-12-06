@@ -382,7 +382,7 @@ Rectangle {
     Menu{id:clipMenu
         MenuItem{text:"Разделить по курсору";enabled:!!root.selection&&!root.selection.track.locked;onTriggered:root.splitSelected()}
         MenuItem{text:"Дублировать";enabled:!!root.selection&&!root.selection.track.locked;onTriggered:root.duplicateSelected()}
-        MenuItem{text:"Извлечь звук";help:"Создать отдельный аудиоклип";enabled:!!root.selection&&root.selection.track.type==="video"&&!root.selection.track.locked;onTriggered:root.extractAudio()}
+        MenuItem{text:"Извлечь звук";enabled:!!root.selection&&root.selection.track.type==="video"&&!root.selection.track.locked;onTriggered:root.extractAudio()}
         MenuItem{text:"Построить аудиоволну";enabled:!!root.selection&&root.selection.track.type!=="effects";onTriggered:backend.loadWaveform(root.selection.clip.source_id,true)}
         MenuSeparator{}
         MenuItem{text:"Удалить клип";enabled:!!root.selection&&!root.selection.track.locked;onTriggered:root.removeSelected()}

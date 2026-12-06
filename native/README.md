@@ -1,4 +1,4 @@
-# Clipper Native — 0.50.0 alpha 7.10
+# Clipper Native — 0.50.0 alpha 7.11
 
 Restores production source/output cards, duration presets, job filters, results actions, editor media browser and tool tabs, expanded timeline controls, source in/out trim, real highlight browser, drag-to-track and a full AI component dashboard. Native loopback HTTP bypasses system proxies and records diagnostics. Restores global adjustment/effects tracks with static masks, including native draft preview and existing FFmpeg export. Full feature parity and exact mask-keyframe preview are not claimed.
 
@@ -73,3 +73,6 @@ Restored original workbench SVG navigation glyphs, original section order, sourc
 
 ## Alpha 7.10 — individual workspace polish
 Restored aspect-ratio output cards, selective Shorts saving directly in production, unified result cards, source thumbnails and duration, original editor-tool glyphs, source seek/frame controls, speed and mute, logarithmic PCM peak display and track gain fader, mask geometry schematic, cue/censor navigation, AI dependency summary, and honest no-signal Live Scout metrics. Source seeking is approximate, mask diagram is not exact effect rendering, track gain fader commits on release; no live DSP or full visual parity claimed. Global shell unchanged. Windows validation pending.
+
+## Alpha 7.11 — production grouping and media filters
+Fixed Alpha 7.10 QML startup regression (invalid MenuItem.help). Restored production-only job filters, collapsible job cards, grouped registered outputs with authoritative manifest filtering, job-scoped Shorts selection/save, stage display, library export search/filter and legacy local-source filter semantics. Smoke tests grouping, discovery exclusions and local VOD filter. Collapse state remains session-local, unregistered legacy output paths remain outside grouped cards; all registered exports remain available in library. No full parity or successful build claimed until CI.

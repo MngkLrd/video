@@ -12,7 +12,7 @@ ApplicationWindow {
     height: 900
     minimumWidth: 960
     minimumHeight: 640
-    title: "Clipper · Native 0.50.0 alpha 7.10"
+    title: "Clipper · Native 0.50.0 alpha 7.11"
     color: (backend.lightTheme ? "#e9edf3" : "#15171b")
     palette.window: (backend.lightTheme ? "#e9edf3" : "#15171b")
     palette.windowText: (backend.lightTheme ? "#202a39" : "#e5e8ed")
@@ -59,7 +59,7 @@ ApplicationWindow {
     readonly property var librarySources:backend.sources.filter(s=>matchesLibrary(s,librarySearch,libraryFilter))
     function matchesLibrary(s,q,mode){
         let vod=["vod","twitch","twitch_vod"].includes(String(s.kind||"").toLowerCase())||/^https?:\/\/(www\.)?twitch\.tv\//i.test(String(s.url||s.original||""))
-        return String(s.name||s.id||"").toLowerCase().includes(q.trim().toLowerCase())&&(mode===0||(mode===1?!vod:vod))
+        return String(s.name||s.id||"").toLowerCase().includes(q.trim().toLowerCase())&&(mode===0||(mode===1?!!s.local_path:vod))
     }
     readonly property var originalIcons: ({"folder":"<path d=\"M3 7V5h6l2 2h10v12H3z\"/>","film":"<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M7 4v16M17 4v16M3 8h4M3 16h4M17 8h4M17 16h4\"/>","wand":"<path d=\"m5 19 11-11 3 3L8 22zM14 4v4M12 6h4M20 1v4M18 3h4M4 7v4M2 9h4\"/>","search":"<circle cx=\"10.5\" cy=\"10.5\" r=\"6.5\"/><path d=\"m16 16 5 5\"/>","radio":"<circle cx=\"12\" cy=\"12\" r=\"2\"/><path d=\"M7 7a7 7 0 0 0 0 10M17 7a7 7 0 0 1 0 10M3.5 3.5a12 12 0 0 0 0 17M20.5 3.5a12 12 0 0 1 0 17\"/>","activity":"<path d=\"M2 12h4l3-8 5 16 3-8h5\"/>","list":"<path d=\"M9 5h12M9 12h12M9 19h12M3 5h1M3 12h1M3 19h1\"/>","cpu":"<rect x=\"5\" y=\"5\" width=\"14\" height=\"14\" rx=\"2\"/><rect x=\"9\" y=\"9\" width=\"6\" height=\"6\"/><path d=\"M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3\"/>","plus":"<path d=\"M12 5v14M5 12h14\"/>","layers":"<path d=\"m12 3 9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5\"/>","panel-left":"<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M9 4v16\"/>","panel-right":"<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M15 4v16\"/>","reset":"<path d=\"M5 9a8 8 0 1 1 1 9M5 3v6h6\"/>","layout":"<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M3 14h18M9 4v10M16 4v10\"/>","save":"<path d=\"M4 3h13l3 3v15H4z\"/><path d=\"M8 3v6h8V3M8 21v-7h8v7\"/>","upload":"<path d=\"M12 16V3m-5 5 5-5 5 5M4 14v6h16v-6\"/>","keyboard":"<rect x=\"2\" y=\"5\" width=\"20\" height=\"14\" rx=\"2\"/><path d=\"M6 9h1M11 9h1M16 9h1M6 13h1M11 13h1M16 13h1M8 16h8\"/>","refresh":"<path d=\"M20 8a8 8 0 0 0-14-3L3 8M3 3v5h5M4 16a8 8 0 0 0 14 3l3-3m0 5v-5h-5\"/>","play":"<path d=\"m8 5 12 7-12 7z\"/>","crop":"<path d=\"M6 2v16h16M2 6h16v16\"/>","maximize":"<path d=\"M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6\"/>","sliders":"<path d=\"M4 6h16M4 12h16M4 18h16\"/><circle cx=\"8\" cy=\"6\" r=\"2\" fill=\"currentColor\"/><circle cx=\"15\" cy=\"12\" r=\"2\" fill=\"currentColor\"/><circle cx=\"10\" cy=\"18\" r=\"2\" fill=\"currentColor\"/>","mask":"<rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\"/><circle cx=\"12\" cy=\"12\" r=\"5\" stroke-dasharray=\"2 2\"/>","camera":"<rect x=\"3\" y=\"6\" width=\"13\" height=\"12\" rx=\"2\"/><path d=\"m16 10 5-3v10l-5-3\"/>","text":"<path d=\"M4 5h16M12 5v14M8 19h8\"/>","settings":"<circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2m10 10 2 2M19 5l-2 2M7 17l-2 2\"/>","close":"<path d=\"m6 6 12 12M18 6 6 18\"/>","link":"<path d=\"m9 15 6-6M7 17l-1 1a4 4 0 0 1-6-6l5-5a4 4 0 0 1 6 0M17 7l1-1a4 4 0 0 1 6 6l-5 5a4 4 0 0 1-6 0\" transform=\"translate(1 0) scale(.9)\"/>","trash":"<path d=\"M4 7h16M7 7l1 14h8l1-14M9 4h6\"/>","split":"<path d=\"m3 4 17 16M20 4 3 20\"/><circle cx=\"5\" cy=\"5\" r=\"3\"/><circle cx=\"5\" cy=\"19\" r=\"3\"/>","audio":"<path d=\"M3 10h4l5-4v12l-5-4H3zM16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14\"/>","duplicate":"<rect x=\"7\" y=\"7\" width=\"14\" height=\"14\" rx=\"2\"/><path d=\"M17 7V3H3v14h4\"/>"})
     function iconUrl(name,ink){let glyph=originalIcons[name];if(!glyph)return "";return "data:image/svg+xml,"+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="'+String(ink)+'" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+glyph+'</svg>')}
@@ -74,6 +74,21 @@ ApplicationWindow {
     function openTask(t){if(!t)return;if(t.page===3)queueJobId=t.id;navigate(t.page)}
     property string queueJobId:""
     property int productionFilter: 0
+    property var collapsedProduction: ({})
+    property string exportSearch:""
+    property int exportFilter:0
+    function jobOptions(j){try{return typeof j.options==="string"?JSON.parse(j.options||"{}"):j.options||{}}catch(e){return {}}}
+    function isProductionJob(j){return ["remote_auto","local_auto","batch","compilation"].includes(j.kind)&&!jobOptions(j).discovery_only}
+    readonly property var productionJobs:backend.jobs.filter(j=>isProductionJob(j))
+    function toggleProduction(id){let next=Object.assign({},collapsedProduction);next[id]=!next[id];collapsedProduction=next}
+    function jobTitle(j){let o=jobOptions(j);if(o.long_mode==="digest")return "Выжимка стрима · до "+(o.target_minutes||20)+" мин";if(o.long_mode==="conversation")return "Разговорный монтаж · "+(o.retain_percent||70)+"%";let mode=o.production_output||(o.include_long===false?"shorts":o.short_count?"both":"long");return mode==="shorts"?"Shorts · до "+(o.short_count||5)+" шт.":mode==="both"?"Нарезка · "+(o.target_minutes||20)+" мин + Shorts":"Нарезка · цель "+(o.target_minutes||20)+" мин"}
+    function jobStatus(s){return ({completed:"Готово",running:"В работе",queued:"Ожидает",failed:"Ошибка",interrupted:"Прервано",cancelled:"Отменено"})[s]||s||"—"}
+    function jobFiles(j,exports){let rows=exports.filter(e=>e.job_id===j.id),stats=j.production_result||{};if(stats.schema===2&&Array.isArray(stats.files)){let byId=new Map(rows.map(e=>[e.id,e]));return stats.files.filter(e=>e.id&&byId.has(e.id)).map(e=>Object.assign({},byId.get(e.id),e))}if(jobOptions(j).production&&j.status!=="completed")return [];let seen=new Set();return rows.filter(e=>{let k=e.path||e.id;if(seen.has(k))return false;seen.add(k);return true})}
+    function eligibleShorts(rows){return rows.filter(e=>e.kind==="short"&&e.id&&!backend.savedIds.includes(e.id)).map(e=>e.id)}
+    function saveJobShorts(rows){let ids=eligibleShorts(rows).filter(id=>selectedShorts.includes(id));if(ids.length)backend.saveShorts(ids.slice(0,100))}
+    function selectJobShorts(rows){let ids=eligibleShorts(rows),all=ids.length&&ids.every(id=>selectedShorts.includes(id));selectedShorts=all?selectedShorts.filter(id=>!ids.includes(id)):Array.from(new Set(selectedShorts.concat(ids)))}
+    readonly property var filteredExports:backend.exports.filter(e=>String(e.title||e.name||e.path||e.id||"").toLowerCase().includes(exportSearch.trim().toLowerCase())&&(exportFilter===0||(exportFilter===1?e.kind==="short":exportFilter===2?e.kind!=="short":backend.savedIds.includes(e.id))))
+
     property bool rangeExpanded: false
     property bool editorMediaVisible: true
     property real mediaWidth:220
@@ -89,7 +104,7 @@ ApplicationWindow {
     property real sourceIn:0
     property real sourceOut:0
     property bool toolsCompact:width<1250
-    readonly property var visibleJobs: backend.jobs.filter(j=>productionFilter===0 || (productionFilter===1 ? ["queued","running"].includes(j.status) : j.status==="completed"))
+    readonly property var visibleJobs: productionJobs.filter(j=>productionFilter===0 || (productionFilter===1 ? ["queued","running"].includes(j.status) : j.status==="completed"))
     function chooseTool(i) {
         editorTool=i;editorInspectorVisible=true
         inspectorMode=i===2?1:i===5?2:0
@@ -252,8 +267,9 @@ ApplicationWindow {
         page=4;let aiOk=page===4;page=7;let toolsOk=page===7;page=8;let subtitlesOk=page===8;page=5;let liveOk=page===5;page=0
         let oldTheme=backend.lightTheme;backend.saveUiPreferences({theme:"light"});let lightOk=backend.lightTheme;backend.saveUiPreferences({theme:oldTheme?"light":"dark"});
         let testRows=taskRows([{id:"queued",status:"queued",progress:null},{id:"active",status:"running",progress:42}],{phase:"running",progress:15});let activityOk=testRows.length===3&&testRows[0].id==="active"&&testRows[1].page===4&&testRows[2].percent===-1
-        let libraryOk=matchesLibrary({name:"Test VOD",kind:"vod"},"test",2)&&!matchesLibrary({name:"Test VOD",kind:"vod"},"test",1)
-        return activityOk&&libraryOk&&editorRouteOk&&lightOk&&shorts.output==="shorts"&&longOptions.output==="long"&&longOptions.long_mode==="digest"&&sound&&captionsOk&&aiOk&&toolsOk&&subtitlesOk&&liveOk
+        let libraryOk=matchesLibrary({name:"Test VOD",kind:"vod"},"test",2)&&!matchesLibrary({name:"Test VOD",kind:"vod"},"test",1)&&matchesLibrary({name:"Test VOD",kind:"vod",local_path:"local.mp4"},"test",1)
+        let manifestOk=jobFiles({id:"j",production_result:{schema:2,files:[{id:"new"}]}},[{id:"old",job_id:"j"},{id:"new",job_id:"j"}]).map(e=>e.id).join(",")==="new"&&isProductionJob({kind:"local_auto",options:"{}"})&&!isProductionJob({kind:"remote_auto",options:'{"discovery_only":true}'})
+        return manifestOk&&activityOk&&libraryOk&&editorRouteOk&&lightOk&&shorts.output==="shorts"&&longOptions.output==="long"&&longOptions.long_mode==="digest"&&sound&&captionsOk&&aiOk&&toolsOk&&subtitlesOk&&liveOk
     }
     function navigate(p) {
         if (p !== 2) { player.pause(); composition.stop(); backend.stopDsp() }
@@ -325,6 +341,7 @@ ApplicationWindow {
     Connections {
         target: backend
         function onStateChanged(){
+            if(backend.connected){let available=new Set(backend.exports.filter(e=>e.kind==="short"&&!backend.savedIds.includes(e.id)).map(e=>e.id));win.selectedShorts=win.selectedShorts.filter(id=>available.has(id))}
             if(backend.connected&&!win.initialPrefs){win.initialPrefs=true;backend.loadProductionPreferences();backend.refreshSettings()}
         }
         function onProductionPreferencesChanged(){win.prefsReceived=true;win.applyPreferences(backend.productionPreferences);win.applyDefaultsIfNeeded()}
@@ -605,21 +622,12 @@ ApplicationWindow {
                                 ActionButton{text:"Собрать нарезку";primary:true;enabled:launchProduction.enabled;onClicked:launchProduction.clicked()}}
                         }
                         Hint{Layout.fillWidth:true;text:backend.connected?"Анализ и экспорт выполняются автоматически.":"Движок недоступен. "+backend.notice;color:backend.connected?win.muted:(backend.lightTheme ? "#87500c" : "#e8b17b")}
-                        RowLayout{Layout.fillWidth:true;Repeater{model:["Все","В работе","Готово"];delegate:ChoiceButton{required property int index;required property string modelData;selected:win.productionFilter===index;text:modelData+" "+(index===0?backend.jobs.length:backend.jobs.filter(j=>index===1?["running","queued"].includes(j.status):j.status==="completed").length);onClicked:win.productionFilter=index}}}
-                        Rectangle{
-                            Layout.fillWidth:true;implicitHeight:145;visible:win.visibleJobs.length===0&&(backend.exports.length===0||win.productionFilter===1);color:(backend.lightTheme ? "#e8edf4" : "#232833");border.color:win.borderColor;radius:6
-                            ColumnLayout{anchors.centerIn:parent;width:parent.width-30;Label{Layout.alignment:Qt.AlignHCenter;text:"▶";font.pixelSize:24;color:win.accent}Label{Layout.alignment:Qt.AlignHCenter;text:"Здесь будут готовые видео";font.bold:true}Hint{Layout.fillWidth:true;horizontalAlignment:Text.AlignHCenter;text:"Выберите материал и запустите нарезку. Результаты и ход обработки появятся здесь."}}
-                        }
-                        ListView {
-                            Layout.fillWidth:true;Layout.fillHeight:true;clip:true;spacing:8;model:win.visibleJobs
-                            visible:win.visibleJobs.length>0
-                            delegate:JobRow{width:ListView.view.width}
-                        }
-                        RowLayout{Layout.fillWidth:true;visible:backend.exports.length>0&&win.productionFilter!==1;Label{text:"Готовые видео · "+backend.exports.length;font.bold:true;Layout.fillWidth:true}ActionButton{text:"Сохранить ("+win.selectedShorts.length+")";glyph:"save";enabled:backend.connected&&!backend.busy&&win.selectedShorts.length>0;onClicked:backend.saveShorts(win.selectedShorts)}}
-                        ListView{Layout.fillWidth:true;Layout.fillHeight:true;visible:backend.exports.length>0&&win.productionFilter!==1;clip:true;spacing:5;model:backend.exports
-                            delegate:ExportCard{width:ListView.view.width}}
-
-                        Item{Layout.fillHeight:true;visible:win.visibleJobs.length===0&&backend.exports.length===0}
+                        RowLayout{Layout.fillWidth:true;Repeater{model:["Все","В работе","Готово"];delegate:ChoiceButton{required property int index;required property string modelData;selected:win.productionFilter===index;text:modelData+" "+(index===0?win.productionJobs.length:win.productionJobs.filter(j=>index===1?["running","queued"].includes(j.status):j.status==="completed").length);onClicked:win.productionFilter=index}}}
+                        Rectangle{Layout.fillWidth:true;implicitHeight:145;visible:win.visibleJobs.length===0;color:backend.lightTheme?"#e8edf4":"#232833";border.color:win.borderColor;radius:6
+                            ColumnLayout{anchors.centerIn:parent;width:parent.width-24;Label{Layout.alignment:Qt.AlignHCenter;text:"▶";font.pixelSize:24;color:win.accent}Label{Layout.alignment:Qt.AlignHCenter;text:win.productionFilter===1?"Нет активных задач":win.productionFilter===2?"Пока нет готовых видео":"Здесь будут готовые видео";font.bold:true}Hint{Layout.fillWidth:true;horizontalAlignment:Text.AlignHCenter;text:"Запустите новую нарезку или откройте медиатеку."}}}
+                        ListView{Layout.fillWidth:true;Layout.fillHeight:true;clip:true;spacing:8;model:win.visibleJobs;visible:win.visibleJobs.length>0;delegate:ProductionJobCard{width:ListView.view.width}}
+                        ActionButton{Layout.fillWidth:true;text:"Все экспортированные файлы в медиатеке";glyph:"folder";onClicked:win.navigate(1)}
+                        Item{Layout.fillHeight:true;visible:win.visibleJobs.length===0}
                     }
                 }
                 }
@@ -676,9 +684,11 @@ ApplicationWindow {
                                 Label { text: "Экспортированные видео"; font.bold: true; Layout.fillWidth: true }
                                 ActionButton { text: "Сохранить (" + win.selectedShorts.length + ")"; primary: true; enabled: backend.connected && !backend.busy && win.selectedShorts.length > 0; onClicked: backend.saveShorts(win.selectedShorts) }
                             }
+                            RowLayout{Layout.fillWidth:true;StudioField{Layout.fillWidth:true;placeholderText:"Найти результат";text:win.exportSearch;onTextEdited:win.exportSearch=text}StudioCombo{model:["Все","Shorts","Видео","Сохранённые"];currentIndex:win.exportFilter;onActivated:win.exportFilter=currentIndex}}
+                            Hint{Layout.fillWidth:true;visible:win.filteredExports.length===0;text:backend.exports.length?"Нет результатов по фильтру":"Экспортированные видео появятся здесь."}
                             ListView {
                                 Layout.fillWidth: true; Layout.fillHeight: true
-                                model: backend.exports; clip: true; spacing: 6
+                                model: win.filteredExports; clip: true; spacing: 6
                                 delegate:ExportCard{width:ListView.view.width}
                             }
                         }
@@ -892,10 +902,36 @@ ApplicationWindow {
         AnalysisPage{active:win.page===7;tool:win.analysisTool;onToolChanged:win.analysisTool=tool;onOpenMoment:function(id,name,a,b,add){win.batchMode=false;win.showPreview(id,name,false);win.pendingSeek=a*1000;win.sourceIn=a;win.sourceOut=b;if(add)editorTimeline.addSegment(editorTimeline.source(id),a,b)}}
         ExportSubtitlePage{id:subtitlePage;active:win.page===8;exportId:win.subtitleExportId;onSelectExport:function(id){win.subtitleExportId=id;win.navigate(8)}}
     }
+    component ProductionJobCard: Rectangle {
+        id:jobCard
+        required property var modelData
+        readonly property var results:win.jobFiles(modelData,backend.exports)
+        readonly property var selected:win.eligibleShorts(results).filter(id=>win.selectedShorts.includes(id))
+        readonly property bool collapsed:!!win.collapsedProduction[modelData.id]
+        readonly property bool active:["running","queued"].includes(modelData.status)
+        readonly property int stage:modelData.status==="completed"?3:modelData.status==="queued"?-1:modelData.production_selection?2:win.taskPercent(modelData.progress)>=70?1:0
+        height:jobBody.implicitHeight+18;radius:7;color:backend.lightTheme?"#edf1f7":"#282d34";border.color:win.borderColor
+        ColumnLayout{id:jobBody;anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top;anchors.margins:9;spacing:7
+            RowLayout{Layout.fillWidth:true
+                ActionButton{text:jobCard.collapsed?"▸":"▾";help:jobCard.collapsed?"Развернуть работу":"Свернуть работу";onClicked:win.toggleProduction(jobCard.modelData.id)}
+                ColumnLayout{Layout.fillWidth:true;spacing:2;Label{text:win.jobTitle(jobCard.modelData);font.bold:true;Layout.fillWidth:true;elide:Text.ElideRight}Hint{text:(backend.sources.find(s=>s.id===jobCard.modelData.source_id)||{}).name||"Исходник";Layout.fillWidth:true;elide:Text.ElideRight}}
+                Label{text:win.jobStatus(jobCard.modelData.status);color:jobCard.modelData.status==="completed"?(backend.lightTheme?"#23734c":"#7ed4b0"):jobCard.modelData.status==="failed"?(backend.lightTheme?"#a83232":"#f19999"):win.muted;font.bold:true}
+            }
+            ColumnLayout{Layout.fillWidth:true;visible:!jobCard.collapsed;spacing:6
+                RowLayout{Layout.fillWidth:true;visible:jobCard.active||jobCard.modelData.status==="completed";Repeater{model:["Анализ","Отбор","Экспорт","Готово"];delegate:Label{required property int index;required property string modelData;Layout.fillWidth:true;horizontalAlignment:Text.AlignHCenter;text:modelData;color:index===jobCard.stage?win.accent:win.muted;font.bold:index===jobCard.stage;font.pixelSize:12}}}
+                ProgressBar{Layout.fillWidth:true;visible:jobCard.active;from:0;to:100;value:Math.max(0,win.taskPercent(jobCard.modelData.progress));indeterminate:win.taskPercent(jobCard.modelData.progress)<0}
+                Hint{Layout.fillWidth:true;visible:!!(jobCard.modelData.message||jobCard.modelData.error);text:jobCard.modelData.error||jobCard.modelData.message||""}
+                Hint{Layout.fillWidth:true;visible:!!jobCard.modelData.production_selection;text:jobCard.modelData.production_selection?String(jobCard.modelData.production_selection.candidate_count||0)+" эпизодов · "+String(jobCard.modelData.production_selection.short_count||0)+" Shorts":""}
+                RowLayout{Layout.fillWidth:true;visible:jobCard.results.length>0;Label{Layout.fillWidth:true;text:"Файлы · "+jobCard.results.length;font.bold:true}ActionButton{text:"Выбрать Shorts";enabled:win.eligibleShorts(jobCard.results).length>0;onClicked:win.selectJobShorts(jobCard.results)}ActionButton{text:"Сохранить ("+jobCard.selected.length+")";enabled:backend.connected&&!backend.busy&&jobCard.selected.length>0;onClicked:win.saveJobShorts(jobCard.results)}}
+                Repeater{model:jobCard.collapsed?[]:jobCard.results;delegate:ExportCard{Layout.fillWidth:true}}
+                RowLayout{Layout.fillWidth:true;ActionButton{text:"План";visible:!!jobCard.modelData.production_selection;enabled:backend.connected;onClicked:planDialog.showPlan(jobCard.modelData.id)}ActionButton{text:"Файлы";visible:jobCard.modelData.status==="completed"&&!!jobCard.modelData.output_path;onClicked:backend.openFolder("job",jobCard.modelData.id)}ActionButton{text:"Отменить";visible:jobCard.active;enabled:backend.connected&&!backend.busy;onClicked:backend.cancel(jobCard.modelData.id)}ActionButton{text:"Повторить";visible:["failed","cancelled","interrupted"].includes(jobCard.modelData.status);enabled:backend.connected&&!backend.busy;onClicked:backend.retry(jobCard.modelData.id)}ActionButton{text:"Удалить";visible:!jobCard.active&&["local_auto","remote_auto","segment_batch"].includes(jobCard.modelData.kind);enabled:backend.connected&&!backend.busy;onClicked:{win.deleteJobId=jobCard.modelData.id;deleteJobDialog.open()}}Item{Layout.fillWidth:true}}
+            }
+        }
+    }
     component ExportCard: Rectangle {
         id:resultCard
         required property var modelData
-        height:102;radius:7;color:backend.lightTheme?"#ffffff":"#282d34";border.color:win.borderColor
+        implicitHeight:102;height:implicitHeight;radius:7;color:backend.lightTheme?"#ffffff":"#282d34";border.color:win.borderColor
         ColumnLayout{anchors.fill:parent;anchors.margins:8;spacing:4
             RowLayout{Layout.fillWidth:true
                 CheckBox{visible:resultCard.modelData.kind==="short";enabled:backend.savedIds.indexOf(resultCard.modelData.id)<0;checked:backend.savedIds.indexOf(resultCard.modelData.id)>=0||win.selectedShorts.indexOf(resultCard.modelData.id)>=0;onClicked:win.selectedShorts=checked?win.selectedShorts.concat([resultCard.modelData.id]):win.selectedShorts.filter(x=>x!==resultCard.modelData.id)}
@@ -940,6 +976,6 @@ ApplicationWindow {
     footer: Rectangle {
         height: 34; color: (backend.lightTheme ? "#f6f8fc" : "#1d2025")
         Hint { anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 18; text: backend.notice; width: parent.width - 160; elide: Text.ElideRight; wrapMode: Text.NoWrap }
-        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"0.50.0 Alpha 7.10"}
+        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"0.50.0 Alpha 7.11"}
     }
 }
