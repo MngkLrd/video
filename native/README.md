@@ -169,3 +169,8 @@ Fix camera preview cancellation caused by the inactive second camera dialog rece
 ## 1.0.3
 
 Fixed grouped Shorts selection: a local result-list variable shadowed the imported scoring function `ranked`, causing `UnboundLocalError` before export. Added a focused regression test to the critical editorial gate. Clarified the separate source-analysis action label; completed Shorts remain listed as vertical export cards when the production job succeeds.
+
+
+## 1.0.4
+
+Fixed camera preview queue ownership: dialogs now ignore queue notifications for requests they did not submit, while still cancelling their own stale request after closing or reopening. This prevents one camera dialog from cancelling another dialog's preview. Corrected the compact-text UI contract for the renamed "Анализ моментов" action. Re-runs the complete critical gate and native Windows package build.

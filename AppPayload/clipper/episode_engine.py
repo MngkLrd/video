@@ -394,9 +394,9 @@ def group_story_shorts(candidates, count, min_s, max_s, min_score, duration, tra
                 'reason':'Связанные части с общим текстовым контекстом или близкими сигналами', 'mode':'grouped_episodes',
                 'transcript':' '.join(str(r.get('transcript') or '') for r in parts),
                 'signals':parts[0].get('signals') or {},'parts':parts})
-    ranked_results=sorted([*singles,*groups],key=lambda r:(-float(r['score']),-len(r.get('parts',[])),r['start']))
+    ranked=sorted([*singles,*groups],key=lambda r:(-float(r['score']),-len(r.get('parts',[])),r['start']))
     chosen=[];used=[]
-    for r in ranked_results:
+    for r in ranked:
         parts=r.get('parts') or [r]
         if any(_overlap(p,q)>.05 or same_story(p,q) for p in parts for q in used):continue
         chosen.append(r);used.extend(parts)

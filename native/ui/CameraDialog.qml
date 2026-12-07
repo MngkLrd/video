@@ -209,10 +209,10 @@ StudioDialog {
         target: backend
 
         function onCameraQueued(t, id) {
-            if (t === root.postRequestToken) {
-                root.requestInFlight = false
-                root.postRequestToken = ""
-            }
+            if (!root.postRequestToken || t !== root.postRequestToken)
+                return
+            root.requestInFlight = false
+            root.postRequestToken = ""
             if (t !== root.token || !root.dialogOpened) {
                 backend.cancelCamera(id)
                 if (root.dialogOpened && root.requestPending)
