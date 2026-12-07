@@ -469,6 +469,8 @@ def make_handler(app: Application):
             if match: return self._serve_source_preview(match.group(1))
             match = re.fullmatch(r'/api/sources/([a-f0-9]{12})/video', path)
             if match: return self._serve_source_video(match.group(1))
+            match = re.fullmatch(r'/api/exports/([a-f0-9]{12})/thumbnail', path)
+            if match: return self._serve_export_thumbnail(match.group(1))
             match = re.fullmatch(r'/api/exports/([a-f0-9]{12})/subtitles', path)
             if match:
                 artifact=app.repo.get_export(match.group(1))
@@ -589,6 +591,34 @@ def make_handler(app: Application):
                         pass
                     return self._error('Ошибка предпросмотра: ' + str(exc)[:300], 500)
             return self._stream_media(target)
+
+        def _serve_export_thumbnail(self, ident: str):
+            artifact=app.repo.get_export(ident)
+            video=Path(artifact.get('path') or '') if artifact else None
+            if not video or not video.is_file():
+                return self._error('Готовый видеофайл не найден.',404)
+            try:
+                st=video.stat()
+                key=hashlib.sha256(f'{ident}:{st.st_mtime_ns}:{st.st_size}:0.5'.encode()).hexdigest()[:24]
+                cache=app.repo.root/'export_thumbnails';cache.mkdir(exist_ok=True)
+                target=cache/(key+'.jpg')
+                if not target.is_file():
+                    with app._thumbnail_lock:
+                        if not target.is_file():
+                            frame=frame_jpeg(video,0.5,lambda:False)
+                            temp=cache/(key+'.'+str(threading.get_ident())+'.partial')
+                            temp.write_bytes(frame);temp.replace(target)
+                            with app._thumbnail_cache_lock:
+                                app._thumbnail_writes += 1
+                                if app._thumbnail_writes % 64 == 1:
+                                    try:
+                                        files=sorted(cache.glob('*.jpg'),key=lambda p:p.stat().st_mtime_ns)
+                                        for old in files[:-2048]:
+                                            if old != target:old.unlink(missing_ok=True)
+                                    except OSError:pass
+                return self._send_bytes(target.read_bytes(),'image/jpeg',cache_control='private, max-age=300')
+            except (ValueError,OSError,RuntimeError,subprocess.SubprocessError):
+                return self._error('Миниатюра готового видео недоступна.',404)
 
         def _serve_source_thumbnail(self, ident: str):
             source=app.repo.get('sources',ident)

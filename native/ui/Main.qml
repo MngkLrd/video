@@ -19,7 +19,7 @@ ApplicationWindow {
     height: 900
     minimumWidth: 960
     minimumHeight: 640
-    title: "Clipper · 1.0.5"
+    title: "Clipper · 1.0.6"
     color: Theme.color("window",backend.lightTheme)
     palette.window: Theme.color("window",backend.lightTheme)
     palette.windowText: Theme.color("text",backend.lightTheme)
@@ -1087,9 +1087,16 @@ ApplicationWindow {
     component ExportCard: Rectangle {
         id:resultCard
         required property var modelData
-        implicitHeight:102;height:implicitHeight;radius:7;color:backend.lightTheme?"#ffffff":"#282d34";border.color:win.borderColor
+        implicitHeight:112;height:implicitHeight;radius:7;color:backend.lightTheme?"#ffffff":"#282d34";border.color:win.borderColor
         ColumnLayout{anchors.fill:parent;anchors.margins:8;spacing:4
-            RowLayout{Layout.fillWidth:true
+            RowLayout{Layout.fillWidth:true;Layout.fillHeight:true;spacing:8
+                Rectangle{
+                    Layout.preferredWidth:resultCard.modelData.kind==="short"?44:136
+                    Layout.preferredHeight:78
+                    radius:4;color:"#171b21";clip:true
+                    Image{id:exportThumb;anchors.fill:parent;source:backend.exportThumbnailUrl(resultCard.modelData.id);fillMode:Image.PreserveAspectCrop;asynchronous:true;cache:true;visible:status===Image.Ready}
+                    Image{anchors.centerIn:parent;width:24;height:24;source:win.iconUrl("film","#a1a9b5");visible:exportThumb.status!==Image.Ready}
+                }
                 StudioCheckBox{visible:resultCard.modelData.kind==="short";enabled:backend.savedIds.indexOf(resultCard.modelData.id)<0;checked:backend.savedIds.indexOf(resultCard.modelData.id)>=0||win.selectedShorts.indexOf(resultCard.modelData.id)>=0;onClicked:win.selectedShorts=checked?win.selectedShorts.concat([resultCard.modelData.id]):win.selectedShorts.filter(x=>x!==resultCard.modelData.id)}
                 ColumnLayout{Layout.fillWidth:true;spacing:2;StudioLabel{text:resultCard.modelData.title||resultCard.modelData.name||resultCard.modelData.id;Layout.fillWidth:true;elide:Text.ElideRight;font.bold:true}Hint{text:win.resultMeta(resultCard.modelData);Layout.fillWidth:true;elide:Text.ElideRight}}
             }
@@ -1150,6 +1157,6 @@ ApplicationWindow {
     footer: Rectangle {
         height: 26; color: Theme.color("surface",backend.lightTheme)
         Hint { anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 18; text: backend.notice; width: parent.width - 160; elide: Text.ElideRight; wrapMode: Text.NoWrap }
-        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"1.0.5"}
+        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"1.0.6"}
     }
 }

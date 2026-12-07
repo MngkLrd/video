@@ -98,7 +98,7 @@ jobs:
           Get-ChildItem $screens
       - uses: actions/upload-artifact@v4
         with:
-          name: Clipper-Native-1.0.5-screenshots
+          name: Clipper-Native-1.0.6-screenshots
           path: native/build/screenshots/*.png
           if-no-files-found: error
           retention-days: 7
@@ -112,7 +112,7 @@ jobs:
       - name: Publish complete Native Windows ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: Clipper_Native_1.0.5_Windows_x64
+          name: Clipper_Native_1.0.6_Windows_x64
           path: native/build/package/
           compression-level: 1
           if-no-files-found: error

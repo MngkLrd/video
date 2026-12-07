@@ -178,18 +178,29 @@ assert.deepEqual(cancelled, ["job2"]);
         self.assertIn('ActionButton{text:"Вмонтаж";glyph:"play";enabled:backend.connected&&!backend.busy&&!!sourceCard.modelData.local_path&&(sourceCard.modelData.duration>0||sourceCard.modelData.kind==="editor_image");onClicked:win.openLibrarySource(sourceCard.modelData)}', compact)
         self.assertIn('ActionButton{text:"Добавитьвмонтаж";glyph:"play";enabled:!!mediaTile.modelData.local_path&&mediaTile.modelData.duration>0;onClicked:editorTimeline.addSource(mediaTile.modelData,false)}', compact)
         self.assertIn('ActionButton{text:"Добавитьвмонтаж";glyph:"play";enabled:!!editorTimeline.source(win.momentSource)&&!!editorTimeline.source(win.momentSource).local_path;onClicked:editorTimeline.addSegment(editorTimeline.source(win.momentSource),modelData.start,modelData.end)}', compact)
-        self.assertNotIn('text:"Play"', compact)
+        self.assertNotRegex(MAIN, r'ActionButton\\s*\\{\\s*text:\\s*"Play";\\s*enabled:\\s*mediaTile\\.modelData')
         self.assertNotIn('text:"+на шкалу"', compact)
         self.assertNotIn('text:"Открыть";glyph:"play";enabled:!!sourceCard.modelData.local_path', compact)
 
-    def test_native_product_version_is_semver_1_0_5(self):
+    def test_export_cards_show_generated_video_thumbnails(self):
+        compact = "".join(MAIN.split())
+        server = (ROOT / "AppPayload" / "clipper" / "server.py").read_text(encoding="utf-8")
+        qt_main = (ROOT / "native" / "src" / "qt_main.cpp").read_text(encoding="utf-8")
+        self.assertIn('source:backend.exportThumbnailUrl(resultCard.modelData.id)', compact)
+        self.assertIn('resultCard.modelData.kind==="short"?44:136', compact)
+        self.assertIn("def _serve_export_thumbnail(self, ident: str):", server)
+        self.assertIn("'/api/exports/([a-f0-9]{12})/thumbnail'", server)
+        self.assertIn('Q_INVOKABLE QUrl exportThumbnailUrl(const QString&id)const', qt_main)
+        self.assertIn("frame_jpeg(video,0.5,lambda:False)", "".join(server.split()))
+
+    def test_native_product_version_is_semver_1_0_6(self):
         cargo = (ROOT / "native/Cargo.toml").read_text(encoding="utf-8")
         cmake = (ROOT / "native/CMakeLists.txt").read_text(encoding="utf-8")
         package = (ROOT / "native/package_windows.py").read_text(encoding="utf-8")
-        self.assertIn('version = "1.0.5"', cargo)
-        self.assertIn("project(ClipperStudio VERSION 1.0.5", cmake)
-        self.assertIn("'version':'1.0.5'", package)
-        self.assertIn("Clipper Native 1.0.5", package)
+        self.assertIn('version = "1.0.6"', cargo)
+        self.assertIn("project(ClipperStudio VERSION 1.0.6", cmake)
+        self.assertIn("'version':'1.0.6'", package)
+        self.assertIn("Clipper Native 1.0.6", package)
 
     def test_contextual_help_is_available_on_shared_controls_and_production_rows(self):
         style = (UI / "StudioStyle.js").read_text(encoding="utf-8")
@@ -209,7 +220,7 @@ assert.deepEqual(cancelled, ["job2"]);
         self.assertIn("HoverHandler", label)
         self.assertIn("Включает поиск веб-камеры", style)
         self.assertIn("help:", MAIN)
-        self.assertIn('title: "Clipper · 1.0.5"', MAIN)
+        self.assertIn('title: "Clipper · 1.0.6"', MAIN)
         self.assertIn('text:"Анализмоментов"', "".join(MAIN.split()))
         for component in ("StudioDialog.qml", "StudioLabel.qml", "StudioCheckBox.qml", "StudioSpinBox.qml"):
             self.assertIn("ui/" + component, cmake)

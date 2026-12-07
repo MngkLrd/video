@@ -179,3 +179,8 @@ Fixed camera preview queue ownership: dialogs now ignore queue notifications for
 ## 1.0.5
 
 Simplified media-to-editor actions. Library sources now use one action that opens the editor and inserts the source on the timeline. Editor media-browser files and detected moments likewise use one action that inserts the full source or selected moment into the timeline while opening source preview. Removed duplicate preview-only actions that navigated to the editor with an empty timeline.
+
+
+## 1.0.6
+
+Restored result thumbnails on the production home screen. Native export cards now display a cached frame extracted from the finished MP4, with portrait previews for Shorts and landscape previews for long-form exports. Added a dedicated local export-thumbnail endpoint and Qt URL binding. Corrected the media-action regression test so it only forbids the removed preview-only action on media tiles, not unrelated Play controls elsewhere in the application.
