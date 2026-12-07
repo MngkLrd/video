@@ -173,14 +173,23 @@ assert.deepEqual(cancelled, ["job2"]);
         self.assertIn("pageFadeTimer", main)
         self.assertIn("Behavior on opacity", main)
 
-    def test_native_product_version_is_semver_1_0_3(self):
+    def test_media_actions_insert_sources_and_moments_into_timeline(self):
+        compact = "".join(MAIN.split())
+        self.assertIn('ActionButton{text:"Вмонтаж";glyph:"play";enabled:backend.connected&&!backend.busy&&!!sourceCard.modelData.local_path&&(sourceCard.modelData.duration>0||sourceCard.modelData.kind==="editor_image");onClicked:win.openLibrarySource(sourceCard.modelData)}', compact)
+        self.assertIn('ActionButton{text:"Добавитьвмонтаж";glyph:"play";enabled:!!mediaTile.modelData.local_path&&mediaTile.modelData.duration>0;onClicked:editorTimeline.addSource(mediaTile.modelData,false)}', compact)
+        self.assertIn('ActionButton{text:"Добавитьвмонтаж";glyph:"play";enabled:!!editorTimeline.source(win.momentSource)&&!!editorTimeline.source(win.momentSource).local_path;onClicked:editorTimeline.addSegment(editorTimeline.source(win.momentSource),modelData.start,modelData.end)}', compact)
+        self.assertNotIn('text:"Play"', compact)
+        self.assertNotIn('text:"+на шкалу"', compact)
+        self.assertNotIn('text:"Открыть";glyph:"play";enabled:!!sourceCard.modelData.local_path', compact)
+
+    def test_native_product_version_is_semver_1_0_5(self):
         cargo = (ROOT / "native/Cargo.toml").read_text(encoding="utf-8")
         cmake = (ROOT / "native/CMakeLists.txt").read_text(encoding="utf-8")
         package = (ROOT / "native/package_windows.py").read_text(encoding="utf-8")
-        self.assertIn('version = "1.0.4"', cargo)
-        self.assertIn("project(ClipperStudio VERSION 1.0.4", cmake)
-        self.assertIn("'version':'1.0.4'", package)
-        self.assertIn("Clipper Native 1.0.4", package)
+        self.assertIn('version = "1.0.5"', cargo)
+        self.assertIn("project(ClipperStudio VERSION 1.0.5", cmake)
+        self.assertIn("'version':'1.0.5'", package)
+        self.assertIn("Clipper Native 1.0.5", package)
 
     def test_contextual_help_is_available_on_shared_controls_and_production_rows(self):
         style = (UI / "StudioStyle.js").read_text(encoding="utf-8")
@@ -200,7 +209,7 @@ assert.deepEqual(cancelled, ["job2"]);
         self.assertIn("HoverHandler", label)
         self.assertIn("Включает поиск веб-камеры", style)
         self.assertIn("help:", MAIN)
-        self.assertIn('title: "Clipper · 1.0.4"', MAIN)
+        self.assertIn('title: "Clipper · 1.0.5"', MAIN)
         self.assertIn('text:"Анализмоментов"', "".join(MAIN.split()))
         for component in ("StudioDialog.qml", "StudioLabel.qml", "StudioCheckBox.qml", "StudioSpinBox.qml"):
             self.assertIn("ui/" + component, cmake)

@@ -174,3 +174,8 @@ Fixed grouped Shorts selection: a local result-list variable shadowed the import
 ## 1.0.4
 
 Fixed camera preview queue ownership: dialogs now ignore queue notifications for requests they did not submit, while still cancelling their own stale request after closing or reopening. This prevents one camera dialog from cancelling another dialog's preview. Corrected the compact-text UI contract for the renamed "Анализ моментов" action. Re-runs the complete critical gate and native Windows package build.
+
+
+## 1.0.5
+
+Simplified media-to-editor actions. Library sources now use one action that opens the editor and inserts the source on the timeline. Editor media-browser files and detected moments likewise use one action that inserts the full source or selected moment into the timeline while opening source preview. Removed duplicate preview-only actions that navigated to the editor with an empty timeline.

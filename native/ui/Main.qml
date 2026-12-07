@@ -19,7 +19,7 @@ ApplicationWindow {
     height: 900
     minimumWidth: 960
     minimumHeight: 640
-    title: "Clipper · 1.0.4"
+    title: "Clipper · 1.0.5"
     color: Theme.color("window",backend.lightTheme)
     palette.window: Theme.color("window",backend.lightTheme)
     palette.windowText: Theme.color("text",backend.lightTheme)
@@ -810,8 +810,7 @@ ApplicationWindow {
                                             StudioLabel{text:win.sourceStatus(sourceCard.modelData);font.pixelSize:11;color:sourceCard.modelData.status==="ready"?(Theme.color("success",backend.lightTheme)):win.muted}
                                         }
                                         RowLayout{Layout.fillWidth:true;spacing:4
-                                            ActionButton{text:"Открыть";glyph:"play";enabled:!!sourceCard.modelData.local_path&&sourceCard.modelData.kind!=="editor_image";onClicked:win.showPreview(sourceCard.modelData.id,sourceCard.modelData.name,false)}
-                                            ActionButton{text:"В монтаж";enabled:backend.connected&&!backend.busy&&!!sourceCard.modelData.local_path&&(sourceCard.modelData.duration>0||sourceCard.modelData.kind==="editor_image");onClicked:win.openLibrarySource(sourceCard.modelData)}
+                                            ActionButton{text:"В монтаж";glyph:"play";enabled:backend.connected&&!backend.busy&&!!sourceCard.modelData.local_path&&(sourceCard.modelData.duration>0||sourceCard.modelData.kind==="editor_image");onClicked:win.openLibrarySource(sourceCard.modelData)}
                                             ActionButton{text:sourceCard.modelData.local_path?"Анализ":"Нарезка";glyph:"wand";visible:!["editor_audio","editor_image"].includes(sourceCard.modelData.kind);enabled:backend.connected&&!backend.busy&&(!!sourceCard.modelData.local_path||sourceCard.modelData.kind==="vod");onClicked:sourceCard.modelData.local_path?win.sourceAnalysis(sourceCard.modelData):win.selectProductionSource(sourceCard.modelData,null)}
                                             Item{Layout.fillWidth:true}
                                             ActionButton{text:"⋯";help:"Действия с исходником";onClicked:{win.libraryMenuSource=sourceCard.modelData;sourceActions.popup()}}
@@ -892,7 +891,7 @@ ApplicationWindow {
                                             DragHandler{id:mediaDrag;target:null}
                                             ToolTip.visible:dragHover.hovered;ToolTip.text:"Перетащите материал на дорожку";HoverHandler{id:dragHover}
                                         }}
-                                        RowLayout{ActionButton{text:"Play";enabled:mediaTile.modelData.kind!=="editor_image";onClicked:win.showPreview(mediaTile.modelData.id,mediaTile.modelData.name,false)}ActionButton{text:"+ на шкалу";onClicked:editorTimeline.addSource(mediaTile.modelData,false)}}
+                                        RowLayout{ActionButton{text:"Добавить в монтаж";glyph:"play";enabled:!!mediaTile.modelData.local_path&&mediaTile.modelData.duration>0;onClicked:editorTimeline.addSource(mediaTile.modelData,false)}}
                                     }
                                 }
                             }
@@ -901,8 +900,7 @@ ApplicationWindow {
                                     ColumnLayout{anchors.fill:parent;anchors.margins:5
                                         StudioLabel{Layout.fillWidth:true;text:modelData.title||"Момент";elide:Text.ElideRight}
                                         Hint{text:win.timecode(modelData.start*1000)+" – "+win.timecode(modelData.end*1000)+" · "+Math.round(modelData.score||0)}
-                                        RowLayout{ActionButton{text:"Play";enabled:!!editorTimeline.source(win.momentSource)&&!!editorTimeline.source(win.momentSource).local_path;onClicked:{let s=editorTimeline.source(win.momentSource);win.showPreview(s.id,s.name,false);win.pendingSeek=modelData.start*1000;win.sourceIn=modelData.start;win.sourceOut=modelData.end}}
-                                            ActionButton{text:"+";enabled:!!editorTimeline.source(win.momentSource)&&!!editorTimeline.source(win.momentSource).local_path;onClicked:editorTimeline.addSegment(editorTimeline.source(win.momentSource),modelData.start,modelData.end)}}
+                                        RowLayout{ActionButton{text:"Добавить в монтаж";glyph:"play";enabled:!!editorTimeline.source(win.momentSource)&&!!editorTimeline.source(win.momentSource).local_path;onClicked:editorTimeline.addSegment(editorTimeline.source(win.momentSource),modelData.start,modelData.end)}}
                                     }
                                 }
                             }
@@ -1152,6 +1150,6 @@ ApplicationWindow {
     footer: Rectangle {
         height: 26; color: Theme.color("surface",backend.lightTheme)
         Hint { anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 18; text: backend.notice; width: parent.width - 160; elide: Text.ElideRight; wrapMode: Text.NoWrap }
-        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"1.0.4"}
+        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"1.0.5"}
     }
 }
