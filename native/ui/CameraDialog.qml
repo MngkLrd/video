@@ -6,6 +6,7 @@ import "StudioTheme.js" as Theme
 StudioDialog {
     id: root
     objectName: "productionCamera"
+    required property string requestOwner
     title: "Выбор области веб-камеры"
     width: Math.min(900, parent ? parent.width - 40 : 900)
     standardButtons: Dialog.Ok | Dialog.Cancel
@@ -130,7 +131,7 @@ StudioDialog {
         pollTimer.stop()
         requestSerial += 1
         key = k
-        token = String(requestSerial) + ":" + Date.now().toString() + ":" + k
+        token = requestOwner + ":" + String(requestSerial) + ":" + Date.now().toString() + ":" + k
         jobId = ""
         loading = true
         reading = false
