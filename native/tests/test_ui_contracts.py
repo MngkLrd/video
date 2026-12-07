@@ -178,8 +178,8 @@ assert.deepEqual(cancelled, ["job2"]);
         self.assertIn('ActionButton{text:"Вмонтаж";glyph:"play";enabled:backend.connected&&!backend.busy&&!!sourceCard.modelData.local_path&&(sourceCard.modelData.duration>0||sourceCard.modelData.kind==="editor_image");onClicked:win.openLibrarySource(sourceCard.modelData)}', compact)
         self.assertIn('ActionButton{text:"Добавитьвмонтаж";glyph:"play";enabled:!!mediaTile.modelData.local_path&&mediaTile.modelData.duration>0;onClicked:editorTimeline.addSource(mediaTile.modelData,false)}', compact)
         self.assertIn('ActionButton{text:"Добавитьвмонтаж";glyph:"play";enabled:!!editorTimeline.source(win.momentSource)&&!!editorTimeline.source(win.momentSource).local_path;onClicked:editorTimeline.addSegment(editorTimeline.source(win.momentSource),modelData.start,modelData.end)}', compact)
-        self.assertNotRegex(MAIN, r'ActionButton\\s*\\{\\s*text:\\s*"Play";\\s*enabled:\\s*mediaTile\\.modelData')
-        self.assertNotIn('text:"+на шкалу"', compact)
+        self.assertNotIn('ActionButton{text:"Play";enabled:mediaTile.modelData.kind!=="editor_image";onClicked:win.showPreview(mediaTile.modelData.id,mediaTile.modelData.name,false)}', compact)
+        self.assertNotIn('text:"+нашкалу"', compact)
         self.assertNotIn('text:"Открыть";glyph:"play";enabled:!!sourceCard.modelData.local_path', compact)
 
     def test_export_cards_show_generated_video_thumbnails(self):
