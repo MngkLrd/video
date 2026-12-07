@@ -173,14 +173,14 @@ assert.deepEqual(cancelled, ["job2"]);
         self.assertIn("pageFadeTimer", main)
         self.assertIn("Behavior on opacity", main)
 
-    def test_native_product_version_is_semver_1_0_2(self):
+    def test_native_product_version_is_semver_1_0_3(self):
         cargo = (ROOT / "native/Cargo.toml").read_text(encoding="utf-8")
         cmake = (ROOT / "native/CMakeLists.txt").read_text(encoding="utf-8")
         package = (ROOT / "native/package_windows.py").read_text(encoding="utf-8")
-        self.assertIn('version = "1.0.2"', cargo)
-        self.assertIn("project(ClipperStudio VERSION 1.0.2", cmake)
-        self.assertIn("'version':'1.0.2'", package)
-        self.assertIn("Clipper Native 1.0.2", package)
+        self.assertIn('version = "1.0.3"', cargo)
+        self.assertIn("project(ClipperStudio VERSION 1.0.3", cmake)
+        self.assertIn("'version':'1.0.3'", package)
+        self.assertIn("Clipper Native 1.0.3", package)
 
     def test_contextual_help_is_available_on_shared_controls_and_production_rows(self):
         style = (UI / "StudioStyle.js").read_text(encoding="utf-8")
@@ -200,7 +200,8 @@ assert.deepEqual(cancelled, ["job2"]);
         self.assertIn("HoverHandler", label)
         self.assertIn("Включает поиск веб-камеры", style)
         self.assertIn("help:", MAIN)
-        self.assertIn('title: "Clipper · 1.0.2"', MAIN)
+        self.assertIn('title: "Clipper · 1.0.3"', MAIN)
+        self.assertIn('text:"Анализ моментов"', "".join(MAIN.split()))
         for component in ("StudioDialog.qml", "StudioLabel.qml", "StudioCheckBox.qml", "StudioSpinBox.qml"):
             self.assertIn("ui/" + component, cmake)
 

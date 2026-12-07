@@ -164,3 +164,8 @@ Fixed null crop geometry bindings that caused the QML startup gate to fail befor
 ## 1.0.2
 
 Fix camera preview cancellation caused by the inactive second camera dialog receiving another dialog's queue signal. Only the request owner can cancel its late response.
+
+
+## 1.0.3
+
+Fixed grouped Shorts selection: a local result-list variable shadowed the imported scoring function `ranked`, causing `UnboundLocalError` before export. Added a focused regression test to the critical editorial gate. Clarified the separate source-analysis action label; completed Shorts remain listed as vertical export cards when the production job succeeds.

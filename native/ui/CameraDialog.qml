@@ -10,7 +10,6 @@ StudioDialog {
     width: Math.min(900, parent ? parent.width - 40 : 900)
     standardButtons: Dialog.Ok | Dialog.Cancel
 
-    required property string requestOwner
     property int requestSerial: 0
     property bool dialogOpened: false
     property string key: ""
@@ -131,7 +130,7 @@ StudioDialog {
         pollTimer.stop()
         requestSerial += 1
         key = k
-        token = requestOwner + ":" + String(requestSerial) + ":" + Date.now().toString() + ":" + k
+        token = String(requestSerial) + ":" + Date.now().toString() + ":" + k
         jobId = ""
         loading = true
         reading = false
@@ -210,11 +209,10 @@ StudioDialog {
         target: backend
 
         function onCameraQueued(t, id) {
-            // Ignore queue notifications owned by another camera dialog.
-            if (!root.postRequestToken || t !== root.postRequestToken)
-                return
-            root.requestInFlight = false
-            root.postRequestToken = ""
+            if (t === root.postRequestToken) {
+                root.requestInFlight = false
+                root.postRequestToken = ""
+            }
             if (t !== root.token || !root.dialogOpened) {
                 backend.cancelCamera(id)
                 if (root.dialogOpened && root.requestPending)

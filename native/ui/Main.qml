@@ -19,7 +19,7 @@ ApplicationWindow {
     height: 900
     minimumWidth: 960
     minimumHeight: 640
-    title: "Clipper · 1.0.2"
+    title: "Clipper · 1.0.3"
     color: Theme.color("window",backend.lightTheme)
     palette.window: Theme.color("window",backend.lightTheme)
     palette.windowText: Theme.color("text",backend.lightTheme)
@@ -1081,7 +1081,7 @@ ApplicationWindow {
                 Hint{Layout.fillWidth:true;visible:!!jobCard.modelData.production_selection;text:jobCard.modelData.production_selection?String(jobCard.modelData.production_selection.candidate_count||0)+" эпизодов · "+String(jobCard.modelData.production_selection.short_count||0)+" Shorts":""}
                 RowLayout{Layout.fillWidth:true;visible:jobCard.results.length>0;StudioLabel{Layout.fillWidth:true;text:"Файлы · "+jobCard.results.length;font.bold:true}ActionButton{text:"Выбрать Shorts";enabled:win.eligibleShorts(jobCard.results).length>0;onClicked:win.selectJobShorts(jobCard.results)}ActionButton{text:"Сохранить ("+jobCard.selected.length+")";enabled:backend.connected&&!backend.busy&&jobCard.selected.length>0;onClicked:win.saveJobShorts(jobCard.results)}}
                 Repeater{model:jobCard.collapsed?[]:jobCard.results;delegate:ExportCard{Layout.fillWidth:true}}
-                RowLayout{Layout.fillWidth:true;visible:!jobCard.active&&backend.sources.some(s=>s.id===jobCard.modelData.source_id);ActionButton{text:"Моменты";glyph:"search";onClicked:win.sourceAnalysis(backend.sources.find(s=>s.id===jobCard.modelData.source_id))}ActionButton{text:"Новая версия";glyph:"reset";onClicked:win.selectProductionSource(backend.sources.find(s=>s.id===jobCard.modelData.source_id),win.jobOptions(jobCard.modelData))}Item{Layout.fillWidth:true}}
+                RowLayout{Layout.fillWidth:true;visible:!jobCard.active&&backend.sources.some(s=>s.id===jobCard.modelData.source_id);ActionButton{text:"Анализ моментов";glyph:"search";onClicked:win.sourceAnalysis(backend.sources.find(s=>s.id===jobCard.modelData.source_id))}ActionButton{text:"Новая версия";glyph:"reset";onClicked:win.selectProductionSource(backend.sources.find(s=>s.id===jobCard.modelData.source_id),win.jobOptions(jobCard.modelData))}Item{Layout.fillWidth:true}}
                 RowLayout{Layout.fillWidth:true;ActionButton{text:"План";visible:!!jobCard.modelData.production_selection;enabled:backend.connected;onClicked:planDialog.showPlan(jobCard.modelData.id)}ActionButton{text:"Файлы";visible:jobCard.modelData.status==="completed"&&!!jobCard.modelData.output_path;onClicked:backend.openFolder("job",jobCard.modelData.id)}ActionButton{text:"Отменить";visible:jobCard.active;enabled:backend.connected&&!backend.busy;onClicked:backend.cancel(jobCard.modelData.id)}ActionButton{text:"Повторить";visible:["failed","cancelled","interrupted"].includes(jobCard.modelData.status);enabled:backend.connected&&!backend.busy;onClicked:backend.retry(jobCard.modelData.id)}ActionButton{text:"Удалить";visible:!jobCard.active&&["local_auto","remote_auto","segment_batch"].includes(jobCard.modelData.kind);enabled:backend.connected&&!backend.busy;onClicked:{win.deleteJobId=jobCard.modelData.id;deleteJobDialog.open()}}Item{Layout.fillWidth:true}}
             }
         }
@@ -1152,6 +1152,6 @@ ApplicationWindow {
     footer: Rectangle {
         height: 26; color: Theme.color("surface",backend.lightTheme)
         Hint { anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 18; text: backend.notice; width: parent.width - 160; elide: Text.ElideRight; wrapMode: Text.NoWrap }
-        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"1.0.2"}
+        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"1.0.3"}
     }
 }

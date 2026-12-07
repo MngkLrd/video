@@ -6,7 +6,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'AppPayload'))
 from clipper.editorial_signals import attach,score_for
 from clipper.conversation_semantics import classify_heuristic
 from clipper.editorial import normalize_semantic_budget,semantic_shortlist
-from clipper.episode_engine import episode_candidates, select_shorts, build_episode_plan
+from clipper.episode_engine import episode_candidates, select_shorts, group_story_shorts, build_episode_plan
 from clipper.stream_digest import select_digest
 
 def candidate(a,b,text,audio=0.,visual=0.,speech=0.,score=15.):
@@ -57,6 +57,12 @@ class EditorialGate(unittest.TestCase):
         self.assertGreater(rage['signals']['selection']['flags']['conflict'],.5)
         self.assertGreater(mono['signals']['selection']['flags']['monologue'],.5)
         self.assertEqual(len(select_shorts([noise,rage,mono],2,10,60,15,140)),2)
+    def test_grouped_shorts_do_not_shadow_rank_function(self):
+        rage=candidate(10,25,'Какого хрена! Ты не прав, не перебивай меня. Ты серьезно?',audio=.8,speech=.6)
+        mono=candidate(40,85,'Сначала мы обсуждали причины решения. Потому что команда изменила стратегию, пришлось пересмотреть распределение ресурсов. Например, при нехватке времени мы сохранили главное преимущество. Поэтому результат оказался лучше первоначального плана.',speech=.85)
+        selected=group_story_shorts([rage,mono],2,10,60,15,140)
+        self.assertEqual(len(selected),2)
+
     def test_short_emotional_phrase_discovery(self):
         words=[{'start':12.,'end':14.,'text':'Какого хрена!'}]
         self.assertTrue(any(c['signals']['selection']['flags']['rage']>.5 for c in episode_candidates(45,[-35.]*45,words)))
