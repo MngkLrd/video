@@ -19,7 +19,7 @@ ApplicationWindow {
     height: 900
     minimumWidth: 960
     minimumHeight: 640
-    title: "Clipper · 1.0.1"
+    title: "Clipper · 1.0.2"
     color: Theme.color("window",backend.lightTheme)
     palette.window: Theme.color("window",backend.lightTheme)
     palette.windowText: Theme.color("text",backend.lightTheme)
@@ -437,6 +437,7 @@ ApplicationWindow {
     }
     CameraDialog {
         id: productionCamera
+        requestOwner: "production"
         onCropConfirmed: function(key, crop) { win.productionCropKey = key; win.productionCrop = crop; webcam.checked = true }
     }
     FolderDialog { id: folderDialog; title: "Папка записей"; onAccepted: win.folderPath = backend.localFolder(selectedFolder) }
@@ -1151,6 +1152,6 @@ ApplicationWindow {
     footer: Rectangle {
         height: 26; color: Theme.color("surface",backend.lightTheme)
         Hint { anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 18; text: backend.notice; width: parent.width - 160; elide: Text.ElideRight; wrapMode: Text.NoWrap }
-        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"1.0.1"}
+        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"1.0.2"}
     }
 }

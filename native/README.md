@@ -160,3 +160,7 @@ Rebuilt the Native visual system around a premium black/graphite/white palette. 
 ## 1.0.1
 
 Fixed null crop geometry bindings that caused the QML startup gate to fail before packaging. The webcam preview behavior on actual Windows media remains to be verified.
+
+## 1.0.2
+
+Fix camera preview cancellation caused by the inactive second camera dialog receiving another dialog's queue signal. Only the request owner can cancel its late response.

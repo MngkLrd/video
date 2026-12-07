@@ -49,7 +49,11 @@ class MainScreenContracts(unittest.TestCase):
         self.assertIn("propertybooldialogOpened:false", compact)
         self.assertIn("if(!dialogOpened||!token||!requestPending||requestSent||requestInFlight)return", compact)
         self.assertIn('requestPending=falserequestSent=truerequestInFlight=truepostRequestToken=token', compact)
-        self.assertIn('functiononCameraQueued(t,id){if(t===root.postRequestToken){root.requestInFlight=falseroot.postRequestToken=""}', compact)
+        queued = compact.split("functiononCameraQueued(t,id){", 1)[1].split("functiononCameraStatusReady", 1)[0]
+        self.assertIn('if(!root.postRequestToken||t!==root.postRequestToken)returnroot.requestInFlight=falseroot.postRequestToken=""', queued)
+        self.assertLess(queued.index("t!==root.postRequestToken"), queued.index("backend.cancelCamera(id)"))
+        self.assertIn('requestOwner:"production"', "".join(MAIN.split()))
+        self.assertIn('requestOwner:"batch"', "".join((UI / "BatchPage.qml").read_text(encoding="utf-8").split()))
         self.assertIn("if(t!==root.token||!root.dialogOpened){backend.cancelCamera(id)", compact)
         self.assertIn("if(root.dialogOpened&&root.requestPending)Qt.callLater(function(){root.requestFrame()})", compact)
         closed = compact.split("onClosed:{", 1)[1].split("onAccepted:", 1)[0]
@@ -58,6 +62,36 @@ class MainScreenContracts(unittest.TestCase):
         start = compact.split("functionstart(", 1)[1].split("functionpollJob", 1)[0]
         self.assertNotIn("backend.cancelCamera", start)
         self.assertIn("Qt.callLater(function(){root.requestFrame()})", compact)
+
+    def test_camera_queue_broadcast_does_not_cancel_another_dialog(self):
+        import subprocess
+        handler = CAMERA.split("function onCameraQueued(t, id) {", 1)[1].split("function onCameraStatusReady", 1)[0].rsplit("}", 1)[0]
+        script = r"""
+const assert = require("node:assert/strict");
+const cancelled = [];
+const backend = {cancelCamera: id => cancelled.push(id)};
+const Qt = {callLater: () => {}};
+const pollTimer = {start: () => {}};
+const owner = {postRequestToken:"production:1", token:"production:1", dialogOpened:true, requestInFlight:true};
+const other = {postRequestToken:"", token:"", dialogOpened:false, requestInFlight:false};
+const handler = new Function("root", "backend", "Qt", "pollTimer", "t", "id", process.argv[1]);
+const emit = (root,t,id) => handler(root,backend,Qt,pollTimer,t,id);
+emit(other,"production:1","job1");
+emit(owner,"production:1","job1");
+assert.deepEqual(cancelled, []);
+assert.equal(owner.jobId,"job1");
+assert.equal(owner.requestInFlight,false);
+const closed = {postRequestToken:"batch:2", token:"", dialogOpened:false, requestInFlight:true};
+emit(owner,"batch:2","job2");
+emit(closed,"batch:2","job2");
+assert.deepEqual(cancelled, ["job2"]);
+const active = {postRequestToken:"batch:3",token:"batch:3",dialogOpened:true,requestInFlight:true};
+emit(active,"production:1","job1");
+assert.equal(active.requestInFlight,true);
+assert.equal(active.postRequestToken,"batch:3");
+assert.deepEqual(cancelled, ["job2"]);
+"""
+        subprocess.run(["node", "-e", script, handler], check=True)
 
     def test_webcam_preview_uses_main_style_status_polling(self):
         compact = "".join(CAMERA.split())
@@ -139,14 +173,14 @@ class MainScreenContracts(unittest.TestCase):
         self.assertIn("pageFadeTimer", main)
         self.assertIn("Behavior on opacity", main)
 
-    def test_native_product_version_is_semver_1_0_1(self):
+    def test_native_product_version_is_semver_1_0_2(self):
         cargo = (ROOT / "native/Cargo.toml").read_text(encoding="utf-8")
         cmake = (ROOT / "native/CMakeLists.txt").read_text(encoding="utf-8")
         package = (ROOT / "native/package_windows.py").read_text(encoding="utf-8")
-        self.assertIn('version = "1.0.1"', cargo)
-        self.assertIn("project(ClipperStudio VERSION 1.0.1", cmake)
-        self.assertIn("'version':'1.0.1'", package)
-        self.assertIn("Clipper Native 1.0.1", package)
+        self.assertIn('version = "1.0.2"', cargo)
+        self.assertIn("project(ClipperStudio VERSION 1.0.2", cmake)
+        self.assertIn("'version':'1.0.2'", package)
+        self.assertIn("Clipper Native 1.0.2", package)
 
     def test_contextual_help_is_available_on_shared_controls_and_production_rows(self):
         style = (UI / "StudioStyle.js").read_text(encoding="utf-8")
@@ -166,7 +200,7 @@ class MainScreenContracts(unittest.TestCase):
         self.assertIn("HoverHandler", label)
         self.assertIn("Включает поиск веб-камеры", style)
         self.assertIn("help:", MAIN)
-        self.assertIn('title: "Clipper · 1.0.1"', MAIN)
+        self.assertIn('title: "Clipper · 1.0.2"', MAIN)
         for component in ("StudioDialog.qml", "StudioLabel.qml", "StudioCheckBox.qml", "StudioSpinBox.qml"):
             self.assertIn("ui/" + component, cmake)
 
