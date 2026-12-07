@@ -1,4 +1,4 @@
-# Clipper Native — 1.0.0
+# Clipper Native — 1.0.1
 
 Restores production source/output cards, duration presets, job filters, results actions, editor media browser and tool tabs, expanded timeline controls, source in/out trim, real highlight browser, drag-to-track and a full AI component dashboard. Native loopback HTTP bypasses system proxies and records diagnostics. Restores global adjustment/effects tracks with static masks, including native draft preview and existing FFmpeg export. Full feature parity and exact mask-keyframe preview are not claimed.
 
@@ -156,3 +156,7 @@ Focused tests cover queued/running replacement, preservation of ordinary Smart R
 ## 1.0.0 — monochrome studio redesign
 
 Rebuilt the Native visual system around a premium black/graphite/white palette. The workspace shell, production, editor, AI, analysis, batch, Live Scout, settings, subtitle tools and shared controls use consistent monochrome surfaces, typography, spacing, focus/hover/disabled states and restrained transitions. Added fade between workspace pages, animated control feedback and modal/popup transitions. Timeline media data keeps high-contrast semantic colors: graphite video, violet/pink audio, orange effects, yellow subtitle markers and red censorship intervals; waveform and peak meters use matching signal colors. These saturated colors are reserved for media information, not primary navigation or buttons. Existing editing, production and AI logic is retained. Visual QA still requires review of generated Windows screenshots and real-user interaction.
+
+## 1.0.1
+
+Fixed null crop geometry bindings that caused the QML startup gate to fail before packaging. The webcam preview behavior on actual Windows media remains to be verified.

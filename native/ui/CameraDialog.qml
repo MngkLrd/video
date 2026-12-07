@@ -404,10 +404,10 @@ StudioDialog {
 
                 Rectangle {
                     visible: root.valid(root.crop) && image.status === Image.Ready
-                    x: (image.width - image.paintedWidth) / 2 + root.crop.x * image.paintedWidth
-                    y: (image.height - image.paintedHeight) / 2 + root.crop.y * image.paintedHeight
-                    width: root.crop.w * image.paintedWidth
-                    height: root.crop.h * image.paintedHeight
+                    x: root.valid(root.crop) ? (image.width - image.paintedWidth) / 2 + root.crop.x * image.paintedWidth : 0
+                    y: root.valid(root.crop) ? (image.height - image.paintedHeight) / 2 + root.crop.y * image.paintedHeight : 0
+                    width: root.valid(root.crop) ? root.crop.w * image.paintedWidth : 0
+                    height: root.valid(root.crop) ? root.crop.h * image.paintedHeight : 0
                     color: "#3383b6ff"
                     border.width: 2
                     border.color: Theme.color("accent", backend.lightTheme)

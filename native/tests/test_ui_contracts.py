@@ -88,6 +88,10 @@ class MainScreenContracts(unittest.TestCase):
         self.assertIn(r'twitch\.tv\/videos\/(\d+)', MAIN)
         self.assertIn('returnmatch?"vod:"+match[1]:""', main_compact)
 
+    def test_empty_webcam_crop_has_safe_geometry(self):
+        for property_name in ("x", "y", "width", "height"):
+            self.assertRegex(CAMERA, rf"(?m)^\s*{property_name}: root\.valid\(root\.crop\) \?.* : 0$")
+
     def test_camera_validator_object_binding_is_valid_qml(self):
         compact = "".join(CAMERA.split())
         self.assertNotIn('locale:"C"};help:', compact)
@@ -135,14 +139,14 @@ class MainScreenContracts(unittest.TestCase):
         self.assertIn("pageFadeTimer", main)
         self.assertIn("Behavior on opacity", main)
 
-    def test_native_product_version_is_semver_1_0_0(self):
+    def test_native_product_version_is_semver_1_0_1(self):
         cargo = (ROOT / "native/Cargo.toml").read_text(encoding="utf-8")
         cmake = (ROOT / "native/CMakeLists.txt").read_text(encoding="utf-8")
         package = (ROOT / "native/package_windows.py").read_text(encoding="utf-8")
-        self.assertIn('version = "1.0.0"', cargo)
-        self.assertIn("project(ClipperStudio VERSION 1.0.0", cmake)
-        self.assertIn("'version':'1.0.0'", package)
-        self.assertIn("Clipper Native 1.0.0", package)
+        self.assertIn('version = "1.0.1"', cargo)
+        self.assertIn("project(ClipperStudio VERSION 1.0.1", cmake)
+        self.assertIn("'version':'1.0.1'", package)
+        self.assertIn("Clipper Native 1.0.1", package)
 
     def test_contextual_help_is_available_on_shared_controls_and_production_rows(self):
         style = (UI / "StudioStyle.js").read_text(encoding="utf-8")
@@ -162,7 +166,7 @@ class MainScreenContracts(unittest.TestCase):
         self.assertIn("HoverHandler", label)
         self.assertIn("Включает поиск веб-камеры", style)
         self.assertIn("help:", MAIN)
-        self.assertIn('title: "Clipper · 1.0.0"', MAIN)
+        self.assertIn('title: "Clipper · 1.0.1"', MAIN)
         for component in ("StudioDialog.qml", "StudioLabel.qml", "StudioCheckBox.qml", "StudioSpinBox.qml"):
             self.assertIn("ui/" + component, cmake)
 

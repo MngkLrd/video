@@ -62,7 +62,7 @@ Rectangle {
                 StudioButton{text:"Данные и логи";enabled:backend.connected;onClicked:backend.openFolder("data","")}
             }
             StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Нативный редактор использует отдельный локальный черновик. Старый WebView-редактор не изменён. Последние параметры AI-нарезки сохраняются отдельно от глобальных настроек.";color:(Theme.color("muted",backend.lightTheme))}
-            StudioLabel{text:"Clipper Native · 0.50.0 Alpha 8.5";color:(Theme.color("muted",backend.lightTheme))}
+            StudioLabel{text:"Clipper Native · 1.0.1";color:(Theme.color("muted",backend.lightTheme))}
         }
     }
 }
