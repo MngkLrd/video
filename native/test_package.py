@@ -42,7 +42,7 @@ with tempfile.TemporaryDirectory(prefix='native-qa-') as temp:
     project={'fps':{'num':30,'den':1},'aspect':'16:9','framing':'contain','quality':'fast',
              'duration_ticks':frame_count*4000,'duration_frames':frame_count,
              'tracks':[{'id':'video-1','type':'video','clips':[clip]}]}
-    command=build_project_command(project,{'fixture':project_src},project_out,{'fixture':{'audio':False}})
+    command=build_project_command(project,{'fixture':project_src},project_out,{'fixture':{'audio':False}},ffmpeg=str(ff))
     subprocess.run(command,env=env,check=True,timeout=90,capture_output=True)
     project_meta=json.loads(subprocess.check_output(
         [str(probe),'-v','error','-select_streams','v:0','-count_frames',
