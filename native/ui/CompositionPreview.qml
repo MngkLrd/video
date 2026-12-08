@@ -12,6 +12,7 @@ Item {
     property double playOrigin: 0
     property var transitions:({incoming:{},hold:{},outgoing:{}})
     function rebuild(){transitions=PreviewMath.transitionPlan(timeline.tracks,timeline.fpsValue,timeline.autoTransitions,id=>timeline.source(id))}
+    function stop(){playing=false;backend.stopDsp()}
     property var layerKeys: []
     property var layerData: ({})
     property int activeCount: 0

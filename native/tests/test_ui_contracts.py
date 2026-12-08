@@ -225,6 +225,12 @@ assert.deepEqual(cancelled, ["job2"]);
         self.assertIn('text:"Приглушение·"+root.censorRanges.length', compact)
         self.assertIn('help:"Приглушитьисходныйзвукна0,2с·Ctrl+B"', compact)
 
+    def test_composition_preview_stop_resets_playback_and_dsp(self):
+        composition = (UI / "CompositionPreview.qml").read_text(encoding="utf-8")
+        compact = "".join(composition.split())
+        self.assertIn("functionstop(){playing=false;backend.stopDsp()}", compact)
+        self.assertIn("root.stop()", compact)
+
     def test_source_preview_advances_timeline_playhead(self):
         compact = "".join(MAIN.split())
         self.assertIn("functionsyncSourcePlayback(positionMs)", compact)
