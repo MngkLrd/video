@@ -1,4 +1,4 @@
-# Clipper Native — 1.0.8
+# Clipper Native — 1.0.9
 
 Restores production source/output cards, duration presets, job filters, results actions, editor media browser and tool tabs, expanded timeline controls, source in/out trim, real highlight browser, drag-to-track and a full AI component dashboard. Native loopback HTTP bypasses system proxies and records diagnostics. Restores global adjustment/effects tracks with static masks, including native draft preview and existing FFmpeg export. Full feature parity and exact mask-keyframe preview are not claimed.
 
@@ -204,3 +204,11 @@ Restored result thumbnails on the production home screen. Native export cards no
 - Для автоматического производства Shorts режим кадрирования по умолчанию — «Вписать»: весь исходный кадр остаётся видимым, свободные области заполняются размытым фоном. «Заполнить» остаётся доступным для ручного выбора и обрезает края.
 - Быстрые пресеты игровых и разговорных Shorts также используют «Вписать». Явно сохранённая пользовательская настройка кадрирования не перезаписывается.
 - Добавлены целевые регрессионные проверки для генерации более 20 Shorts, согласованности лимита и режима contain.
+
+
+## 1.0.9 — предпросмотр проекта и точность кадров
+
+- Исправлено воспроизведение проекта: кнопка теперь запускает и останавливает таймер предпросмотра, а часы воспроизведения перезапускаются при старте. Соотношение сторон предпросмотра берётся из настроек проекта.
+- Рендер монтажной последовательности теперь выравнивает каждый клип и итоговый файл по точному числу кадров проекта. Если исходный поток заканчивается на пару кадров раньше заявленной длительности, последние кадры удерживаются, а итоговый CFR-файл ограничивается точным количеством кадров.
+- Карточки файлов увеличены по высоте, чтобы строка действий полностью помещалась внутри карточки.
+- В пакетный контроль качества добавлен реальный FFmpeg-тест: исходник на 993 кадра должен дать проектный экспорт на 995 кадров.

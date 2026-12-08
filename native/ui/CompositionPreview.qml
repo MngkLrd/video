@@ -10,9 +10,18 @@ Item {
     property bool active: false
     property bool playing: false
     property double playOrigin: 0
+    readonly property real ratio: timeline.aspect === "9:16" ? 9/16 : timeline.aspect === "1:1" ? 1 : 16/9
     property var transitions:({incoming:{},hold:{},outgoing:{}})
     function rebuild(){transitions=PreviewMath.transitionPlan(timeline.tracks,timeline.fpsValue,timeline.autoTransitions,id=>timeline.source(id))}
     function stop(){playing=false;backend.stopDsp()}
+    function toggle(){
+        if(playing){stop();return}
+        if(!active||timeline.duration<=0)return
+        if(timeline.cursor>=timeline.duration-1/timeline.fpsValue)timeline.cursor=0
+        playOrigin=timeline.cursor
+        backend.restartPreviewClock()
+        playing=true
+    }
     property var layerKeys: []
     property var layerData: ({})
     property int activeCount: 0
@@ -77,7 +86,7 @@ Item {
         interval:Math.max(16,Math.floor(1000/root.timeline.fpsValue));repeat:true;running:root.active&&root.playing
         onTriggered:{
             let t=root.playOrigin+backend.previewClockSeconds()
-            if(t>=root.timeline.duration){root.timeline.cursor=root.timeline.duration;root.stop()}else root.timeline.cursor=Math.floor(t*root.timeline.fpsValue)/root.timeline.fpsValue
+            if(t>=root.timeline.duration){root.timeline.cursor=root.timeline.frame(Math.max(0,root.timeline.duration-1/root.timeline.fpsValue));root.stop()}else root.timeline.cursor=root.timeline.frame(t)
         }
     }
     Repeater {

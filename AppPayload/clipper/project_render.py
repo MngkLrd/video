@@ -155,6 +155,9 @@ def build_project_command(project: dict, source_paths: dict[str, Path], output: 
     fps = _fps_text(project)
     width, height = {'9:16': (720, 1280), '16:9': (1280, 720), '1:1': (720, 720)}[project['aspect']]
     duration = ticks_to_seconds(project['duration_ticks'])
+    fps_num=int(project['fps']['num']);fps_den=int(project['fps']['den'])
+    frame_duration=fps_den/fps_num
+    total_frames=int(project.get('duration_frames') or max(1,round(duration/frame_duration)))
     tracks = project['tracks']
     video_entries = []
     audio_entries = []
@@ -239,6 +242,7 @@ def build_project_command(project: dict, source_paths: dict[str, Path], output: 
         source_in = float(clip['source_in']) - offsets[input_key(clip)]
         source_out = float(clip['source_out']) - offsets[input_key(clip)]
         clip_duration = float(clip['duration'])
+        clip_frames=int(clip.get('duration_frames') or max(1,round(clip_duration/frame_duration)))
         start = float(clip['timeline_start'])
         scale = float(clip.get('scale', 1.0))
         px = float(clip.get('position_x', 0.0))
@@ -246,7 +250,7 @@ def build_project_command(project: dict, source_paths: dict[str, Path], output: 
         mirror = ',hflip' if clip.get('mirror') else ''
         framing = clip.get('framing') or project['framing']
         raw = f'vraw_{order}'
-        filters.append(f'[{source_label}]trim=start={source_in:.8f}:end={source_out:.8f},setpts=PTS-STARTPTS,fps={fps},trim=duration={clip_duration:.8f},setpts=PTS-STARTPTS[{raw}]')
+        filters.append(f'[{source_label}]trim=start={source_in:.8f}:end={source_out:.8f},setpts=PTS-STARTPTS,fps={fps},tpad=stop_mode=clone:stop_duration={2*frame_duration:.8f},trim=end_frame={clip_frames},setpts=PTS-STARTPTS[{raw}]')
         current = raw
         webcam=clip.get('webcam') or {}
         cam_label=None
@@ -363,7 +367,7 @@ def build_project_command(project: dict, source_paths: dict[str, Path], output: 
         filt=subtitle_filter(subtitles_file,width,height,opts.get('style','clean'),opts.get('position','bottom'),opts.get('size',100),font_directory=font_directory)
         filters.append(f"[{current_base}]{filt}[captioned]")
         current_base='captioned'
-    filters.append(f'[{current_base}]fps={fps},format=yuv420p,setsar=1[vout]')
+    filters.append(f'[{current_base}]fps={fps},tpad=stop_mode=clone:stop_duration={2*frame_duration:.8f},trim=end_frame={total_frames},setpts=PTS-STARTPTS,format=yuv420p,setsar=1[vout]')
 
     audio_outputs = []
     audio_range = project_audio_range(project, source_meta)
@@ -399,7 +403,7 @@ def build_project_command(project: dict, source_paths: dict[str, Path], output: 
     else:
         command += ['-an']
     preset, crf = {'fast': ('veryfast', '24'), 'balanced': ('veryfast', '21'), 'high': ('slow', '18')}[project['quality']]
-    command += ['-t', f'{duration:.8f}', '-r', fps, '-fps_mode', 'cfr',
+    command += ['-t', f'{duration:.8f}', '-r', fps, '-fps_mode', 'cfr', '-frames:v', str(total_frames),
                 '-c:v', 'libx264', '-preset', preset, '-crf', crf, '-threads', '3',
                 '-pix_fmt', 'yuv420p', '-video_track_timescale', '120000', '-movflags', '+faststart',
                 '-progress', 'pipe:1', '-nostats', str(output)]

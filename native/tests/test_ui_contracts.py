@@ -254,7 +254,7 @@ assert.deepEqual(cancelled, ["job2"]);
         jobs = (ROOT / "AppPayload/clipper/jobs.py").read_text(encoding="utf-8")
         episodes = (ROOT / "AppPayload/clipper/episode_engine.py").read_text(encoding="utf-8")
         self.assertIn("StudioSpinBox{id:count;from:1;to:200;value:5;editable:true", compact)
-        self.assertIn('model:["Заполнить","Вписатьцелом·размытыйфон"];currentIndex:1', compact)
+        self.assertIn('model:["Заполнить","Вписать(размытыйфон)"];currentIndex:1', compact)
         self.assertIn('short_framing:shortFraming.currentIndex?"contain":"crop"', compact)
         self.assertIn("framing=obj.get('short_framing','contain')", "".join(production.split()))
         self.assertIn("_int(obj,'short_count',5,1,MAX_SHORTS)", "".join(production.split()))
@@ -262,14 +262,32 @@ assert.deepEqual(cancelled, ["job2"]);
         self.assertIn("0<=count<=MAX_SHORTS", "".join(episodes.split()))
         self.assertIn("min(MAX_SHORTS,max(count*2,count))", "".join(episodes.split()))
 
-    def test_native_product_version_is_semver_1_0_8(self):
+    def test_composition_preview_can_play_project(self):
+        composition = (UI / "CompositionPreview.qml").read_text(encoding="utf-8")
+        compact = "".join(composition.split())
+        self.assertIn('functiontoggle(){if(playing){stop();return}', compact)
+        self.assertIn("backend.restartPreviewClock()", compact)
+        self.assertIn('readonlypropertyrealratio:timeline.aspect==="9:16"?9/16:timeline.aspect==="1:1"?1:16/9', compact)
+
+    def test_export_result_card_keeps_action_buttons_inside(self):
+        compact = "".join(MAIN.split())
+        self.assertIn("implicitHeight:136;height:implicitHeight", compact)
+
+    def test_project_renderer_outputs_the_exact_project_frame_count(self):
+        render = (ROOT / "AppPayload/clipper/project_render.py").read_text(encoding="utf-8")
+        compact = "".join(render.split())
+        self.assertIn("tpad=stop_mode=clone:stop_duration={2*frame_duration:.8f},trim=end_frame={clip_frames}", compact)
+        self.assertIn("trim=end_frame={total_frames}", compact)
+        self.assertIn("'-frames:v',str(total_frames)", compact)
+
+    def test_native_product_version_is_semver_1_0_9(self):
         cargo = (ROOT / "native/Cargo.toml").read_text(encoding="utf-8")
         cmake = (ROOT / "native/CMakeLists.txt").read_text(encoding="utf-8")
         package = (ROOT / "native/package_windows.py").read_text(encoding="utf-8")
-        self.assertIn('version = "1.0.8"', cargo)
-        self.assertIn("project(ClipperStudio VERSION 1.0.8", cmake)
-        self.assertIn("'version':'1.0.8'", package)
-        self.assertIn("Clipper Native 1.0.8", package)
+        self.assertIn('version = "1.0.9"', cargo)
+        self.assertIn("project(ClipperStudio VERSION 1.0.9", cmake)
+        self.assertIn("'version':'1.0.9'", package)
+        self.assertIn("Clipper Native 1.0.9", package)
 
     def test_contextual_help_is_available_on_shared_controls_and_production_rows(self):
         style = (UI / "StudioStyle.js").read_text(encoding="utf-8")
@@ -289,7 +307,7 @@ assert.deepEqual(cancelled, ["job2"]);
         self.assertIn("HoverHandler", label)
         self.assertIn("Включает поиск веб-камеры", style)
         self.assertIn("help:", MAIN)
-        self.assertIn('title: "Clipper · 1.0.8"', MAIN)
+        self.assertIn('title: "Clipper · 1.0.9"', MAIN)
         self.assertIn('text:"Анализмоментов"', "".join(MAIN.split()))
         for component in ("StudioDialog.qml", "StudioLabel.qml", "StudioCheckBox.qml", "StudioSpinBox.qml"):
             self.assertIn("ui/" + component, cmake)

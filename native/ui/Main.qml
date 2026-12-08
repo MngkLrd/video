@@ -19,7 +19,7 @@ ApplicationWindow {
     height: 900
     minimumWidth: 960
     minimumHeight: 640
-    title: "Clipper · 1.0.8"
+    title: "Clipper · 1.0.9"
     color: Theme.color("window",backend.lightTheme)
     palette.window: Theme.color("window",backend.lightTheme)
     palette.windowText: Theme.color("text",backend.lightTheme)
@@ -659,9 +659,9 @@ ApplicationWindow {
                                 StudioCombo { id: focus; Layout.fillWidth: true; model: ["Речь", "Речь + игровые коллы"] }
                             }
                             Hint{text:"Кадрирование длинного видео";visible:output.currentIndex!==0}
-                            StudioCombo {id:longFraming;Layout.fillWidth:true;visible:output.currentIndex!==0;model:["Вписать целиком · размытый фон","Заполнить"]}
+                            StudioCombo {id:longFraming;Layout.fillWidth:true;visible:output.currentIndex!==0;model:["Вписать (размытый фон)","Заполнить"]}
                             Hint{text:"Кадрирование Shorts";visible:output.currentIndex!==1}
-                            StudioCombo {id:shortFraming;Layout.fillWidth:true;visible:output.currentIndex!==1;model:["Заполнить","Вписать целиком · размытый фон"];currentIndex:1;help:"Вписать сохраняет весь исходный кадр и заполняет свободные области размытым фоном. Заполнить обрезает края."}
+                            StudioCombo {id:shortFraming;Layout.fillWidth:true;visible:output.currentIndex!==1;model:["Заполнить","Вписать (размытый фон)"];currentIndex:1;help:"Вписать сохраняет весь исходный кадр и заполняет свободные области размытым фоном. Заполнить обрезает края."}
                             RowLayout{Layout.fillWidth:true;StudioCheckBox{id:mirror;text:"Отзеркалить"}StudioCheckBox{id:gray;text:"Серый эффект"}StudioSpinBox{id:grayStrength;from:1;to:100;value:20;editable:true;visible:gray.checked}Hint{visible:gray.checked;text:"×0,1%"}}
                             Rectangle{Layout.fillWidth:true;height:1;color:win.borderColor}
                             SectionTitle{number:"3";heading:"Поиск моментов";description:"Скорость и глубина анализа"}
@@ -1104,7 +1104,7 @@ ApplicationWindow {
     component ExportCard: Rectangle {
         id:resultCard
         required property var modelData
-        implicitHeight:112;height:implicitHeight;radius:7;color:backend.lightTheme?"#ffffff":"#282d34";border.color:win.borderColor
+        implicitHeight:136;height:implicitHeight;radius:7;color:backend.lightTheme?"#ffffff":"#282d34";border.color:win.borderColor
         ColumnLayout{anchors.fill:parent;anchors.margins:8;spacing:4
             RowLayout{Layout.fillWidth:true;Layout.fillHeight:true;spacing:8
                 Rectangle{
@@ -1174,6 +1174,6 @@ ApplicationWindow {
     footer: Rectangle {
         height: 26; color: Theme.color("surface",backend.lightTheme)
         Hint { anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 18; text: backend.notice; width: parent.width - 160; elide: Text.ElideRight; wrapMode: Text.NoWrap }
-        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"1.0.6"}
+        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"1.0.9"}
     }
 }
