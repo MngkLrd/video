@@ -1213,6 +1213,9 @@ def make_handler(app: Application):
                     source_id=str(obj.get('source_id',''))
                     if not app.repo.get('sources',source_id):raise ValueError('Источник не найден.')
                     if obj.get('speech_action','captions') not in {'captions','censor'}:raise ValueError('Неизвестная операция распознавания.')
+                    language=obj.get('language','auto')
+                    if language not in {'auto','ru','en','uk','de','es','fr'}:raise ValueError('Неподдерживаемый язык распознавания.')
+                    obj['language']=language
                     raw=obj.get('project')
                     if not isinstance(raw,dict):raise ValueError('Нет монтажного проекта.')
                     from .project_render import audible_project_clips

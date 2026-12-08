@@ -406,6 +406,18 @@ def validate_project(raw: dict, sources: dict[str, dict], default_source_id: str
     if style not in {'clean','bold','boxed'}:style='clean'
     from .caption_design import normalize_design
     design=normalize_design(subtitles.get('design'),style=style,position=subtitles.get('position','bottom'),size=subtitles.get('size',100))
+    raw_text_overlays=raw.get('text_overlays') or []
+    if not isinstance(raw_text_overlays,list) or len(raw_text_overlays)>200:
+        raise ValueError('Проект может содержать не более 200 текстовых надписей.')
+    text_overlays=[];text_ids=set()
+    for index,item in enumerate(raw_text_overlays):
+        if not isinstance(item,dict):raise ValueError('Некорректная текстовая надпись.')
+        rows=validate_subtitle_cues([item],ticks_to_seconds(max_end))
+        if not rows:continue
+        text_id=str(item.get('id') or f'text-{index+1}')[:64]
+        if not text_id or text_id in text_ids:raise ValueError('ID текстовых надписей должны быть уникальными.')
+        text_ids.add(text_id)
+        text_overlays.append({'id':text_id,**rows[0],'design':normalize_design(item.get('design') or {'style':'bold','position':'center'})})
     from .profanity import normalize_mute_ranges
     muting=normalize_mute_ranges(raw.get('censor_ranges',[]),ticks_to_seconds(max_end))
     from .project_transitions import auto_transition_options,automatic_transitions
@@ -415,6 +427,7 @@ def validate_project(raw: dict, sources: dict[str, dict], default_source_id: str
         'auto_transitions':auto,
         'censor_ranges':muting,
         'subtitles': {'cues':cues,'style':design['style'],'position':design['position'],'size':design['size'],'design':design,'censor_text':bool(subtitles.get('censor_text',False))},
+        'text_overlays':text_overlays,
         'version': PROJECT_VERSION,
         'timebase': TIMEBASE,
         'fps': {'num': fps[0], 'den': fps[1], 'label': fps_label(fps)},

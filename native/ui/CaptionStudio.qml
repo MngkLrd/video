@@ -8,6 +8,10 @@ ScrollView {
     id:root
     required property var timeline
     readonly property var design:timeline.subtitles.design||({})
+    readonly property var whisperModels:backend.components.whisper_models||[]
+    readonly property string recommendedWhisper:whisperModels.includes("medium")?"medium":whisperModels.includes("small")?"small":whisperModels.includes("base")?"base":"tiny"
+    property string selectedWhisper:""
+    function whisperHelp(name){return ({tiny:"Tiny · 39 млн параметров · 75 МБ. Быстрее, но чаще ошибается.",base:"Base · 74 млн · 145 МБ. Минимальная рабочая точность.",small:"Small · 244 млн · 484 МБ. Баланс скорости и качества.",medium:"Medium · 769 млн · 1,53 ГБ. Точнее на сложной речи, но заметно медленнее."})[name]||""}
     property int editIndex:-1
     property string cueSearch:""
     readonly property var filteredCues:(timeline.subtitles.cues||[]).map((c,i)=>({cue:c,index:i})).filter(r=>String(r.cue.text||"").toLowerCase().includes(cueSearch.trim().toLowerCase()))
@@ -58,12 +62,17 @@ ScrollView {
     ColumnLayout {
         width:parent.width;spacing:7
         StudioLabel{text:"Субтитры";font.bold:true;font.pixelSize:17}
-        StudioCombo {id:whisper;Layout.fillWidth:true;model:["tiny","base","small","medium"];currentIndex:1}
+        StudioCombo {id:whisper;Layout.fillWidth:true;model:["tiny","base","small","medium"];currentIndex:Math.max(0,["tiny","base","small","medium"].indexOf(root.selectedWhisper||root.recommendedWhisper));help:root.whisperHelp(currentText);onActivated:root.selectedWhisper=currentText}
+        StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:root.whisperHelp(whisper.currentText);color:(Theme.color("muted",backend.lightTheme))}
         RowLayout{
-            StudioButton {text:"Распознать";enabled:backend.connected&&!root.timeline.speechToken&&root.timeline.duration>0;onClicked:root.timeline.requestSpeech("captions",whisper.currentText)}
-            StudioButton {text:"Автоцензура";enabled:backend.connected&&!root.timeline.speechToken&&root.timeline.duration>0;onClicked:root.timeline.requestSpeech("censor",whisper.currentText)}
+            StudioButton {text:root.whisperModels.includes(whisper.currentText)?"Модель установлена":"Скачать "+whisper.currentText;enabled:backend.connected&&!backend.busy&&!root.whisperModels.includes(whisper.currentText);onClicked:backend.installComponent("whisper",whisper.currentText)}
+            StudioCombo{id:language;Layout.fillWidth:true;model:["Авто","Русский","English","Українська"];help:"Если язык речи известен, укажите его вручную: это уменьшает ошибки определения языка."}
         }
-        StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:root.timeline.speechStatus||"Whisper анализирует аудиомикс проекта.";color:(Theme.color("muted",backend.lightTheme))}
+        RowLayout{
+            StudioButton {text:"Создать субтитры";enabled:backend.connected&&!root.timeline.speechToken&&root.timeline.duration>0&&root.whisperModels.includes(whisper.currentText);onClicked:root.timeline.requestSpeech("captions",whisper.currentText,["auto","ru","en","uk"][language.currentIndex])}
+            StudioButton {text:"Автоцензура";enabled:backend.connected&&!root.timeline.speechToken&&root.timeline.duration>0&&root.whisperModels.includes(whisper.currentText);onClicked:root.timeline.requestSpeech("censor",whisper.currentText,["auto","ru","en","uk"][language.currentIndex])}
+        }
+        StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:root.timeline.speechStatus||"Автоматически распознаёт речь на всех активных аудиодорожках проекта.";color:(Theme.color("muted",backend.lightTheme))}
         StudioButton {text:"Отменить анализ";visible:!!root.timeline.speechJob;onClicked:backend.cancel(root.timeline.speechJob)}
         RowLayout{
             StudioButton {text:"Импорт SRT";enabled:root.timeline.duration>0;onClicked:(root.timeline.subtitles.cues||[]).length?replaceSrt.open():srtImport.open()}

@@ -59,7 +59,7 @@ def production_options(obj, *, remote=False, audio=True, deps=None, text_availab
     if encoder not in PREFERENCES:raise ValueError('Неизвестный кодировщик.')
     from .components import cached_whisper_models
     cached=cached_whisper_models()
-    model = obj.get('whisper_model') or next((x for x in ('base','small','tiny','medium') if x in cached),'base')
+    model = obj.get('whisper_model') or next((x for x in ('medium','small','base','tiny') if x in cached),'base')
     if model not in {'tiny', 'base', 'small', 'medium'}:
         raise ValueError('Неизвестная модель распознавания.')
     from .components import installed_ollama_models

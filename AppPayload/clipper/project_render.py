@@ -145,7 +145,7 @@ def project_audio_range(project: dict, source_meta: dict[str, dict]) -> tuple[fl
     return min(a for a,_ in intervals),max(b for _,b in intervals)
 
 def build_project_command(project: dict, source_paths: dict[str, Path], output: Path,
-                          source_meta: dict[str, dict], *, ffmpeg: str = 'ffmpeg', subtitles_file: Path | None = None, censor_file: Path | None = None, font_directory: Path | None = None) -> list[str]:
+                          source_meta: dict[str, dict], *, ffmpeg: str = 'ffmpeg', subtitles_file: Path | None = None, text_overlay_files: list[dict] | None = None, censor_file: Path | None = None, font_directory: Path | None = None) -> list[str]:
     """Build a real multi-input/multi-track render graph.
 
     Video tracks are composited bottom-to-top. Audio clips are mixed at their
@@ -367,6 +367,15 @@ def build_project_command(project: dict, source_paths: dict[str, Path], output: 
         filt=subtitle_filter(subtitles_file,width,height,opts.get('style','clean'),opts.get('position','bottom'),opts.get('size',100),font_directory=font_directory)
         filters.append(f"[{current_base}]{filt}[captioned]")
         current_base='captioned'
+    if text_overlay_files:
+        from .creator_tools import subtitle_filter
+        for index,item in enumerate(text_overlay_files):
+            path=item['path'] if isinstance(item,dict) else item
+            fonts=item.get('font_directory') if isinstance(item,dict) else font_directory
+            filt=subtitle_filter(path,width,height,font_directory=fonts)
+            label=f'textoverlay{index}'
+            filters.append(f"[{current_base}]{filt}[{label}]")
+            current_base=label
     filters.append(f'[{current_base}]fps={fps},tpad=stop_mode=clone:stop_duration={2*frame_duration:.8f},trim=end_frame={total_frames},setpts=PTS-STARTPTS,format=yuv420p,setsar=1[vout]')
 
     audio_outputs = []

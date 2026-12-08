@@ -23,6 +23,7 @@ Item {
     function compatibility(whisper,models){return whisper&&models.length?"Whisper + Qwen: речь, субтитры и смысловой отбор.":whisper?"Whisper: речь и субтитры. Qwen не обязателен.":models.length?"Qwen доступен; для распознавания речи нужен Whisper.":"Поиск по звуку и кадрам доступен без моделей."}
     function phaseLabel(phase){return ({idle:"Ожидает",checking:"Проверка",running:"Установка",completed:"Готово",failed:"Ошибка"})[phase]||"Не проверено"}
     function progressKnown(v){return v!==null&&v!==undefined&&v!==""&&Number.isFinite(Number(v))}
+    function whisperHelp(name){return ({tiny:"39 млн параметров · около 75 МБ. Самая быстрая, но чаще ошибается на шумной речи.",base:"74 млн · около 145 МБ. Лёгкая модель, но заметно уступает small и medium.",small:"244 млн · около 484 МБ. Хороший баланс точности и скорости.",medium:"769 млн · около 1,53 ГБ. Наиболее точная из доступных здесь, но требует больше памяти и времени.",all:"Комплект Tiny + Base + Small. Medium скачивается отдельно."})[name]||""}
     function diagnostic(){return ["Clipper AI",phaseLabel(comp.phase),comp.current||"",comp.model||"",comp.message||"",comp.poll_error||"","Whisper: "+whisperModels.join(", "),"Qwen: "+installedQwen.join(", "),"Ollama: "+(comp.ollama_installed?"установлена":"не подтверждена"),"FFmpeg: "+String(deps.ffmpeg),"FFprobe: "+String(deps.ffprobe),"OpenCV: "+String(deps.opencv),"Chromium: "+String(browser.chromium_installed),"",...(comp.log||[])].join("\n")}
     function retry(){if(!ready||comp.phase!=="failed")return;let kind=comp.current,name=comp.model||"";if(kind==="check"||["whisper","qwen","opencv","browser"].includes(kind))backend.installComponent(kind,name)}
 
@@ -65,11 +66,12 @@ Item {
                 Card{
                     heading:"Faster Whisper";detail:"Распознавание речи, субтитры и границы эпизодов.";Layout.alignment:Qt.AlignTop
                     Hint{text:deps.faster_whisper===true?"Движок установлен":deps.faster_whisper===false?"Движок не установлен":"Статус не получен";color:deps.faster_whisper===true?(Theme.color("success",backend.lightTheme)):root.muted}
-                    StudioCombo {id:wh;Layout.fillWidth:true;model:["tiny","base","small","medium","all"];currentIndex:1}
+                    StudioCombo {id:wh;Layout.fillWidth:true;model:["tiny","base","small","medium","all"];currentIndex:root.whisperModels.includes("medium")?3:root.whisperModels.includes("small")?2:root.whisperModels.includes("base")?1:0;help:root.whisperHelp(currentText)}
                     RowLayout{Layout.fillWidth:true;Action{Layout.fillWidth:true;text:root.whisperReady(wh.currentText)?"Готово":root.installing&&comp.current==="whisper"?"Установка…":wh.currentText==="all"?"Скачать комплект":deps.faster_whisper?"Скачать модель":"Установить";enabled:root.ready&&!root.whisperReady(wh.currentText);onClicked:backend.installComponent("whisper",wh.currentText)}
                         Action{Layout.fillWidth:true;text:"Использовать в анализе";enabled:wh.currentText!=="all"&&root.whisperReady(wh.currentText)&&deps.faster_whisper===true;onClicked:root.useWhisper(wh.currentText)}}
                     Hint{text:"Скачаны: "+(root.whisperModels.join(", ")||"нет подтверждённых моделей")}
-                    Hint{text:"tiny — быстрый; base — обычный; small и medium — более требовательные. Комплект: tiny, base, small."}
+                    Hint{text:root.whisperHelp(wh.currentText)}
+                    Hint{text:"Автовыбор в анализе: Medium, если скачана; иначе Small, затем Base и Tiny."}
                 }
                 Card{
                     heading:"Состояние установки";detail:comp.message||"Нет активной установки";Layout.alignment:Qt.AlignTop

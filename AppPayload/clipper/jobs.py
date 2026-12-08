@@ -3066,19 +3066,24 @@ class JobManager:
             subtitle_temp=folder/f'.timeline_{job["id"]}.srt'
             ass_temp=subtitle_temp.with_suffix('.ass')
             censor_temp=subtitle_temp.with_suffix('.mute.txt')
+            text_overlay_files=[]
             try:
                 from .creator_tools import serialize_srt, write_caption_ass
                 caption_opts=project.get('subtitles',{})
                 from .caption_design import normalize_design,font_directory,write_sidecar
                 design=normalize_design(caption_opts.get('design'))
                 cues=caption_opts.get('cues',[])
+                width,height={'9:16':(720,1280),'16:9':(1280,720),'1:1':(720,720)}[project['aspect']]
                 if caption_opts.get('censor_text'):
                     from .profanity import mask_cues
                     cues=mask_cues(cues)
                 if cues:
                     subtitle_temp.write_text(serialize_srt(cues,project['duration']),encoding='utf-8')
-                    width,height={'9:16':(720,1280),'16:9':(1280,720),'1:1':(720,720)}[project['aspect']]
                     write_caption_ass(cues,ass_temp,width,height,caption_opts.get('style','clean'),caption_opts.get('position','bottom'),caption_opts.get('size',100),design=design,font_root=self.repo.root)
+                for index,overlay in enumerate(project.get('text_overlays',[])):
+                    overlay_file=folder/f'.timeline_{job["id"]}.text_{index}.ass'
+                    write_caption_ass([overlay],overlay_file,width,height,design=overlay.get('design'),font_root=self.repo.root)
+                    text_overlay_files.append({'path':overlay_file,'font_directory':font_directory(overlay.get('design'),self.repo.root)})
                 from .profanity import write_mute_commands
                 audio_range=project_audio_range(project,metadata)
                 if audio_range:
@@ -3087,6 +3092,7 @@ class JobManager:
                     ranges=[r for r in ranges if r['end']-r['start']>=.025]
                     if ranges:write_mute_commands(censor_temp,ranges,project['duration'],offset=first)
                 command=build_project_command(project,paths,temp,metadata,subtitles_file=ass_temp if cues else None,
+                                              text_overlay_files=text_overlay_files,
                                               censor_file=censor_temp if censor_temp.is_file() else None,font_directory=font_directory(design,self.repo.root) if cues else None)
                 def project_progress(line):
                     if line == 'progress=end':return 99
@@ -3125,6 +3131,8 @@ class JobManager:
                 subtitle_temp.unlink(missing_ok=True)
                 ass_temp.unlink(missing_ok=True)
                 censor_temp.unlink(missing_ok=True)
+                for item in text_overlay_files:
+                    item['path'].unlink(missing_ok=True)
             return
         input_job_id=opts.get('input_job_id','')
         input_export_id=opts.get('input_export_id','')

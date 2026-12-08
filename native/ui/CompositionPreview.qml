@@ -131,6 +131,10 @@ Item {
             }
         }
         CaptionOverlay {anchors.fill:parent;timeline:root.timeline;z:30}
+        Repeater{
+            model:root.timeline.textOverlays||[]
+            delegate:TextOverlay{required property var modelData;anchors.fill:parent;overlay:modelData;clock:root.timeline.cursor;z:31}
+        }
         StudioLabel {anchors.centerIn:parent;visible:root.layerKeys.length===0;text:"Нет видео на курсоре";color:"#a1a9b5"}
     }
     StudioLabel {

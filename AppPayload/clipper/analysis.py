@@ -112,8 +112,8 @@ def transcribe_input(source, model_name: str, language: str, is_cancelled, progr
             if status:status('Whisper · модель переиспользована' if _whisper_model_for_device.cache_info().hits>hits else 'Whisper · модель загружена')
             if status:status('Whisper · декодирование и VAD')
             seg_iter,info=model.transcribe(source,language=None if language=='auto' else language,
-                beam_size=1 if fast else 3,best_of=1 if fast else 2,
-                vad_filter=True,condition_on_previous_text=False,word_timestamps=word_timestamps)
+                beam_size=1 if fast else 5,best_of=1 if fast else 5,
+                vad_filter=True,condition_on_previous_text=not fast,word_timestamps=word_timestamps)
             rows=[]
             if status:status('Whisper · распознавание речи')
             last_note=-10.

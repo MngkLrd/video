@@ -19,7 +19,7 @@ ApplicationWindow {
     height: 900
     minimumWidth: 960
     minimumHeight: 640
-    title: "Clipper · 1.0.10"
+    title: "Clipper · 1.0.11"
     color: Theme.color("window",backend.lightTheme)
     palette.window: Theme.color("window",backend.lightTheme)
     palette.windowText: Theme.color("text",backend.lightTheme)
@@ -714,7 +714,7 @@ ApplicationWindow {
                                 StudioCombo { id: encoder; Layout.fillWidth: true; model: ["Авто", "CPU", "AMD AMF", "NVIDIA NVENC", "Intel QSV"] }
                                 Hint { Layout.columnSpan: 2; Layout.fillWidth: true; text: "Авто: при наличии AMD Radeon выбирается AMD AMF. Если AMF недоступен, будет CPU, а не проверка NVIDIA. Панели управления видеокартами не запускаются." }
                                 StudioLabel { text: "Whisper" }
-                                StudioCombo { id: whisper; Layout.fillWidth: true; model: ["Авто", "tiny", "base", "small", "medium"] }
+                                StudioCombo { id: whisper; Layout.fillWidth: true; model: ["Авто", "tiny", "base", "small", "medium"]; help: currentText==="Авто"?"Автовыбор: Medium, если скачана; иначе Small, Base или Tiny.":({"tiny":"Tiny · 39 млн параметров · около 75 МБ. Самая быстрая, но наименее точная.","base":"Base · 74 млн · около 145 МБ. Базовое качество распознавания.","small":"Small · 244 млн · около 484 МБ. Баланс скорости и точности.","medium":"Medium · 769 млн · около 1,53 ГБ. Выше точность, но дольше обработка."})[currentText]||"" }
                                 StudioLabel { text: "Qwen" }
                                 StudioCombo { id: qwen; Layout.fillWidth: true; model: ["Авто"].concat((backend.components.qwen_models || []).filter(n=>typeof n==="string"&&/^qwen[a-z0-9_.:-]*$/i.test(n))); onActivated:win.preferredQwen=currentIndex>0?currentText:"" }
                                 StudioLabel { text: "Минимальный балл" }
@@ -1174,6 +1174,6 @@ ApplicationWindow {
     footer: Rectangle {
         height: 26; color: Theme.color("surface",backend.lightTheme)
         Hint { anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 18; text: backend.notice; width: parent.width - 160; elide: Text.ElideRight; wrapMode: Text.NoWrap }
-        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"1.0.10"}
+        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"1.0.11"}
     }
 }

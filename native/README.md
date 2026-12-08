@@ -1,4 +1,13 @@
-# Clipper Native — 1.0.10
+# Clipper Native — 1.0.11
+
+## 1.0.11 — Whisper, субтитры и текстовые слои
+
+- Добавлен выбор языка распознавания: авто, русский, английский и украинский. Для обычной транскрибации повышены beam size и best-of, включён контекст предыдущих фрагментов; быстрый режим цензуры остаётся облегчённым.
+- В AI и Caption Studio отображаются параметры, примерный размер загрузки и назначение Tiny/Base/Small/Medium. Medium скачивается отдельно по запросу. Автовыбор использует Medium, если она установлена, иначе Small, затем Base и Tiny.
+- Создание субтитров вынесено в явную кнопку. Добавлена отдельная дорожка субтитров с блоками реплик: переход к таймкоду, перетаскивание и редактирование двойным кликом.
+- Добавлена дорожка текстовых надписей: текст, временной диапазон, положение, размер, цвет и стиль. Надписи видны в предпросмотре и прожигаются в экспортируемый MP4 отдельными ASS-слоями.
+- Старые проекты без текстовых надписей продолжают открываться: поле text_overlays необязательное.
+
 
 Restores production source/output cards, duration presets, job filters, results actions, editor media browser and tool tabs, expanded timeline controls, source in/out trim, real highlight browser, drag-to-track and a full AI component dashboard. Native loopback HTTP bypasses system proxies and records diagnostics. Restores global adjustment/effects tracks with static masks, including native draft preview and existing FFmpeg export. Full feature parity and exact mask-keyframe preview are not claimed.
 

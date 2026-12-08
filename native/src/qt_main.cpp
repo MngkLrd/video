@@ -385,9 +385,9 @@ public:
         if(!connected_||!QRegularExpression("^[a-f0-9]{12}$").match(sourceId).hasMatch()){emit sourceEditData(token,sourceId,{},"Источник недоступен.");return;}
         request("/api/sources/"+sourceId+"/edit-data",{},false,[this,token,sourceId](const QJsonObject&o,const QString&e){emit sourceEditData(token,sourceId,o.toVariantMap(),e);});
     }
-    Q_INVOKABLE void requestSpeech(const QVariantMap &project,const QString &sourceId,const QString &model,const QString &action,const QString &token){
+    Q_INVOKABLE void requestSpeech(const QVariantMap &project,const QString &sourceId,const QString &model,const QString &action,const QString &language,const QString &token){
         if(!connected_){emit speechFailed(token,"Движок не подключён.");return;}
-        request("/api/jobs/timeline-subtitles",{{"project",QJsonObject::fromVariantMap(project)},{"source_id",sourceId},{"whisper_model",model},{"speech_action",action}},true,
+        request("/api/jobs/timeline-subtitles",{{"project",QJsonObject::fromVariantMap(project)},{"source_id",sourceId},{"whisper_model",model},{"speech_action",action},{"language",language}},true,
             [this,token](const QJsonObject&o,const QString&e){if(!e.isEmpty())emit speechFailed(token,e);else{emit speechQueued(token,o.value("id").toString());refresh();}});
     }
     Q_INVOKABLE void speechResult(const QString &id,const QString &token){

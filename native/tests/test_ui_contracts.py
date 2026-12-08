@@ -303,10 +303,10 @@ assert.deepEqual(cancelled, ["job2"]);
         cargo = (ROOT / "native/Cargo.toml").read_text(encoding="utf-8")
         cmake = (ROOT / "native/CMakeLists.txt").read_text(encoding="utf-8")
         package = (ROOT / "native/package_windows.py").read_text(encoding="utf-8")
-        self.assertIn('version = "1.0.10"', cargo)
-        self.assertIn("project(ClipperStudio VERSION 1.0.10", cmake)
-        self.assertIn("'version':'1.0.10'", package)
-        self.assertIn("Clipper Native 1.0.10", package)
+        self.assertIn('version = "1.0.11"', cargo)
+        self.assertIn("project(ClipperStudio VERSION 1.0.11", cmake)
+        self.assertIn("'version':'1.0.11'", package)
+        self.assertIn("Clipper Native 1.0.11", package)
 
     def test_contextual_help_is_available_on_shared_controls_and_production_rows(self):
         style = (UI / "StudioStyle.js").read_text(encoding="utf-8")
@@ -326,7 +326,7 @@ assert.deepEqual(cancelled, ["job2"]);
         self.assertIn("HoverHandler", label)
         self.assertIn("Включает поиск веб-камеры", style)
         self.assertIn("help:", MAIN)
-        self.assertIn('title: "Clipper · 1.0.10"', MAIN)
+        self.assertIn('title: "Clipper · 1.0.11"', MAIN)
         self.assertIn('text:"Анализмоментов"', "".join(MAIN.split()))
         for component in ("StudioDialog.qml", "StudioLabel.qml", "StudioCheckBox.qml", "StudioSpinBox.qml"):
             self.assertIn("ui/" + component, cmake)

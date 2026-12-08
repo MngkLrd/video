@@ -53,8 +53,8 @@ Rectangle {
     readonly property bool canGroupEdit:selectedRows.length>0&&selectedRows.length===selectionIds.length&&selectedRows.every(r=>!r.track.locked)&&!recoveryPending
     property bool keyboardAllowed:false
     onSelectedChanged:if(!groupIds.includes(selected))groupIds=[]
-    function selectOnly(id){selectedCensor=-1;groupIds=[];selected=id||"";selectionAnchor=selected}
-    function selectGroup(ids,primary){selectedCensor=-1;groupIds=Array.from(new Set(ids));selected=groupIds.includes(primary)?primary:(groupIds[groupIds.length-1]||"");if(!selected)groupIds=[]}
+    function selectOnly(id){selectedCensor=-1;selectedCue=-1;selectedTextOverlay=-1;groupIds=[];selected=id||"";selectionAnchor=selected}
+    function selectGroup(ids,primary){selectedCensor=-1;selectedCue=-1;selectedTextOverlay=-1;groupIds=Array.from(new Set(ids));selected=groupIds.includes(primary)?primary:(groupIds[groupIds.length-1]||"");if(!selected)groupIds=[]}
     function selectClip(tid,id,modifiers){
         let tr=tracks.find(t=>t.id===tid);if(!tr)return;activeTrack=tid
         if(modifiers&Qt.ShiftModifier){
@@ -120,10 +120,10 @@ Rectangle {
     function removeEmptyTrack(id){let row=tracks.find(t=>t.id===id);if(!row||row.locked||row.clips.length||tracks.length<=1)return;checkpoint();tracks=tracks.filter(t=>t.id!==id);if(activeTrack===id)activeTrack=tracks[0].id}
     readonly property var fpsLabels:["23.976","24","25","29.97","30","50","59.94","60"]
     readonly property real fpsValue:projectFps==="23.976"?24000/1001:projectFps==="29.97"?30000/1001:projectFps==="59.94"?60000/1001:Number(projectFps)
-    readonly property bool emptyProject:tracks.every(t=>!t.clips.length)&&!(subtitles.cues||[]).length&&!censorRanges.length
+    readonly property bool emptyProject:tracks.every(t=>!t.clips.length)&&!(subtitles.cues||[]).length&&!textOverlays.length&&!censorRanges.length
     property var autoTransitions:({enabled:true,preset:"dissolve",seconds:.25})
     function normalizedAuto(v){v=v||{};return {enabled:v.enabled!==false,preset:v.preset||v.type||"dissolve",seconds:v.seconds||.25}}
-    function clearProject(){pauseRequested();checkpoint();tracks=tracks.map(t=>Object.assign({},t,{clips:[]}));selected="";cursor=0;subtitles={cues:[]};censorRanges=[];captionAnchor="";censorAnchor="";message="Шкала очищена. Ctrl+Z отменяет действие."}
+    function clearProject(){pauseRequested();checkpoint();tracks=tracks.map(t=>Object.assign({},t,{clips:[]}));selected="";selectedCue=-1;selectedTextOverlay=-1;cursor=0;subtitles={cues:[]};textOverlays=[];censorRanges=[];captionAnchor="";censorAnchor="";message="Шкала очищена. Ctrl+Z отменяет действие."}
     function markAutomaticTransitions(){checkpoint();let ts=clone(tracks);for(let tr of ts)if(tr.type==="video"&&!tr.locked)for(let clip of tr.clips)if(!clip.transition||clip.transition==="cut")clip.transition_auto=true;tracks=ts}
     function applyTransitions(){if(!selection||selection.track.type!=="video"||selection.track.locked)return;checkpoint();let ts=clone(tracks),tr=ts.find(x=>x.id===selection.track.id);for(let clip of tr.clips){clip.transition=selection.clip.transition||"fade";clip.transition_seconds=selection.clip.transition_seconds||.35;clip.transition_auto=false}tracks=ts}
     function renameTrack(id,name){if(name.trim())patchTrack(id,{name:name.trim().slice(0,80)})}
@@ -133,8 +133,14 @@ Rectangle {
     property int serial: 0
     property var pendingSidecars: ({})
     property var subtitles: ({cues:[]})
+    property var textOverlays: []
+    property int selectedCue:-1
+    property int selectedTextOverlay:-1
+    property int textEditIndex:-1
     property var censorRanges: []
     property int selectedCensor:-1
+    readonly property bool captionLaneVisible:(subtitles.cues||[]).length>0
+    readonly property bool textLaneVisible:textOverlays.length>0
     readonly property bool censorLaneVisible:true
     readonly property bool censorEditable:!recoveryPending&&duration>=.025&&(!censorRanges.length||censorAnchor===timingSignature())
     signal censorPreviewRequested()
@@ -143,7 +149,41 @@ Rectangle {
         pauseRequested();checkpoint();censorRanges=next;censorAnchor=timingSignature();selectOnly("");selectedCensor=next.findIndex(c=>c.start===row.start&&c.end===row.end);censorPreviewRequested();message="Интервал цензуры обновлён."
     }
     function editCensorDialog(i){if(!censorEditable||i<0||i>=censorRanges.length)return;selectCensor(i);censorDialog.targetIndex=i;censorDialog.anchor=snapshot();censorStart.text=censorRanges[i].start.toFixed(3);censorEnd.text=censorRanges[i].end.toFixed(3);censorDialog.open()}
-    function deleteSelection(){if(selectedCensor>=0&&selectedCensor<censorRanges.length){removeCensor(selectedCensor);return}removeSelected()}
+    function selectCue(i){if(i<0||i>=(subtitles.cues||[]).length)return;selectOnly("");selectedCue=i;pauseRequested();cursor=frame(Math.min(duration,subtitles.cues[i].start))}
+    function editCueDialog(i){if(i<0||i>=(subtitles.cues||[]).length||captionAnchor!==timingSignature())return;selectCue(i);cueDialog.targetIndex=i;cueDialog.anchor=snapshot();cueStart.text=subtitles.cues[i].start.toFixed(3);cueEnd.text=subtitles.cues[i].end.toFixed(3);cueText.text=subtitles.cues[i].text;cueDialog.open()}
+    function defaultTextDesign(){return {font_id:"open-sans-heavy",style:"bold",position:"center",size:100,color:"#ffffff",accent:"#ffdb35",outline_color:"#000000",outline:8,shadow:2,highlight:false,animation:"none"}}
+    function selectTextOverlay(i){if(i<0||i>=textOverlays.length)return;selectOnly("");selectedTextOverlay=i;pauseRequested();cursor=frame(Math.min(duration,textOverlays[i].start))}
+    function editTextOverlay(i){
+        if(i>=textOverlays.length)return
+        textEditIndex=i
+        let c=i>=0?textOverlays[i]:{start:frame(Math.min(cursor,Math.max(0,duration-.1))),end:frame(Math.min(duration,cursor+3)),text:"",design:defaultTextDesign()}
+        if(c.end<=c.start)c.end=Math.min(duration,c.start+1)
+        let d=Object.assign(defaultTextDesign(),c.design||{})
+        textStart.text=Number(c.start).toFixed(3);textEnd.text=Number(c.end).toFixed(3);textBody.text=c.text||""
+        textSize.value=Math.round(d.size||100);textColor.text=d.color||"#ffffff"
+        textPosition.currentIndex=Math.max(0,["bottom","center","top"].indexOf(d.position||"center"))
+        textStyle.currentIndex=Math.max(0,["clean","bold","boxed"].indexOf(d.style||"bold"))
+        textDialog.open()
+    }
+    function commitTextOverlay(){
+        let a=Number(textStart.text),b=Number(textEnd.text),value=textBody.text.trim()
+        if(!Number.isFinite(a)||!Number.isFinite(b)||a<0||b<=a||b>duration+.001||b-a>120||!value||value.length>500){message="Проверьте текст и границы его показа.";return}
+        if(!/^#[0-9a-fA-F]{6}$/.test(textColor.text)){message="Цвет текста должен быть в формате #RRGGBB.";return}
+        let rows=clone(textOverlays),old=textEditIndex>=0?rows[textEditIndex]:null
+        let item={id:old?old.id:uid("text"),start:frame(a),end:frame(b),text:value,design:Object.assign(defaultTextDesign(),old?old.design||{}:{},{size:textSize.value,color:textColor.text.toLowerCase(),position:["bottom","center","top"][textPosition.currentIndex],style:["clean","bold","boxed"][textStyle.currentIndex]})}
+        if(item.end<=item.start){message="Текст должен отображаться хотя бы один кадр.";return}
+        if(old)rows[textEditIndex]=item;else rows.push(item)
+        rows.sort((x,y)=>x.start-y.start)
+        checkpoint();textOverlays=rows;selectedTextOverlay=rows.findIndex(x=>x.id===item.id);message="Текст добавлен на дорожку."
+    }
+    function moveTextOverlay(i,delta){
+        if(i<0||i>=textOverlays.length)return
+        let c=textOverlays[i],length=c.end-c.start,start=frame(Math.max(0,Math.min(duration-length,c.start+delta)))
+        let rows=clone(textOverlays);rows[i].start=start;rows[i].end=frame(Math.min(duration,start+length))
+        checkpoint();textOverlays=rows;selectedTextOverlay=i
+    }
+    function removeTextOverlay(i){if(i<0||i>=textOverlays.length)return;let rows=clone(textOverlays);rows.splice(i,1);checkpoint();textOverlays=rows;selectedTextOverlay=-1}
+    function deleteSelection(){if(selectedCensor>=0&&selectedCensor<censorRanges.length){removeCensor(selectedCensor);return}if(selectedCue>=0&&selectedCue<(subtitles.cues||[]).length){deleteCue(selectedCue);selectedCue=-1;return}if(selectedTextOverlay>=0&&selectedTextOverlay<textOverlays.length){removeTextOverlay(selectedTextOverlay);return}removeSelected()}
 
     property string sidecarAnchor: ""
     property bool draftLoaded:false
@@ -153,7 +193,7 @@ Rectangle {
         if(draftLoaded||!backend.connected)return
         draftLoaded=true;savedDraft=backend.readNativeDraft()
         if(savedDraft&&tracks.every(t=>!t.clips.length)){
-            try{let s=JSON.parse(JSON.parse(savedDraft).snapshot);if((s.tracks||[]).some(t=>(t.clips||[]).length)||(s.subtitles?.cues||[]).length||(s.censor_ranges||[]).length){recoveryPending=true;recoverDialog.open()}}catch(e){message="Черновик повреждён."}
+            try{let s=JSON.parse(JSON.parse(savedDraft).snapshot);if((s.tracks||[]).some(t=>(t.clips||[]).length)||(s.subtitles?.cues||[]).length||(s.text_overlays||[]).length||(s.censor_ranges||[]).length){recoveryPending=true;recoverDialog.open()}}catch(e){message="Черновик повреждён."}
         }
     }
     function persistDraft(){
@@ -181,6 +221,7 @@ Rectangle {
     Timer {id:draftTimer;interval:650;repeat:false;onTriggered:root.persistDraft()}
     onTracksChanged:if(draftLoaded&&!recoveryPending)draftTimer.restart()
     onSubtitlesChanged:if(draftLoaded&&!recoveryPending)draftTimer.restart()
+    onTextOverlaysChanged:if(draftLoaded&&!recoveryPending)draftTimer.restart()
     onCensorRangesChanged:{selectedCensor=-1;if(draftLoaded&&!recoveryPending)draftTimer.restart()}
     onAspectChanged:if(draftLoaded&&!recoveryPending)draftTimer.restart()
     onSnapChanged:if(draftLoaded&&!recoveryPending)draftTimer.restart()
@@ -226,15 +267,15 @@ Rectangle {
         cues.sort((a,b)=>a.start-b.start)
         checkpoint();subtitles=Object.assign({},subtitles,{cues:cues});captionAnchor=timingSignature()
     }
-    function deleteCue(index) {let cues=clone(subtitles.cues||[]);cues.splice(index,1);checkpoint();subtitles=Object.assign({},subtitles,{cues:cues})}
+    function deleteCue(index) {let cues=clone(subtitles.cues||[]);cues.splice(index,1);checkpoint();subtitles=Object.assign({},subtitles,{cues:cues});selectedCue=-1}
     function clearCaptions(){checkpoint();subtitles=Object.assign({},subtitles,{cues:[]});captionAnchor=timingSignature()}
     function clearCensor(){if(!censorRanges.length)return;pauseRequested();checkpoint();censorRanges=[];censorAnchor=timingSignature()}
-    function requestSpeech(action,model) {
+    function requestSpeech(action,model,language) {
         if(speechToken||!backend.connected)return
         let t=tracks.find(x=>x.type==="video"&&x.clips.length);if(!t){speechStatus="Добавьте видео.";return}
         pauseRequested();speechAction=action;speechSignature=JSON.stringify(project());speechToken=uid("speech");speechStatus="Подготовка распознавания…";speechReading=false
-        let p=project();p.subtitles={cues:[],design:subtitles.design||{}};p.censor_ranges=[]
-        backend.requestSpeech(p,t.clips[0].source_id,model,action,speechToken)
+        let p=project();p.subtitles={cues:[],design:subtitles.design||{}};p.censor_ranges=[];p.language=language||"auto"
+        backend.requestSpeech(p,t.clips[0].source_id,model,action,p.language,speechToken)
     }
     function pollSpeech() {
         if(!speechJob||speechReading)return
@@ -292,7 +333,7 @@ Rectangle {
         if(!exportJob)return
         let j=backend.jobs.find(x=>x.id===exportJob);if(!j||["queued","running"].includes(j.status))return
         if(j.status==="completed"&&clearAfterExport&&exportSignature===snapshot()){
-            checkpoint();tracks=[{id:"video-1",type:"video",name:"Видео 1",clips:[]},{id:"audio-1",type:"audio",name:"Аудио 1",clips:[]},{id:"effects-1",type:"effects",name:"Эффекты 1",clips:[]}];subtitles={cues:[]};censorRanges=[];captionAnchor="";censorAnchor="";selected="";activeTrack="video-1";cursor=0;message="Экспорт готов. Очистку можно отменить Ctrl+Z."
+            checkpoint();tracks=[{id:"video-1",type:"video",name:"Видео 1",clips:[]},{id:"audio-1",type:"audio",name:"Аудио 1",clips:[]},{id:"effects-1",type:"effects",name:"Эффекты 1",clips:[]}];subtitles={cues:[]};textOverlays=[];censorRanges=[];captionAnchor="";censorAnchor="";selected="";selectedCue=-1;selectedTextOverlay=-1;activeTrack="video-1";cursor=0;message="Экспорт готов. Очистку можно отменить Ctrl+Z."
         }else message=j.status==="completed"?"Экспорт готов. Монтаж сохранён.":j.error||"Экспорт не завершён."
         exportJob="";exportToken=""
     }
@@ -310,10 +351,10 @@ Rectangle {
     function uid(prefix) { return prefix + "-" + Date.now().toString(36) + "-" + (++serial) }
     readonly property string timingCache: JSON.stringify(tracks.filter(t=>t.type!=="effects").map(t=>[t.id,t.clips.map(c=>[c.id,c.source_id,c.timeline_start,c.source_in,c.source_out])]))
     function timingSignature() { return timingCache }
-    function snapshot() { return JSON.stringify({tracks:tracks,aspect:aspect,snap:snap,subtitles:subtitles,censor_ranges:censorRanges,sidecar_anchor:sidecarAnchor,caption_anchor:captionAnchor,censor_anchor:censorAnchor,quality:projectQuality,fps:projectFps,auto_transitions:autoTransitions}) }
+    function snapshot() { return JSON.stringify({tracks:tracks,aspect:aspect,snap:snap,subtitles:subtitles,text_overlays:textOverlays,censor_ranges:censorRanges,sidecar_anchor:sidecarAnchor,caption_anchor:captionAnchor,censor_anchor:censorAnchor,quality:projectQuality,fps:projectFps,auto_transitions:autoTransitions}) }
     function restore(s) {
         let p=JSON.parse(s);projectFps=fpsLabels.includes(String(p.fps))?String(p.fps):"30";autoTransitions=normalizedAuto(p.auto_transitions);let restored=normalizeAudioTracks(p.tracks);for(let tr of restored)if(tr.type==="video")for(let c of tr.clips)if(!Object.prototype.hasOwnProperty.call(c,"transition_auto")&&(!c.transition||c.transition==="cut"))c.transition_auto=autoTransitions.enabled;tracks=restored;aspect=p.aspect;snap=p.snap;projectQuality=["fast","balanced","high"].includes(p.quality)?p.quality:"balanced"
-        subtitles=p.subtitles || {cues:[]}; censorRanges=p.censor_ranges || []; sidecarAnchor=p.sidecar_anchor||"";captionAnchor=p.caption_anchor||sidecarAnchor;censorAnchor=p.censor_anchor||sidecarAnchor
+        subtitles=p.subtitles || {cues:[]};textOverlays=Array.isArray(p.text_overlays)?p.text_overlays:[];censorRanges=p.censor_ranges || []; sidecarAnchor=p.sidecar_anchor||"";captionAnchor=p.caption_anchor||sidecarAnchor;censorAnchor=p.censor_anchor||sidecarAnchor
         if (!tracks.some(t=>t.id===activeTrack)) activeTrack=tracks[0].id
         selectOnly(selection?selected:"")
         dirty=true
@@ -536,7 +577,7 @@ Rectangle {
     }
     function project() {
         let ts=clone(tracks);for(let tr of ts)if(tr.type==="effects")for(let c of tr.clips)c.duration=c.source_out-c.source_in
-        return {version:2,fps:projectFps,aspect:aspect,framing:"contain",snap:snap,quality:projectQuality,tracks:ts,subtitles:subtitles,censor_ranges:censorRanges,auto_transitions:autoTransitions}
+        return {version:2,fps:projectFps,aspect:aspect,framing:"contain",snap:snap,quality:projectQuality,tracks:ts,subtitles:subtitles,text_overlays:textOverlays,censor_ranges:censorRanges,auto_transitions:autoTransitions}
     }
     function openProject(url) {
         try {
@@ -553,7 +594,7 @@ Rectangle {
                 }
             }
             checkpoint(); projectFps=fpsLabels.includes(String(p.project.fps))?String(p.project.fps):"30";autoTransitions=normalizedAuto(p.project.auto_transitions);tracks=normalizeAudioTracks(ts);projectQuality=["fast","balanced","high"].includes(p.project.quality)?p.project.quality:"balanced";aspect=["9:16","16:9","1:1"].includes(p.project.aspect)?p.project.aspect:"9:16";snap=p.project.snap!==false
-            subtitles=p.project.subtitles||{cues:[]};if(!Array.isArray(subtitles.cues))subtitles={cues:[]};censorRanges=Array.isArray(p.project.censor_ranges)?p.project.censor_ranges:[];sidecarAnchor=p.sidecar_anchor||"";captionAnchor=p.caption_anchor||sidecarAnchor;censorAnchor=p.censor_anchor||sidecarAnchor;selected="";activeTrack=tracks[0].id;cursor=0;dirty=false
+            subtitles=p.project.subtitles||{cues:[]};if(!Array.isArray(subtitles.cues))subtitles={cues:[]};textOverlays=Array.isArray(p.project.text_overlays)?p.project.text_overlays:[];censorRanges=Array.isArray(p.project.censor_ranges)?p.project.censor_ranges:[];sidecarAnchor=p.sidecar_anchor||"";captionAnchor=p.caption_anchor||sidecarAnchor;censorAnchor=p.censor_anchor||sidecarAnchor;selected="";selectedCue=-1;selectedTextOverlay=-1;activeTrack=tracks[0].id;cursor=0;dirty=false
             message=tracks.some(t=>t.type!=="effects"&&t.clips.some(c=>!source(c.source_id)))?"Некоторые исходники отсутствуют в текущей медиатеке.":"Проект открыт."
         } catch(e){message=String(e)}
     }
@@ -564,6 +605,23 @@ Rectangle {
     Menu{id:trackMenu
         MenuItem{text:"Переименовать";onTriggered:renameTrackDialog.open()}
         MenuItem{text:"Удалить пустую дорожку";enabled:root.tracks.length>1&&root.tracks.some(t=>t.id===root.menuTrack&&!t.locked&&!t.clips.length);onTriggered:root.removeEmptyTrack(root.menuTrack)}
+    }
+    StudioDialog{id:cueDialog;title:"Редактировать субтитр";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel;property int targetIndex:-1;property string anchor:"";onAccepted:if(anchor===root.snapshot())root.setCue(targetIndex,{start:Number(cueStart.text),end:Number(cueEnd.text),text:cueText.text.trim()});else root.message="Монтаж изменился; повторите правку субтитра."
+        ColumnLayout{width:320;StudioLabel{text:"Начало, сек."}StudioField{id:cueStart;Layout.fillWidth:true;validator:DoubleValidator{bottom:0;top:14400;decimals:3;locale:"C"}}StudioLabel{text:"Конец, сек."}StudioField{id:cueEnd;Layout.fillWidth:true;validator:DoubleValidator{bottom:0;top:14400;decimals:3;locale:"C"}}TextArea{id:cueText;Layout.fillWidth:true;Layout.preferredHeight:100;wrapMode:TextEdit.WordWrap;placeholderText:"Текст субтитра"}}
+    }
+    StudioDialog{id:textDialog;title:"Текст на видео";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel;onAccepted:root.commitTextOverlay()
+        ColumnLayout{width:340
+            StudioLabel{text:"Текст"}
+            TextArea{id:textBody;Layout.fillWidth:true;Layout.preferredHeight:100;wrapMode:TextEdit.WordWrap;placeholderText:"Введите надпись"}
+            RowLayout{Layout.fillWidth:true;StudioLabel{text:"Начало, сек."}StudioField{id:textStart;Layout.fillWidth:true;validator:DoubleValidator{bottom:0;top:14400;decimals:3;locale:"C"}}StudioLabel{text:"Конец, сек."}StudioField{id:textEnd;Layout.fillWidth:true;validator:DoubleValidator{bottom:0;top:14400;decimals:3;locale:"C"}}}
+            GridLayout{columns:2;Layout.fillWidth:true
+                StudioLabel{text:"Положение"}StudioCombo{id:textPosition;Layout.fillWidth:true;model:["Снизу","По центру","Сверху"]}
+                StudioLabel{text:"Стиль"}StudioCombo{id:textStyle;Layout.fillWidth:true;model:["Обычный","Жирный","Подложка"]}
+                StudioLabel{text:"Размер"}StudioSpinBox{id:textSize;from:50;to:150;value:100;editable:true}
+                StudioLabel{text:"Цвет"}StudioField{id:textColor;Layout.fillWidth:true;text:"#ffffff";maximumLength:7;validator:RegularExpressionValidator{regularExpression:/^#[0-9a-fA-F]{6}$/}}
+            }
+            StudioButton{text:"Удалить надпись";visible:root.textEditIndex>=0;onClicked:{root.removeTextOverlay(root.textEditIndex);textDialog.close()}}
+        }
     }
     StudioDialog{id:censorDialog;title:"Интервал запикивания";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel;property int targetIndex:-1;property string anchor:"";onAccepted:if(anchor===root.snapshot())root.editCensor(targetIndex,{start:Number(censorStart.text),end:Number(censorEnd.text)})
         ColumnLayout{width:280;StudioLabel{text:"Начало, сек."}StudioField{id:censorStart;Layout.fillWidth:true;validator:DoubleValidator{bottom:0;top:14400;decimals:3;locale:"C"}}StudioLabel{text:"Конец, сек."}StudioField{id:censorEnd;Layout.fillWidth:true;validator:DoubleValidator{bottom:0;top:14400;decimals:3;locale:"C"}}}
@@ -655,9 +713,9 @@ Rectangle {
     Shortcut { sequence:"Ctrl+C"; enabled:root.visible&&root.keyboardAllowed&&root.selectedRows.length>0; onActivated:root.copySelection() }
     Shortcut { sequence:"Ctrl+X"; enabled:root.visible&&root.keyboardAllowed&&root.canGroupEdit; onActivated:root.cutSelection() }
     Shortcut { sequence:"Ctrl+V"; enabled:root.visible&&root.keyboardAllowed&&root.canPaste; onActivated:root.pasteSelection() }
-    Shortcut { sequence:"Delete"; enabled:root.visible&&root.keyboardAllowed&&(root.canGroupEdit||root.selectedCensor>=0); onActivated:root.deleteSelection() }
+    Shortcut { sequence:"Delete"; enabled:root.visible&&root.keyboardAllowed&&(root.canGroupEdit||root.selectedCensor>=0||root.selectedCue>=0||root.selectedTextOverlay>=0); onActivated:root.deleteSelection() }
     Shortcut { sequence:"Ctrl+B"; enabled:root.visible&&root.keyboardAllowed&&root.censorEditable; onActivated:root.addCensor() }
-    Shortcut { sequence:"Escape"; enabled:root.visible&&root.keyboardAllowed&&(root.selectionIds.length>0||root.selectedCensor>=0); onActivated:root.selectOnly("") }
+    Shortcut { sequence:"Escape"; enabled:root.visible&&root.keyboardAllowed&&(root.selectionIds.length>0||root.selectedCensor>=0||root.selectedCue>=0||root.selectedTextOverlay>=0); onActivated:root.selectOnly("") }
     Shortcut { sequence:StandardKey.Save; enabled:root.visible; onActivated:saveDialog.open() }
     ColumnLayout {
         anchors.fill:parent; anchors.margins:8; spacing:6
@@ -684,6 +742,7 @@ Rectangle {
             StudioButton {text:"Удалить";help:"Удалить выделение · Delete";enabled:root.canGroupEdit||root.selectedCensor>=0;onClicked:root.deleteSelection()}
             StudioButton {text:"Дубль";help:"Дублировать выделение · Ctrl+D";enabled:root.canGroupEdit;onClicked:root.duplicateSelected()}
             StudioButton {text:"Извлечь звук";enabled:root.selectionIds.length===1&&root.canGroupEdit&&root.selection.track.type==="video";onClicked:root.extractAudio()}
+            StudioButton{text:"+ Текст";help:"Добавить надпись поверх видео на выбранном участке";enabled:root.duration>0;onClicked:root.editTextOverlay(-1)}
             StudioButton{text:"+ Пик";glyph:"audio";help:"Приглушить 0,2 с вокруг курсора · Ctrl+B";enabled:root.censorEditable;onClicked:root.addCensor()}
             StudioButton{text:"Копировать";glyph:"duplicate";help:"Ctrl+C";enabled:root.selectedRows.length>0;onClicked:root.copySelection()}
             StudioButton{text:"Вставить";help:"Ctrl+V · на курсор";enabled:root.canPaste;onClicked:root.pasteSelection()}
@@ -702,7 +761,7 @@ Rectangle {
             id: scroll
             Layout.fillWidth:true;Layout.fillHeight:true;clip:true
             contentWidth: Math.max(availableWidth,125+(Math.max(root.duration+5,30))*root.pixelsPerSecond)
-            contentHeight: 27+(root.tracks.length+(root.censorLaneVisible?1:0))*48
+            contentHeight: 27+(root.tracks.length+(root.captionLaneVisible?1:0)+(root.textLaneVisible?1:0)+(root.censorLaneVisible?1:0))*48
             WheelHandler{target:null;acceptedModifiers:Qt.ControlModifier;onWheel:event=>{root.zoomAt(root.pixelsPerSecond*(event.angleDelta.y>0?1.18:1/1.18),point.position.x);event.accepted=true}}
             Item {
                 id:timelineCanvas
@@ -803,7 +862,59 @@ Rectangle {
                         }
                     }
                 }
-                Item{id:censorLane;visible:root.censorLaneVisible;x:0;y:27+root.tracks.length*48;width:parent.width;height:46
+                Item{id:captionLane;visible:root.captionLaneVisible;x:0;y:27+root.tracks.length*48;width:parent.width;height:46
+                    Rectangle{width:123;height:46;radius:4;color:Theme.trackColor("audio",0,backend.lightTheme)
+                        Column{anchors.fill:parent;anchors.margins:4;spacing:0
+                            StudioLabel{text:"Субтитры · "+(root.subtitles.cues||[]).length;font.pixelSize:11;font.bold:true}
+                            StudioLabel{text:"Двойной клик: правка";font.pixelSize:10;color:"#ffffff99"}
+                        }
+                    }
+                    Rectangle{id:captionBody;x:125;width:parent.width-125;height:46;radius:3;color:Theme.color("surface",backend.lightTheme);clip:true
+                        MouseArea{anchors.fill:parent;onClicked:mouse=>{root.selectOnly("");root.pauseRequested();root.cursor=root.frame(Math.min(root.duration,Math.max(0,mouse.x/root.pixelsPerSecond))) }}
+                        Repeater{model:root.subtitles.cues||[]
+                            delegate:Rectangle{id:cueSpan;required property var modelData;required property int index;property real dragOffset:0
+                                x:modelData.start*root.pixelsPerSecond+dragOffset;y:5;height:36;width:Math.max(6,(modelData.end-modelData.start)*root.pixelsPerSecond);radius:3
+                                color:"#8a6a2c";border.color:root.selectedCue===index?Theme.color("accent",backend.lightTheme):"#c39a4c";border.width:root.selectedCue===index?2:1
+                                StudioLabel{anchors.fill:parent;anchors.margins:3;text:cueSpan.modelData.text;elide:Text.ElideRight;font.pixelSize:10;color:"white"}
+                                MouseArea{id:cueMouse;anchors.fill:parent;hoverEnabled:true;preventStealing:true;cursorShape:Qt.OpenHandCursor;property real origin:0
+                                    onPressed:mouse=>{root.selectCue(cueSpan.index);origin=mapToItem(captionBody,mouse.x,mouse.y).x}
+                                    onPositionChanged:mouse=>{if(pressed)cueSpan.dragOffset=Math.max(-cueSpan.modelData.start*root.pixelsPerSecond,Math.min((root.duration-cueSpan.modelData.end)*root.pixelsPerSecond,mapToItem(captionBody,mouse.x,mouse.y).x-origin))}
+                                    onReleased:{let dx=cueSpan.dragOffset;cueSpan.dragOffset=0;if(Math.abs(dx)>2){let shift=dx/root.pixelsPerSecond;root.setCue(cueSpan.index,{start:root.frame(cueSpan.modelData.start+shift),end:root.frame(cueSpan.modelData.end+shift),text:cueSpan.modelData.text})}}
+                                    onCanceled:cueSpan.dragOffset=0
+                                    onDoubleClicked:root.editCueDialog(cueSpan.index)
+                                }
+                                ToolTip.visible:cueMouse.containsMouse&&!cueMouse.pressed;ToolTip.delay:350;ToolTip.text:cueSpan.modelData.start.toFixed(2)+"–"+cueSpan.modelData.end.toFixed(2)+" с · "+cueSpan.modelData.text
+                            }
+                        }
+                    }
+                }
+                Item{id:textLane;visible:root.textLaneVisible;x:0;y:27+(root.tracks.length+(root.captionLaneVisible?1:0))*48;width:parent.width;height:46
+                    Rectangle{width:123;height:46;radius:4;color:"#315967"
+                        Column{anchors.fill:parent;anchors.margins:4;spacing:0
+                            StudioLabel{text:"Текст · "+root.textOverlays.length;font.pixelSize:11;font.bold:true;color:"white"}
+                            StudioLabel{text:"Двойной клик: правка";font.pixelSize:10;color:"#ffffff99"}
+                        }
+                    }
+                    Rectangle{id:textBody;x:125;width:parent.width-125;height:46;radius:3;color:Theme.color("surface",backend.lightTheme);clip:true
+                        MouseArea{anchors.fill:parent;onClicked:mouse=>{root.selectOnly("");root.pauseRequested();root.cursor=root.frame(Math.min(root.duration,Math.max(0,mouse.x/root.pixelsPerSecond))) }}
+                        Repeater{model:root.textOverlays
+                            delegate:Rectangle{id:textSpan;required property var modelData;required property int index;property real dragOffset:0
+                                x:modelData.start*root.pixelsPerSecond+dragOffset;y:5;height:36;width:Math.max(6,(modelData.end-modelData.start)*root.pixelsPerSecond);radius:3
+                                color:"#315967";border.color:root.selectedTextOverlay===index?Theme.color("accent",backend.lightTheme):"#5d8795";border.width:root.selectedTextOverlay===index?2:1
+                                StudioLabel{anchors.fill:parent;anchors.margins:3;text:textSpan.modelData.text;elide:Text.ElideRight;font.pixelSize:10;color:"white"}
+                                MouseArea{id:textMouse;anchors.fill:parent;hoverEnabled:true;preventStealing:true;cursorShape:Qt.OpenHandCursor;property real origin:0
+                                    onPressed:mouse=>{root.selectTextOverlay(textSpan.index);origin=mapToItem(textBody,mouse.x,mouse.y).x}
+                                    onPositionChanged:mouse=>{if(pressed)textSpan.dragOffset=Math.max(-textSpan.modelData.start*root.pixelsPerSecond,Math.min((root.duration-textSpan.modelData.end)*root.pixelsPerSecond,mapToItem(textBody,mouse.x,mouse.y).x-origin))}
+                                    onReleased:{let dx=textSpan.dragOffset;textSpan.dragOffset=0;if(Math.abs(dx)>2)root.moveTextOverlay(textSpan.index,dx/root.pixelsPerSecond)}
+                                    onCanceled:textSpan.dragOffset=0
+                                    onDoubleClicked:root.editTextOverlay(textSpan.index)
+                                }
+                                ToolTip.visible:textMouse.containsMouse&&!textMouse.pressed;ToolTip.delay:350;ToolTip.text:textSpan.modelData.start.toFixed(2)+"–"+textSpan.modelData.end.toFixed(2)+" с · "+textSpan.modelData.text
+                            }
+                        }
+                    }
+                }
+                Item{id:censorLane;visible:root.censorLaneVisible;x:0;y:27+(root.tracks.length+(root.captionLaneVisible?1:0)+(root.textLaneVisible?1:0))*48;width:parent.width;height:46
                     Rectangle{width:123;height:46;radius:4;color:Theme.trackColor("censor",0,backend.lightTheme)
                         Column{anchors.fill:parent;anchors.margins:4;spacing:0
                             StudioLabel{text:"Приглушение · "+root.censorRanges.length;font.pixelSize:11;font.bold:true}
