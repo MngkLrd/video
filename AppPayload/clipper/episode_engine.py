@@ -17,6 +17,7 @@ from .editorial_signals import attach, ranked, score_for, related_speech, eviden
 from .conversation_semantics import classify_heuristic, LABELS as CONVERSATION_LABELS
 
 REVISION = 4
+MAX_SHORTS = 200
 
 
 def _bounds(row, duration):
@@ -270,7 +271,7 @@ def fit_episode(c, duration, minimum, maximum, transcripts=(), *, allow_expand=T
 
 
 def select_shorts(candidates,count,min_s,max_s,min_score,duration,transcripts=()):
-    if not 0<=count<=20:return []
+    if not 0<=count<=MAX_SHORTS:return []
     if count==0:return []
     result=[]
     for c in sorted((ranked(x,"short") for x in candidates),key=lambda x:(-float(x.get("score",0)),float(x["start"]))):
@@ -343,10 +344,10 @@ def group_story_shorts(candidates, count, min_s, max_s, min_score, duration, tra
     transcript vocabulary support grouping; audio-only grouping requires a
     close same-signal event sequence. No fabricated semantic certainty.
     """
-    if count<=0:return []
+    if count<=0 or count>MAX_SHORTS:return []
     if not combine:return select_shorts(candidates,count,min_s,max_s,min_score,duration,transcripts)
     pool=[ranked(c,"short") for c in candidates if score_for(c,"short")>=min_score and approved_story(c)]
-    singles=select_shorts(pool,min(20,max(count*2,count)),min_s,max_s,min_score,duration,transcripts)
+    singles=select_shorts(pool,min(MAX_SHORTS,max(count*2,count)),min_s,max_s,min_score,duration,transcripts)
     micros=[]
     for c in pool:
         a,b=float(c['start']),float(c['end']);signals=c.get('signals') or {}

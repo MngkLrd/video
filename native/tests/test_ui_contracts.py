@@ -248,14 +248,28 @@ assert.deepEqual(cancelled, ["job2"]);
         self.assertIn("Q_INVOKABLEQUrlexportFileUrl", qt_compact)
         self.assertIn("Q_INVOKABLEboolcopyExport", qt_compact)
 
-    def test_native_product_version_is_semver_1_0_7(self):
+    def test_shorts_count_limit_and_default_framing(self):
+        compact = "".join(MAIN.split())
+        production = (ROOT / "AppPayload/clipper/production.py").read_text(encoding="utf-8")
+        jobs = (ROOT / "AppPayload/clipper/jobs.py").read_text(encoding="utf-8")
+        episodes = (ROOT / "AppPayload/clipper/episode_engine.py").read_text(encoding="utf-8")
+        self.assertIn("StudioSpinBox{id:count;from:1;to:200;value:5;editable:true", compact)
+        self.assertIn('model:["Заполнить","Вписатьцелом·размытыйфон"];currentIndex:1', compact)
+        self.assertIn('short_framing:shortFraming.currentIndex?"contain":"crop"', compact)
+        self.assertIn("framing=obj.get('short_framing','contain')", "".join(production.split()))
+        self.assertIn("_int(obj,'short_count',5,1,MAX_SHORTS)", "".join(production.split()))
+        self.assertIn("0<=short_count<=MAX_SHORTS", "".join(jobs.split()))
+        self.assertIn("0<=count<=MAX_SHORTS", "".join(episodes.split()))
+        self.assertIn("min(MAX_SHORTS,max(count*2,count))", "".join(episodes.split()))
+
+    def test_native_product_version_is_semver_1_0_8(self):
         cargo = (ROOT / "native/Cargo.toml").read_text(encoding="utf-8")
         cmake = (ROOT / "native/CMakeLists.txt").read_text(encoding="utf-8")
         package = (ROOT / "native/package_windows.py").read_text(encoding="utf-8")
-        self.assertIn('version = "1.0.7"', cargo)
-        self.assertIn("project(ClipperStudio VERSION 1.0.7", cmake)
-        self.assertIn("'version':'1.0.7'", package)
-        self.assertIn("Clipper Native 1.0.7", package)
+        self.assertIn('version = "1.0.8"', cargo)
+        self.assertIn("project(ClipperStudio VERSION 1.0.8", cmake)
+        self.assertIn("'version':'1.0.8'", package)
+        self.assertIn("Clipper Native 1.0.8", package)
 
     def test_contextual_help_is_available_on_shared_controls_and_production_rows(self):
         style = (UI / "StudioStyle.js").read_text(encoding="utf-8")
@@ -275,7 +289,7 @@ assert.deepEqual(cancelled, ["job2"]);
         self.assertIn("HoverHandler", label)
         self.assertIn("Включает поиск веб-камеры", style)
         self.assertIn("help:", MAIN)
-        self.assertIn('title: "Clipper · 1.0.7"', MAIN)
+        self.assertIn('title: "Clipper · 1.0.8"', MAIN)
         self.assertIn('text:"Анализмоментов"', "".join(MAIN.split()))
         for component in ("StudioDialog.qml", "StudioLabel.qml", "StudioCheckBox.qml", "StudioSpinBox.qml"):
             self.assertIn("ui/" + component, cmake)

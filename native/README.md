@@ -1,4 +1,4 @@
-# Clipper Native — 1.0.7
+# Clipper Native — 1.0.8
 
 Restores production source/output cards, duration presets, job filters, results actions, editor media browser and tool tabs, expanded timeline controls, source in/out trim, real highlight browser, drag-to-track and a full AI component dashboard. Native loopback HTTP bypasses system proxies and records diagnostics. Restores global adjustment/effects tracks with static masks, including native draft preview and existing FFmpeg export. Full feature parity and exact mask-keyframe preview are not claimed.
 
@@ -196,3 +196,11 @@ Restored result thumbnails on the production home screen. Native export cards no
 - Сохранена AMD-first политика Alpha 8.0: Auto при обнаружении Radeon проверяет AMF; при отказе использует CPU и не запускает проверку NVENC для AMD-адаптера. Реальный GPU/драйвер проверяется на целевом ПК отдельно.
 - Проверки включают QML startup/screenshot smoke, контракты редактора, Rust launcher, пакетный запуск и критический экспортный путь. Сборка не подтверждает физическую работу конкретной видеокарты или аудиоустройства.
 - Исправлен QML runtime-дефект предпросмотра: `CompositionPreview.stop()` останавливает воспроизведение и DSP; добавлен отдельный регрессионный контракт.
+
+
+## 1.0.8 — больше Shorts и кадрирование по умолчанию
+
+- Максимальное число Shorts за одну задачу увеличено с 20 до 200. Лимит согласован между интерфейсом, проверкой параметров, JobManager и алгоритмом отбора. Фактическое количество по-прежнему зависит от числа пригодных эпизодов, найденных в исходнике.
+- Для автоматического производства Shorts режим кадрирования по умолчанию — «Вписать»: весь исходный кадр остаётся видимым, свободные области заполняются размытым фоном. «Заполнить» остаётся доступным для ручного выбора и обрезает края.
+- Быстрые пресеты игровых и разговорных Shorts также используют «Вписать». Явно сохранённая пользовательская настройка кадрирования не перезаписывается.
+- Добавлены целевые регрессионные проверки для генерации более 20 Shorts, согласованности лимита и режима contain.

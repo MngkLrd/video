@@ -22,7 +22,7 @@ from . import process as subprocess
 from .core import make_sample_command, make_clip_command, new_id, probe_video, timestamp, atomic_write_json, GENRES
 from .storage import Repository
 from .analysis import CANDIDATE_REVISION
-from .episode_engine import episode_candidates, build_episode_plan, select_shorts, group_story_shorts, REVISION as EPISODE_REVISION
+from .episode_engine import episode_candidates, build_episode_plan, select_shorts, group_story_shorts, MAX_SHORTS, REVISION as EPISODE_REVISION
 from .takes import speech_takes
 from .analysis import audio_loudness, transcribe, create_candidates, rerank_ollama, choose_compilation
 from .vision import scan_frames, vision_review, frame_jpeg
@@ -1651,7 +1651,7 @@ class JobManager:
         if scan_mode=='fast_audio' and not 30<=stream_chunk_seconds<=600:
             raise ValueError('Блок потокового распознавания должен длиться 30–600 секунд.')
         short_count=opts.get('short_count',3)
-        if type(short_count) is not int or not 0<=short_count<=20:raise ValueError('Количество Shorts: 0–20.')
+        if type(short_count) is not int or not 0<=short_count<=MAX_SHORTS:raise ValueError(f'Количество Shorts: 0–{MAX_SHORTS}.')
         include_long=opts.get('include_long',True)
         if type(include_long) is not bool or (not include_long and not short_count and not opts.get('discovery_only',False)):
             raise ValueError('Выберите хотя бы один формат результата.')

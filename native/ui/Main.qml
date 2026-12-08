@@ -19,7 +19,7 @@ ApplicationWindow {
     height: 900
     minimumWidth: 960
     minimumHeight: 640
-    title: "Clipper · 1.0.7"
+    title: "Clipper · 1.0.8"
     color: Theme.color("window",backend.lightTheme)
     palette.window: Theme.color("window",backend.lightTheme)
     palette.windowText: Theme.color("text",backend.lightTheme)
@@ -578,8 +578,8 @@ ApplicationWindow {
                                 StudioCombo {
                                     Layout.fillWidth:true;model:["Быстрые пресеты","Игровые Shorts","Разговорные Shorts","Выжимка VOD"]
                                     onActivated:{
-                                        if(currentIndex===1)win.applyPreferences({output:"shorts",analysis:"auto",genre:"gaming",short_count:5,short_min_seconds:15,short_max_seconds:60,short_subtitles:false,short_pacing:false})
-                                        if(currentIndex===2)win.applyPreferences({output:"shorts",analysis:"speech",genre:"talk",short_count:5,short_min_seconds:15,short_max_seconds:60,short_subtitles:true,short_pacing:true})
+                                        if(currentIndex===1)win.applyPreferences({output:"shorts",analysis:"auto",genre:"gaming",short_count:5,short_min_seconds:15,short_max_seconds:60,short_framing:"contain",short_subtitles:false,short_pacing:false})
+                                        if(currentIndex===2)win.applyPreferences({output:"shorts",analysis:"speech",genre:"talk",short_count:5,short_min_seconds:15,short_max_seconds:60,short_framing:"contain",short_subtitles:true,short_pacing:true})
                                         if(currentIndex===3)win.applyPreferences({output:"long",long_mode:"digest",analysis:"speech",genre:"mixed",target_minutes:20})
                                         currentIndex=0
                                     }
@@ -635,7 +635,7 @@ ApplicationWindow {
                             RowLayout {
                                 visible: output.currentIndex !== 1
                                 StudioLabel { text: "Количество Shorts" }
-                                StudioSpinBox { id: count; from: 1; to: 20; value: 5; editable: true }
+                                StudioSpinBox { id: count; from: 1; to: 200; value: 5; editable: true; help:"Можно запросить до 200 Shorts. Фактическое число зависит от найденных пригодных моментов." }
                             }
                             RowLayout {
                                 visible: output.currentIndex !== 1
@@ -661,7 +661,7 @@ ApplicationWindow {
                             Hint{text:"Кадрирование длинного видео";visible:output.currentIndex!==0}
                             StudioCombo {id:longFraming;Layout.fillWidth:true;visible:output.currentIndex!==0;model:["Вписать целиком · размытый фон","Заполнить"]}
                             Hint{text:"Кадрирование Shorts";visible:output.currentIndex!==1}
-                            StudioCombo {id:shortFraming;Layout.fillWidth:true;visible:output.currentIndex!==1;model:["Заполнить","Вписать"]}
+                            StudioCombo {id:shortFraming;Layout.fillWidth:true;visible:output.currentIndex!==1;model:["Заполнить","Вписать целиком · размытый фон"];currentIndex:1;help:"Вписать сохраняет весь исходный кадр и заполняет свободные области размытым фоном. Заполнить обрезает края."}
                             RowLayout{Layout.fillWidth:true;StudioCheckBox{id:mirror;text:"Отзеркалить"}StudioCheckBox{id:gray;text:"Серый эффект"}StudioSpinBox{id:grayStrength;from:1;to:100;value:20;editable:true;visible:gray.checked}Hint{visible:gray.checked;text:"×0,1%"}}
                             Rectangle{Layout.fillWidth:true;height:1;color:win.borderColor}
                             SectionTitle{number:"3";heading:"Поиск моментов";description:"Скорость и глубина анализа"}

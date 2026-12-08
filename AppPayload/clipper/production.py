@@ -8,7 +8,7 @@ from .remote import scan_option_range
 
 from .core import GENRES, dependency_status, validate_twitch_vod
 from .diagnostics import preflight, machine_status
-from .episode_engine import REVISION
+from .episode_engine import REVISION, MAX_SHORTS
 
 
 def _int(obj, key, default, low, high):
@@ -51,7 +51,7 @@ def production_options(obj, *, remote=False, audio=True, deps=None, text_availab
     picture['gray_strength']=round(float(strength),2)
     long_framing=obj.get('long_framing','contain')
     if long_framing not in {'crop','contain'}:raise ValueError('Выберите кадрирование длинного видео.')
-    framing = obj.get('short_framing', 'crop')
+    framing = obj.get('short_framing', 'contain')
     if framing not in {'crop', 'contain'}:
         raise ValueError('Выберите кадрирование Shorts.')
     from .hardware import PREFERENCES
@@ -68,7 +68,7 @@ def production_options(obj, *, remote=False, audio=True, deps=None, text_availab
     if not isinstance(qwen,str) or not re.fullmatch(r'qwen[a-zA-Z0-9_.:-]{0,80}',qwen,re.I):
         raise ValueError('Неизвестная модель Qwen.')
     minutes = _int(obj, 'target_minutes', 20, 1, 240) if output != 'shorts' else 1
-    count = _int(obj, 'short_count', 5, 1, 20) if output != 'long' else 0
+    count = _int(obj, 'short_count', 5, 1, MAX_SHORTS) if output != 'long' else 0
     short_min = _int(obj, 'short_min_seconds', 10, 3, 600) if count else 15
     short_max = _int(obj, 'short_max_seconds', 120, short_min, 600) if count else 60
     pacing=obj.get('short_pacing',False)
@@ -170,7 +170,7 @@ def production_options(obj, *, remote=False, audio=True, deps=None, text_availab
             'aspect':'16:9', 'short_aspect':'9:16', 'framing':long_framing,
             'short_framing':framing, 'quality':quality, 'factory_mode':'classic',
             'assembly_mode':'auto', 'order':'chronological', 'discovery_only':False,
-            'llm_candidate_budget':min(200,max(80,minutes*6+count*3)) if output!='shorts' else min(100,max(20,count*6))}
+            'llm_candidate_budget':min(MAX_SHORTS,max(80,minutes*6+count*3)) if output!='shorts' else min(MAX_SHORTS,max(20,count*6))}
 
 
 def local_text(repo,source):

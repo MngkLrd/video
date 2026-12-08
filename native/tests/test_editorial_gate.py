@@ -2,11 +2,13 @@
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'AppPayload'))
 from clipper.editorial_signals import attach,score_for
 from clipper.conversation_semantics import classify_heuristic
 from clipper.editorial import normalize_semantic_budget,semantic_shortlist
-from clipper.episode_engine import episode_candidates, select_shorts, group_story_shorts, build_episode_plan
+from clipper.episode_engine import episode_candidates, select_shorts, group_story_shorts, build_episode_plan, MAX_SHORTS
+from clipper.production import production_options
 from clipper.stream_digest import select_digest
 
 def candidate(a,b,text,audio=0.,visual=0.,speech=0.,score=15.):
@@ -62,6 +64,23 @@ class EditorialGate(unittest.TestCase):
         mono=candidate(40,85,'Сначала мы обсуждали причины решения. Потому что команда изменила стратегию, пришлось пересмотреть распределение ресурсов. Например, при нехватке времени мы сохранили главное преимущество. Поэтому результат оказался лучше первоначального плана.',speech=.85)
         selected=group_story_shorts([rage,mono],2,10,60,15,140)
         self.assertEqual(len(selected),2)
+
+    def test_more_than_twenty_shorts_and_fit_default(self):
+        rows = [
+            candidate(i*100, i*100+15,
+                       f"Какого хрена! Ты не прав, не перебивай меня. Ты серьезно? Уникальныйсюжет{i} История{i}.",
+                       audio=.8, speech=.6)
+            for i in range(25)
+        ]
+        self.assertEqual(MAX_SHORTS, 200)
+        selected = group_story_shorts(rows, 25, 10, 60, 15, 2600, combine=True)
+        self.assertEqual(len(selected), 25)
+        with patch("clipper.components.cached_whisper_models", return_value=[]), \
+             patch("clipper.components.installed_ollama_models", return_value=[]):
+            opts = production_options({"output":"shorts", "short_count":25}, deps={"faster_whisper":False})
+        self.assertEqual(opts["short_count"], 25)
+        self.assertEqual(opts["short_framing"], "contain")
+        self.assertEqual(opts["llm_candidate_budget"], 150)
 
     def test_short_emotional_phrase_discovery(self):
         words=[{'start':12.,'end':14.,'text':'Какого хрена!'}]
