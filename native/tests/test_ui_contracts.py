@@ -228,7 +228,7 @@ assert.deepEqual(cancelled, ["job2"]);
     def test_source_preview_advances_timeline_playhead(self):
         compact = "".join(MAIN.split())
         self.assertIn("functionsyncSourcePlayback(positionMs)", compact)
-        self.assertIn("onPositionChanged:winsyncSourcePlayback(position)", compact)
+        self.assertIn("onPositionChanged:win.syncSourcePlayback(position)", compact)
         self.assertIn("editorTimeline.cursor=next", compact)
 
     def test_export_button_saves_a_copy_of_the_rendered_mp4(self):
