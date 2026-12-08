@@ -210,7 +210,7 @@ assert.deepEqual(cancelled, ["job2"]);
         compact = "".join(timeline.split())
         self.assertIn("functionaddSource(s,preferAudio,replaceExisting)", compact)
         self.assertIn("functionnormalizeAudioTracks(input)", compact)
-        self.assertIn("audio_enabled:kind==="audio"", compact)
+        self.assertIn('audio_enabled:kind==="audio"', compact)
         self.assertIn("c.audio_enabled=false", compact)
         self.assertIn("link_id", compact)
         self.assertIn("tracks=normalizeAudioTracks(p.tracks)", compact)
