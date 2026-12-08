@@ -22,6 +22,7 @@
 #include <QCommandLineParser>
 #include <functional>
 #include <QFile>
+#include <QFileInfo>
 #include <QSaveFile>
 #include <QMutex>
 #include <QMutexLocker>
@@ -473,6 +474,26 @@ public:
     Q_INVOKABLE void decideMoment(const QString&source,const QString&kind,const QString&id,const QString&decision){if(validId(source)&&validId(id))mutate("/api/review/decision",{{"source_id",source},{"kind",kind},{"item_id",id},{"decision",decision}});}
     Q_INVOKABLE QUrl thumbnailUrl(const QString&id)const{return validId(id)&&!base_.isEmpty()?base_.resolved(QUrl("/api/sources/"+id+"/thumbnail")):QUrl();}
     Q_INVOKABLE QUrl exportThumbnailUrl(const QString&id)const{return validId(id)&&!base_.isEmpty()?base_.resolved(QUrl("/api/exports/"+id+"/thumbnail")):QUrl();}
+    Q_INVOKABLE QUrl exportFileUrl(const QString&id)const{
+        if(!validId(id))return {};
+        for(const auto &value:exports_){const auto item=value.toMap();if(item.value("id").toString()==id){const QString path=item.value("path").toString();if(QFileInfo(path).isFile())return QUrl::fromLocalFile(path);}}
+        return {};
+    }
+    Q_INVOKABLE bool copyExport(const QString&id,const QUrl&destination){
+        if(!validId(id)||!destination.isLocalFile()){setNotice("Выберите локальную папку для сохранения видео.");return false;}
+        const QUrl sourceUrl=exportFileUrl(id);if(!sourceUrl.isLocalFile()){setNotice("Готовый файл экспорта не найден.");return false;}
+        const QString sourcePath=QFileInfo(sourceUrl.toLocalFile()).canonicalFilePath(),targetPath=QFileInfo(destination.toLocalFile()).absoluteFilePath();
+        if(sourcePath.isEmpty()||targetPath.isEmpty()||sourcePath==targetPath){setNotice("Выберите другое имя или место сохранения.");return false;}
+        QFile input(sourcePath);QSaveFile output(targetPath);
+        if(!input.open(QIODevice::ReadOnly)||!output.open(QIODevice::WriteOnly)){setNotice("Не удалось открыть файлы для копирования.");return false;}
+        while(!input.atEnd()){
+            const QByteArray chunk=input.read(1024*1024);
+            if(chunk.isEmpty()&&!input.atEnd()){output.cancelWriting();setNotice("Ошибка чтения готового видео.");return false;}
+            if(output.write(chunk)!=chunk.size()){output.cancelWriting();setNotice("Не удалось записать готовое видео.");return false;}
+        }
+        if(!output.commit()){setNotice("Не удалось завершить сохранение видео.");return false;}
+        setNotice("Готовое видео сохранено: "+targetPath);return true;
+    }
     Q_INVOKABLE QUrl thumbnailUrlAt(const QString&id,double seconds)const{return validId(id)&&!base_.isEmpty()&&std::isfinite(seconds)&&seconds>=0?base_.resolved(QUrl("/api/sources/"+id+"/thumbnail?t="+QString::number(seconds,'f',1))):QUrl();}
     Q_INVOKABLE QUrl highlightFrame(const QString&id)const{return validId(id)&&!base_.isEmpty()?base_.resolved(QUrl("/api/highlights/"+id+"/frame")):QUrl();}
     Q_INVOKABLE void loadMoments(const QString &source){

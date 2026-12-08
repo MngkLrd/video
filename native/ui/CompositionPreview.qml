@@ -20,14 +20,21 @@ Item {
     property int audioCount: 0
     property var globalMasks:[]
     function collectAudio() {
-        let entries=[],t=timeline.cursor,tracks=timeline.tracks
-        let sv=tracks.some(x=>x.type==="video"&&x.solo&&!x.muted),sa=tracks.some(x=>x.type==="audio"&&x.solo&&!x.muted)
-        for(let tr of tracks) {
-            if(!["video","audio"].includes(tr.type)||tr.muted||((sv||sa)&&!(tr.solo&&(tr.type==="video"?sv:sa))))continue
+        let entries=[],t=timeline.cursor,tracks=timeline.tracks,soloVideoLinks={}
+        let soloVideo=tracks.some(x=>x.type==="video"&&x.solo&&!x.muted),soloAudio=tracks.some(x=>x.type==="audio"&&x.solo&&!x.muted)
+        if(soloVideo)for(let tr of tracks)if(tr.type==="video"&&tr.solo&&!tr.muted)for(let c of tr.clips)if(c.link_id)soloVideoLinks[c.link_id]=true
+        for(let tr of tracks){
+            if(tr.type!=="audio"||tr.muted||((soloVideo||soloAudio)&&!tr.solo&&!tr.clips.some(c=>c.link_id&&soloVideoLinks[c.link_id])))continue
             for(let c of tr.clips){
                 let meta=timeline.source(c.source_id)
                 if(!c.muted&&c.audio_enabled!==false&&meta&&meta.audio&&t>=c.timeline_start&&t<timeline.endOf(c))entries.push({clip:c,trackId:tr.id,gain:tr.gain_db||0})
             }
+        }
+        for(let tr of tracks)if(tr.type==="video"&&!tr.muted&&(!(soloVideo||soloAudio)||tr.solo))for(let c of tr.clips){
+            let linked=false
+            if(c.link_id)for(let at of tracks)if(at.type==="audio"&&at.clips.some(a=>a.link_id===c.link_id)){linked=true;break}
+            let meta=timeline.source(c.source_id)
+            if(!linked&&c.audio_enabled!==false&&!c.muted&&meta&&meta.audio&&t>=c.timeline_start&&t<timeline.endOf(c))entries.push({clip:c,trackId:tr.id,gain:tr.gain_db||0})
         }
         audioCount=entries.length
         let keep=entries.slice(0,8),keys=keep.map(x=>x.clip.id),data={}
@@ -35,15 +42,8 @@ Item {
         if(JSON.stringify(data)!==JSON.stringify(audioData))audioData=data
         if(JSON.stringify(keys)!==JSON.stringify(audioKeys))audioKeys=keys
     }
-    readonly property real ratio: timeline.aspect==="16:9"?16/9:timeline.aspect==="1:1"?1:9/16
-    function stop(){playing=false}
-    function toggle(){
-        if(playing){stop();return}
-        if(timeline.duration<=0)return
-        if(timeline.cursor>=timeline.duration)timeline.cursor=0
-        playOrigin=timeline.cursor;backend.restartPreviewClock();playing=true
-    }
-    function collect() {
+
+        function collect() {
         let entries=[],t=timeline.cursor,tracks=timeline.tracks
         let solo=tracks.some(x=>x.type==="video"&&x.solo&&!x.muted)
         for(let track of tracks) {

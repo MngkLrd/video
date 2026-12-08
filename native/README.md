@@ -1,4 +1,4 @@
-# Clipper Native — 1.0.1
+# Clipper Native — 1.0.7
 
 Restores production source/output cards, duration presets, job filters, results actions, editor media browser and tool tabs, expanded timeline controls, source in/out trim, real highlight browser, drag-to-track and a full AI component dashboard. Native loopback HTTP bypasses system proxies and records diagnostics. Restores global adjustment/effects tracks with static masks, including native draft preview and existing FFmpeg export. Full feature parity and exact mask-keyframe preview are not claimed.
 
@@ -184,3 +184,14 @@ Simplified media-to-editor actions. Library sources now use one action that open
 ## 1.0.6
 
 Restored result thumbnails on the production home screen. Native export cards now display a cached frame extracted from the finished MP4, with portrait previews for Shorts and landscape previews for long-form exports. Added a dedicated local export-thumbnail endpoint and Qt URL binding. Corrected the media-action regression test so it only forbids the removed preview-only action on media tiles, not unrelated Play controls elsewhere in the application.
+
+
+## 1.0.7 — отдельные аудиодорожки и предсказуемое открытие Shorts
+
+- Видео и звук локального видеоматериала автоматически размещаются на отдельных связанных дорожках. Перемещение, обрезка, разрез, дублирование и удаление связанного клипа сохраняют синхронизацию. Старые проекты мигрируют со встроенного звука на отдельную аудиодорожку при открытии.
+- Дорожки видео, аудио и эффектов остаются раздельными. Волновая форма показывается на аудиодорожке. Отдельная полоса приглушения всегда видима; быстрый маркер приглушает исходный звук на 0,2 секунды, интервалы остаются редактируемыми и обратимыми.
+- Открытие результата через «В монтаж» создаёт чистый проект только с выбранным Shorts. Предыдущий проект сохраняется в истории отмены Ctrl+Z. Медиабраузер остаётся открытым, чтобы добавлять другие видео, аудио и моменты.
+- При воспроизведении исходного клипа курсор монтажной следует за позицией плеера; ручное перемещение курсора по-прежнему перематывает исходник.
+- Карточка результата больше не содержит «Смотреть». «Экспортировать» открывает системный диалог сохранения готового MP4 в выбранную папку; повторный рендер не запускается.
+- Сохранена AMD-first политика Alpha 8.0: Auto при обнаружении Radeon проверяет AMF; при отказе использует CPU и не запускает проверку NVENC для AMD-адаптера. Реальный GPU/драйвер проверяется на целевом ПК отдельно.
+- Проверки включают QML startup/screenshot smoke, контракты редактора, Rust launcher, пакетный запуск и критический экспортный путь. Сборка не подтверждает физическую работу конкретной видеокарты или аудиоустройства.

@@ -30,9 +30,23 @@ Rectangle {
     property int groupTrackShift:0
     property var clipClipboard:null
     readonly property bool canPaste:!recoveryPending&&clipClipboard!==null&&clipClipboard.rows.length>0
-    function copySelection(){if(!selectedRows.length||recoveryPending)return false;clipClipboard={origin:Math.min(...selectedRows.map(r=>r.clip.timeline_start)),rows:clone(selectedRows.map(r=>({trackId:r.track.id,kind:r.track.type,clip:r.clip})))};message="Скопировано клипов: "+clipClipboard.rows.length;return true}
+    function copySelection(){
+        if(!selectedRows.length||recoveryPending)return false
+        let ids=new Set(selectionIds)
+        for(let row of selectedRows)if(row.clip.link_id)for(let tr of tracks)for(let c of tr.clips)if(c.link_id===row.clip.link_id)ids.add(c.id)
+        let rows=[];for(let tr of tracks)for(let c of tr.clips)if(ids.has(c.id))rows.push({trackId:tr.id,kind:tr.type,clip:c})
+        clipClipboard={origin:Math.min(...rows.map(r=>r.clip.timeline_start)),rows:clone(rows)}
+        message="Скопировано клипов: "+clipClipboard.rows.length;return true
+    }
     function cutSelection(){if(!canGroupEdit)return;if(copySelection())removeSelected()}
-    function pasteSelection(){if(!canPaste)return;let plan=PreviewMath.clipboardPlacement(tracks,clipClipboard,frame(cursor),fpsValue,clipClipboard.rows.map(()=>uid("clip")),activeTrack,id=>!!source(id));if(!plan){message="Вставка невозможна: пересечение, исходник или дорожка недоступны.";return}pauseRequested();checkpoint();tracks=plan.tracks;selectGroup(plan.ids,plan.ids[0]);message="Вставлено клипов: "+plan.ids.length}
+    function pasteSelection(){
+        if(!canPaste)return
+        let data=clone(clipClipboard),links={}
+        for(let row of data.rows)if(row.clip.link_id){let old=row.clip.link_id;links[old]=links[old]||uid("link");row.clip.link_id=links[old]}
+        let plan=PreviewMath.clipboardPlacement(tracks,data,frame(cursor),fpsValue,data.rows.map(()=>uid("clip")),activeTrack,id=>!!source(id))
+        if(!plan){message="Вставка невозможна: пересечение, исходник или дорожка недоступны.";return}
+        pauseRequested();checkpoint();tracks=plan.tracks;selectGroup(plan.ids,plan.ids[0]);message="Вставлено клипов: "+plan.ids.length
+    }
     function trackShiftFor(y,tid){return Math.floor((y-27)/48)-tracks.findIndex(t=>t.id===tid)}
     readonly property var selectionIds:groupIds.includes(selected)?groupIds:(selected?[selected]:[])
     readonly property var selectedRows: { let rows=[];for(let tr of tracks)for(let c of tr.clips)if(selectionIds.includes(c.id))rows.push({track:tr,clip:c});return rows }
@@ -71,6 +85,8 @@ Rectangle {
         let start=Math.min(...selectedRows.map(r=>r.clip.timeline_start)),end=Math.max(...selectedRows.map(r=>endOf(r.clip))),delta=Math.ceil((end-start)*fpsValue-.00001)/fpsValue
         let newIds=selectedRows.map(r=>uid("clip")),plan=PreviewMath.groupPlacement(tracks,selectionIds,delta,fpsValue,true,newIds)
         if(!plan){message="Недостаточно места для копии группы.";return}
+        let links={}
+        for(let id of plan.ids)for(let tr of plan.tracks)for(let c of tr.clips)if(c.id===id&&c.link_id){let old=c.link_id;links[old]=links[old]||uid("link");c.link_id=links[old]}
         pauseRequested();checkpoint();tracks=plan.tracks;selectGroup(plan.ids,plan.ids[0]);message=""
     }
     property string activeTrack: "video-1"
@@ -118,7 +134,7 @@ Rectangle {
     property var subtitles: ({cues:[]})
     property var censorRanges: []
     property int selectedCensor:-1
-    readonly property bool censorLaneVisible:censorRanges.length>0
+    readonly property bool censorLaneVisible:true
     readonly property bool censorEditable:!recoveryPending&&duration>=.025&&(!censorRanges.length||censorAnchor===timingSignature())
     signal censorPreviewRequested()
     function selectCensor(i){if(i<0||i>=censorRanges.length)return;selectOnly("");selectedCensor=i;pauseRequested();cursor=frame(Math.min(duration,censorRanges[i].start));censorPreviewRequested()}
@@ -176,9 +192,9 @@ Rectangle {
     property var recordAnchor: null
     property var pendingSourceRequest: null
     property var resultImportAnchor: null
-    function importResult(id){
+    function importResult(id,replaceProject){
         if(!backend.connected||backend.busy||pendingSourceRequest||resultImportAnchor||recoveryPending){message="Сначала завершите текущую операцию или восстановление черновика.";return}
-        resultImportAnchor={signature:snapshot(),cursor:cursor,track:activeTrack};message="Импорт результата…";backend.resultToSource(id)
+        resultImportAnchor={signature:snapshot(),cursor:cursor,track:activeTrack,replaceProject:!!replaceProject};message="Импорт результата…";backend.resultToSource(id)
     }
     property string speechJob: ""
     property string speechToken: ""
@@ -247,20 +263,31 @@ Rectangle {
     function duplicateSelected() {
         if(selectionIds.length>1){duplicateGroup();return}
         if(!selection||selection.track.locked)return
-        let t=selection.track,c=selection.clip,n=Object.assign({},clone(c),{id:uid("clip"),timeline_start:frame(endOf(c))})
-        if(!fits(t,n)||t.clips.length>=300||tracks.reduce((v,x)=>v+x.clips.length,0)>=600){message="Нет места для копии.";return}
-        checkpoint();let copy=clone(tracks);copy.find(x=>x.id===t.id).clips.push(n);tracks=copy;selected=n.id
+        let rows=[{track:selection.track,clip:selection.clip}],c=selection.clip
+        if(c.link_id)for(let tr of tracks)for(let clip of tr.clips)if(clip.link_id===c.link_id&&clip.id!==c.id)rows.push({track:tr,clip:clip})
+        if(tracks.reduce((n,t)=>n+t.clips.length,0)+rows.length>600){message="Лимит 600 клипов.";return}
+        let copy=clone(tracks),delta=Math.ceil((endOf(c)-c.timeline_start)*fpsValue-.00001)/fpsValue,newLink=c.link_id?uid("link"):"",newIds=[]
+        for(let row of rows){
+            let n=Object.assign({},clone(row.clip),{id:uid("clip"),timeline_start:frame(c.timeline_start+delta)})
+            if(newLink)n.link_id=newLink
+            let target=placementTrack(copy,row.track.type,n,row.track.id,false)
+            if(!target||target.clips.length>=300){message="Нет свободной дорожки для копии.";return}
+            target.clips.push(n);newIds.push(n.id)
+        }
+        checkpoint();tracks=copy;selected=newIds[0];activeTrack=selection.track.id;message=""
     }
     function extractAudio() {
         if(selectionIds.length!==1||!selection||selection.track.type!=="video"||selection.track.locked)return
-        let c=selection.clip,s=source(c.source_id);if(!s||!s.audio){message="В клипе нет аудио.";return}
-        let copy=clone(tracks),n=Object.assign({},clone(c),{id:uid("audio"),audio_enabled:true,masks:[],effects:[],transition:"cut",webcam:null})
-        let t=copy.find(x=>x.type==="audio"&&!x.locked&&fits(x,n))
-        if(!t&&copy.filter(x=>x.type==="audio").length<8){t={id:uid("audio"),name:"Аудио "+(copy.filter(x=>x.type==="audio").length+1),type:"audio",clips:[]};copy.push(t)}
+        let c=selection.clip,meta=source(c.source_id);if(!meta||!meta.audio){message="В клипе нет аудио.";return}
+        if(c.link_id)for(let tr of tracks)if(tr.type==="audio"){let existing=tr.clips.find(x=>x.link_id===c.link_id);if(existing){selected=existing.id;activeTrack=tr.id;message="Звук уже находится на отдельной аудиодорожке.";return}}
+        let copy=clone(tracks),link=c.link_id||uid("link"),n=Object.assign({},clone(c),{id:uid("audio"),link_id:link,audio_enabled:true,masks:[],effects:[],transition:"cut",webcam:null})
+        let video=copy.find(x=>x.id===selection.track.id).clips.find(x=>x.id===c.id);video.link_id=link;video.audio_enabled=false
+        let t=placementTrack(copy,"audio",n,activeTrack,false)
         if(!t||t.clips.length>=300||tracks.reduce((v,x)=>v+x.clips.length,0)>=600){message="Нет свободной аудиодорожки.";return}
-        checkpoint();copy.find(x=>x.id===selection.track.id).clips.find(x=>x.id===c.id).audio_enabled=false;t.clips.push(n);tracks=copy;selected=n.id;activeTrack=t.id
+        checkpoint();t.clips.push(n);tracks=copy;selected=n.id;activeTrack=t.id
     }
-    function pollExport(){
+
+        function pollExport(){
         if(!exportJob)return
         let j=backend.jobs.find(x=>x.id===exportJob);if(!j||["queued","running"].includes(j.status))return
         if(j.status==="completed"&&clearAfterExport&&exportSignature===snapshot()){
@@ -284,7 +311,7 @@ Rectangle {
     function timingSignature() { return timingCache }
     function snapshot() { return JSON.stringify({tracks:tracks,aspect:aspect,snap:snap,subtitles:subtitles,censor_ranges:censorRanges,sidecar_anchor:sidecarAnchor,caption_anchor:captionAnchor,censor_anchor:censorAnchor,quality:projectQuality,fps:projectFps,auto_transitions:autoTransitions}) }
     function restore(s) {
-        let p=JSON.parse(s);projectFps=fpsLabels.includes(String(p.fps))?String(p.fps):"30"; tracks=p.tracks; aspect=p.aspect; snap=p.snap;projectQuality=["fast","balanced","high"].includes(p.quality)?p.quality:"balanced"
+        let p=JSON.parse(s);projectFps=fpsLabels.includes(String(p.fps))?String(p.fps):"30"; tracks=normalizeAudioTracks(p.tracks); aspect=p.aspect; snap=p.snap;projectQuality=["fast","balanced","high"].includes(p.quality)?p.quality:"balanced"
         autoTransitions=normalizedAuto(p.auto_transitions);subtitles=p.subtitles || {cues:[]}; censorRanges=p.censor_ranges || []; sidecarAnchor=p.sidecar_anchor||"";captionAnchor=p.caption_anchor||sidecarAnchor;censorAnchor=p.censor_anchor||sidecarAnchor
         if (!tracks.some(t=>t.id===activeTrack)) activeTrack=tracks[0].id
         selectOnly(selection?selected:"")
@@ -306,6 +333,42 @@ Rectangle {
     function sourceFrame(c,v) {
         let s=source(c.source_id), fps=s ? (s.fps_num||30)/(s.fps_den||1) : fpsValue
         return Math.max(0,Math.round(v*fps)/fps)
+    }
+    function freshTracks(){return [{id:"video-1",type:"video",name:"Видео 1",clips:[]},{id:"audio-1",type:"audio",name:"Аудио 1",clips:[]},{id:"effects-1",type:"effects",name:"Эффекты 1",clips:[]}]}
+    function createTrack(copy,kind){
+        let rows=copy.filter(t=>t.type===kind),limit=kind==="video"?16:8
+        if(rows.length>=limit)return null
+        let name=(kind==="video"?"Видео ":kind==="audio"?"Аудио ":"Эффекты ")+(rows.length+1)
+        let row={id:uid(kind),type:kind,name:name,clips:[]};copy.push(row);return row
+    }
+    function placementTrack(copy,kind,clip,preferredId,strictPreferred){
+        let preferred=copy.find(t=>t.id===preferredId&&t.type===kind&&!t.locked)
+        if(preferred&&preferred.clips.length<300&&fits(preferred,clip))return preferred
+        if(strictPreferred)return null
+        for(let row of copy)if(row.type===kind&&!row.locked&&row.clips.length<300&&fits(row,clip))return row
+        return createTrack(copy,kind)
+    }
+    function normalizeAudioTracks(input){
+        let copy=clone(input)
+        for(let videoTrack of copy){
+            if(videoTrack.type!=="video")continue
+            for(let c of videoTrack.clips){
+                if(c.audio_enabled===false)continue
+                let meta=source(c.source_id);if(!meta)continue
+                if(!meta.audio){c.audio_enabled=false;continue}
+                let partner=null
+                for(let audioTrack of copy)if(audioTrack.type==="audio"){
+                    partner=audioTrack.clips.find(a=>(c.link_id&&a.link_id===c.link_id)||(!c.link_id&&a.source_id===c.source_id&&Math.abs(a.timeline_start-c.timeline_start)<.001&&Math.abs(a.source_in-c.source_in)<.001&&Math.abs(a.source_out-c.source_out)<.001))
+                    if(partner)break
+                }
+                if(partner){let link=c.link_id||partner.link_id||uid("link");c.link_id=link;partner.link_id=link;c.audio_enabled=false;partner.audio_enabled=true;continue}
+                let link=c.link_id||uid("link")
+                let audio=Object.assign({},clone(c),{id:uid("clip"),link_id:link,audio_enabled:true,masks:[],effects:[],transition:"cut",webcam:null})
+                let target=placementTrack(copy,"audio",audio,"",false)
+                if(target){c.link_id=link;c.audio_enabled=false;target.clips.push(audio)}
+            }
+        }
+        return copy
     }
     function endOf(c) { return c.timeline_start + c.source_out - c.source_in }
     function snapTime(v, exclude) {
@@ -338,59 +401,86 @@ Rectangle {
         if(!s||!s.local_path||!(s.duration>0)||!Number.isFinite(a)||!Number.isFinite(b)){message="Нужен локальный материал.";return}
         if(["saved_short","saved_short_unpinned"].includes(s.kind)){message="Сначала добавьте сохранённый Shorts целиком для восстановления субтитров и цензуры.";return}
         a=Math.max(0,a);b=Math.min(b,s.duration)
-        if(b-a<1/fpsValue||tracks.reduce((n,t)=>n+t.clips.length,0)>=600){message="Неверные границы отрезка.";return}
+        if(b-a<1/fpsValue){message="Неверные границы отрезка.";return}
         let kind=preferAudio||s.kind==="editor_audio"?"audio":"video"
         if(kind==="audio"&&!s.audio){message="В источнике нет звука.";return}
-        let copy=clone(tracks),t=targetId?copy.find(x=>x.id===targetId&&x.type===kind&&!x.locked):copy.find(x=>x.id===activeTrack&&x.type===kind&&!x.locked)||copy.find(x=>x.type===kind&&!x.locked)
+        let count=kind==="video"&&s.audio?2:1
+        if(tracks.reduce((n,t)=>n+t.clips.length,0)+count>600){message="Лимит 600 клипов.";return}
+        let start=frame(at===undefined?cursor:at),sourceIn=sourceFrame({source_id:s.id},a),sourceOut=Math.min(s.duration,sourceFrame({source_id:s.id},b))
+        let copy=clone(tracks),link=kind==="video"&&s.audio?uid("link"):""
+        let c={id:uid("clip"),source_id:s.id,title:s.name,source_in:sourceIn,source_out:sourceOut,timeline_start:start,audio_enabled:kind==="audio",link_id:link}
+        let t=placementTrack(copy,kind,c,targetId||activeTrack,!!targetId)
         if(!t||t.clips.length>=300){message="Выберите свободную дорожку нужного типа.";return}
-        let c={id:uid("clip"),source_id:s.id,title:s.name,source_in:a,source_out:b,timeline_start:frame(at===undefined?cursor:at),audio_enabled:!!s.audio}
-        c.source_in=sourceFrame(c,a);c.source_out=Math.min(s.duration,sourceFrame(c,b))
-        if(!fits(t,c)){message="Отрезок пересекается с клипом или выходит за границы.";return}
-        checkpoint();t.clips.push(c);tracks=copy;activeTrack=t.id;selected=c.id;cursor=c.timeline_start;previewRequested(s.id,s.name,c.source_in)
+        t.clips.push(c)
+        if(kind==="video"&&s.audio){
+            let audio=Object.assign({},clone(c),{id:uid("clip"),audio_enabled:true,masks:[],effects:[],transition:"cut",webcam:null})
+            let audioTrack=placementTrack(copy,"audio",audio,"",false)
+            if(!audioTrack||audioTrack.clips.length>=300){message="Нет свободной аудиодорожки для связанного звука.";return}
+            audioTrack.clips.push(audio)
+        }
+        checkpoint();tracks=copy;activeTrack=t.id;selected=c.id;cursor=start;previewRequested(s.id,s.name,sourceIn)
     }
-    function addSource(s,preferAudio) {
+    function addSource(s,preferAudio,replaceExisting) {
         if(recoveryPending){message="Сначала восстановите или отклоните черновик.";return}
-        if(!s || !s.local_path || !(s.duration>0)) {message="Нужен локальный материал с известной длительностью.";return}
-        if(tracks.reduce((n,t)=>n+t.clips.length,0)>=600) {message="Лимит 600 клипов.";return}
-        if(["saved_short","saved_short_unpinned"].includes(s.kind)&&!Object.prototype.hasOwnProperty.call(pendingSidecars,s.id)) {
-            if(pendingSourceRequest)return
-            let token=uid("load");pendingSourceRequest={token:token,id:s.id,audio:preferAudio,signature:snapshot(),cursor:cursor,track:activeTrack};message="Загружаем данные сохранённого Shorts…";backend.loadEditData(s.id,token);return
-        }
+        if(!s||!s.local_path||!(s.duration>0)){message="Нужен локальный материал.";return}
         let kind=preferAudio||s.kind==="editor_audio"?"audio":"video"
-        if(kind==="audio"&&!s.audio) {message="В источнике нет звука.";return}
-        let copy=clone(tracks),t=copy.find(x=>x.id===activeTrack&&x.type===kind&&!x.locked)||copy.find(x=>x.type===kind&&!x.locked)
-        if(!t) {message="Добавьте незаблокированную дорожку нужного типа.";return}
-        if(t.clips.length>=300) {message="Лимит 300 клипов на дорожке.";return}
-        let start=frame(cursor), c={id:uid("clip"),source_id:s.id,title:s.name,source_in:0,source_out:Math.min(s.kind==="editor_image"?5:14400,s.duration),timeline_start:start,audio_enabled:!!s.audio}
+        if(kind==="audio"&&!s.audio){message="В источнике нет звука.";return}
+        if(["saved_short","saved_short_unpinned"].includes(s.kind)&&!Object.prototype.hasOwnProperty.call(pendingSidecars,s.id)){
+            if(pendingSourceRequest)return
+            let token=uid("load");pendingSourceRequest={token:token,id:s.id,audio:preferAudio,replaceExisting:!!replaceExisting,signature:snapshot(),cursor:cursor,track:activeTrack};message="Загружаем данные сохранённого Shorts…";backend.loadEditData(s.id,token);return
+        }
+        let edit=pendingSidecars[s.id],projectWasEmpty=tracks.every(t=>!t.clips.length)&&!(subtitles.cues||[]).length&&!censorRanges.length
+        if(edit&&kind==="audio"&&(edit.censor_ranges||[]).length){message="Сначала откройте мастер как видео, чтобы сохранить интервалы цензуры.";return}
+        let start=frame(replaceExisting?0:cursor)
+        if(edit&&((edit.cues||[]).length||(edit.censor_ranges||[]).length)&&(start!==0||(!projectWasEmpty&&!replaceExisting))){message="Материал с субтитрами или цензурой откройте в пустом проекте, чтобы не потерять таймкоды.";return}
+        let count=kind==="video"&&s.audio?2:1
+        if((replaceExisting?0:tracks.reduce((n,t)=>n+t.clips.length,0))+count>600){message="Лимит 600 клипов.";return}
+        let copy=replaceExisting?freshTracks():clone(tracks),link=kind==="video"&&s.audio?uid("link"):""
+        let c={id:uid("clip"),source_id:s.id,title:s.name,source_in:0,source_out:Math.min(s.kind==="editor_image"?5:14400,s.duration),timeline_start:start,audio_enabled:kind==="audio",link_id:link}
         c.source_out=Math.min(s.duration,sourceFrame(c,c.source_out))
-        if(!fits(t,c)) { c.timeline_start=frame(t.clips.reduce((v,x)=>Math.max(v,endOf(x)),0)+1/fpsValue) }
-        if(!fits(t,c)) {message="Материал не помещается на дорожке.";return}
-        let edit=pendingSidecars[s.id]
-        if(edit && kind==="audio" && (edit.censor_ranges||[]).length) {message="Сначала откройте мастер как видео, чтобы сохранить интервалы цензуры.";return}
-        if(edit && ((edit.cues||[]).length || (edit.censor_ranges||[]).length) && (c.timeline_start!==0 || tracks.some(x=>x.clips.length))) {
-            message="Материал с субтитрами или цензурой откройте в пустом проекте, чтобы не потерять таймкоды.";return
+        let t=placementTrack(copy,kind,c,kind==="video"&&replaceExisting?"video-1":activeTrack,false)
+        if(!t||t.clips.length>=300){message="Нет свободной дорожки нужного типа.";return}
+        t.clips.push(c)
+        if(kind==="video"&&s.audio){
+            let audio=Object.assign({},clone(c),{id:uid("clip"),audio_enabled:true,masks:[],effects:[],transition:"cut",webcam:null})
+            let audioTrack=placementTrack(copy,"audio",audio,"",false)
+            if(!audioTrack||audioTrack.clips.length>=300){message="Нет аудиодорожки для связанного звука.";return}
+            audioTrack.clips.push(audio)
         }
-        checkpoint();t.clips.push(c);tracks=copy;activeTrack=t.id;selected=c.id;cursor=c.timeline_start
-        if(edit && kind==="video" && c.timeline_start===0 && tracks.reduce((n,x)=>n+x.clips.length,0)===1) {
+        checkpoint();tracks=copy;activeTrack=t.id;selected=c.id;cursor=start
+        if(replaceExisting){subtitles={cues:[]};censorRanges=[];sidecarAnchor="";captionAnchor="";censorAnchor=""}
+        if(edit&&kind==="video"&&start===0&&(projectWasEmpty||replaceExisting)){
             subtitles={cues:edit.cues||[],design:edit.caption_design||{},censor_text:!!edit.caption_censor}
-            censorRanges=edit.censor_ranges||[]; sidecarAnchor=timingSignature();captionAnchor=sidecarAnchor;censorAnchor=sidecarAnchor
-            if(subtitles.cues.length||censorRanges.length) message="Субтитры и интервалы цензуры исходного мастера доступны для редактирования."
-        }
+            censorRanges=edit.censor_ranges||[];sidecarAnchor=timingSignature();captionAnchor=sidecarAnchor;censorAnchor=sidecarAnchor
+            if(subtitles.cues.length||censorRanges.length)message="Субтитры и интервалы цензуры исходного мастера доступны для редактирования."
+        }else if(replaceExisting)message="Открыт новый Shorts. Предыдущий монтаж можно вернуть через Ctrl+Z."
         previewRequested(s.id,s.name,0)
     }
-    function updateClip(tid,cid,start,from,to,targetId) {
+
+        function updateClip(tid,cid,start,from,to,targetId) {
         let copy=clone(tracks),t=copy.find(x=>x.id===tid),dest=copy.find(x=>x.id===(targetId||tid))
-        if(!t||!dest||t.locked||dest.locked||t.type!==dest.type) return
-        let c=t.clips.find(x=>x.id===cid); if(!c) return
-        let s=source(c.source_id); if(!s&&t.type!=="effects") {message="Исходник не найден.";return}
-        let newClip=Object.assign({},c,{timeline_start:frame(start),source_in:t.type==="effects"?0:sourceFrame(c,from),source_out:t.type==="effects"?frame(to-from):Math.min(s.duration,sourceFrame(c,to))})
-        if(c.audio_envelope){let e=clone(c.audio_envelope);if(newClip.source_in!==c.source_in)e.fade_in=0;if(newClip.source_out!==c.source_out)e.fade_out=0;newClip.audio_envelope=e}
-        if(newClip.source_out-newClip.source_in<1/fpsValue-0.0001 || !fits(dest,newClip)) {message="Границы клипа или пересечение дорожки недопустимы.";return}
-        if(JSON.stringify(c)===JSON.stringify(newClip)&&t.id===dest.id)return
-        checkpoint();t.clips=t.clips.filter(x=>x.id!==cid);dest.clips.push(newClip)
-        tracks=copy;selected=cid;activeTrack=dest.id;message=""
+        if(!t||!dest||t.locked||dest.locked||t.type!==dest.type)return
+        let c=t.clips.find(x=>x.id===cid);if(!c)return
+        let meta=source(c.source_id);if(!meta&&t.type!=="effects"){message="Исходник не найден.";return}
+        let next=Object.assign({},c,{timeline_start:frame(start),source_in:t.type==="effects"?0:sourceFrame(c,from),source_out:t.type==="effects"?frame(to-from):Math.min(meta.duration,sourceFrame(c,to))})
+        if(c.audio_envelope){let e=clone(c.audio_envelope);if(next.source_in!==c.source_in)e.fade_in=0;if(next.source_out!==c.source_out)e.fade_out=0;next.audio_envelope=e}
+        t.clips=t.clips.filter(x=>x.id!==cid)
+        if(next.source_out-next.source_in<1/fpsValue-.0001||!fits(dest,next)){message="Границы клипа или пересечение дорожки недопустимы.";return}
+        dest.clips.push(next)
+        if(c.link_id){
+            for(let partnerTrack of copy)for(let partner of partnerTrack.clips.slice())if(partner.link_id===c.link_id&&partner.id!==cid){
+                if(partnerTrack.locked){message="Связанная аудиодорожка заблокирована.";return}
+                let linked=Object.assign({},partner,{timeline_start:next.timeline_start,source_in:next.source_in,source_out:next.source_out})
+                if(partner.audio_envelope){let e=clone(partner.audio_envelope);if(linked.source_in!==partner.source_in)e.fade_in=0;if(linked.source_out!==partner.source_out)e.fade_out=0;linked.audio_envelope=e}
+                partnerTrack.clips=partnerTrack.clips.filter(x=>x.id!==partner.id)
+                if(!fits(partnerTrack,linked)){message="Связанный звук не помещается на аудиодорожке.";return}
+                partnerTrack.clips.push(linked)
+            }
+        }
+        checkpoint();tracks=copy;selected=cid;activeTrack=dest.id;message=""
     }
-    function moveSelected(direction) {
+
+        function moveSelected(direction) {
         if(selectionIds.length!==1||!selection)return
         let t=selection.track,c=selection.clip, n=tracks.findIndex(x=>x.id===t.id)+direction
         while(n>=0&&n<tracks.length&&tracks[n].type!==t.type)n+=direction
@@ -398,22 +488,33 @@ Rectangle {
     }
     function removeSelected() {
         if(!canGroupEdit)return
-        pauseRequested();checkpoint();let ids=selectionIds.slice(),copy=clone(tracks);for(let t of copy)t.clips=t.clips.filter(c=>!ids.includes(c.id));tracks=copy;selectOnly("");message=""
+        pauseRequested();let ids=new Set(selectionIds)
+        for(let row of selectedRows)if(row.clip.link_id)for(let tr of tracks)for(let c of tr.clips)if(c.link_id===row.clip.link_id)ids.add(c.id)
+        checkpoint();let copy=clone(tracks);for(let t of copy)t.clips=t.clips.filter(c=>!ids.has(c.id));tracks=copy;selectOnly("");message=""
     }
     function splitSelected() {
         if(selectionIds.length!==1||!selection||selection.track.locked)return
-        let c=selection.clip,offset=cursor-c.timeline_start
-        let cut=sourceFrame(c,c.source_in+offset)
-        if(cut-c.source_in<1/fpsValue||c.source_out-cut<1/fpsValue){message="Поставьте курсор внутри клипа.";return}
-        let left=Object.assign({},c,{source_out:cut}), right=Object.assign({},c,{id:uid("clip"),source_in:cut,timeline_start:frame(c.timeline_start+cut-c.source_in)})
-        if(selection.track.type==="effects"){right.source_in=0;right.source_out=c.source_out-cut;left.source_in=0}
-        if(c.audio_envelope){left.audio_envelope=Object.assign({},c.audio_envelope,{fade_out:0,fade_in:Math.min(c.audio_envelope.fade_in||0,cut-c.source_in)});right.audio_envelope=Object.assign({},c.audio_envelope,{fade_in:0,fade_out:Math.min(c.audio_envelope.fade_out||0,c.source_out-cut)})}
-        if((c.masks||[]).some(m=>(m.keyframes||[]).length)){message="Сначала удалите ключевые кадры масок.";return}
-        if(selection.track.clips.length>=300||tracks.reduce((v,x)=>v+x.clips.length,0)>=600)return
-        checkpoint();let copy=clone(tracks),t=copy.find(x=>x.id===selection.track.id)
-        t.clips=t.clips.filter(x=>x.id!==c.id).concat([left,right]);tracks=copy;selected=right.id;message=""
+        let c=selection.clip,offset=cursor-c.timeline_start,rows=[{track:selection.track,clip:c}]
+        if(c.link_id)for(let tr of tracks)for(let clip of tr.clips)if(clip.link_id===c.link_id&&clip.id!==c.id)rows.push({track:tr,clip:clip})
+        if(rows.some(r=>r.track.locked||Math.abs(r.clip.timeline_start-c.timeline_start)>1/fpsValue||Math.abs(r.clip.source_in-c.source_in)>1/fpsValue||Math.abs(r.clip.source_out-c.source_out)>1/fpsValue)){message="Связанные дорожки не совпадают по таймкодам.";return}
+        if(tracks.reduce((n,t)=>n+t.clips.length,0)+rows.length>600||rows.some(r=>r.track.clips.length>=300))return
+        let leftLink=c.link_id?uid("link"):"",rightLink=c.link_id?uid("link"):"",plans=[]
+        for(let row of rows){
+            let clip=row.clip,cut=sourceFrame(clip,clip.source_in+offset)
+            if(cut-clip.source_in<1/fpsValue||clip.source_out-cut<1/fpsValue){message="Поставьте курсор внутри клипа.";return}
+            let left=Object.assign({},clip,{source_out:cut}),right=Object.assign({},clip,{id:uid("clip"),source_in:cut,timeline_start:frame(clip.timeline_start+cut-clip.source_in)})
+            if(row.track.type==="effects"){right.source_in=0;right.source_out=clip.source_out-cut;left.source_in=0}
+            if(clip.link_id){left.link_id=leftLink;right.link_id=rightLink}
+            if(clip.audio_envelope){left.audio_envelope=Object.assign({},clip.audio_envelope,{fade_out:0,fade_in:Math.min(clip.audio_envelope.fade_in||0,cut-clip.source_in)});right.audio_envelope=Object.assign({},clip.audio_envelope,{fade_in:0,fade_out:Math.min(clip.audio_envelope.fade_out||0,clip.source_out-cut)})}
+            if((clip.masks||[]).some(m=>(m.keyframes||[]).length)){message="Сначала удалите ключевые кадры масок.";return}
+            plans.push({trackId:row.track.id,oldId:clip.id,left:left,right:right})
+        }
+        checkpoint();let copy=clone(tracks)
+        for(let plan of plans){let tr=copy.find(x=>x.id===plan.trackId);tr.clips=tr.clips.filter(x=>x.id!==plan.oldId).concat([plan.left,plan.right])}
+        tracks=copy;selected=plans[0].right.id;activeTrack=selection.track.id;message=""
     }
-    function patchClip(id, changes) {
+
+        function patchClip(id, changes) {
         let copy=clone(tracks),t=copy.find(x=>x.clips.some(c=>c.id===id))
         if(!t||t.locked)return
         let n=t.clips.findIndex(c=>c.id===id), next=Object.assign({},t.clips[n],changes)
@@ -446,7 +547,7 @@ Rectangle {
                     clipIds.add(c.id)
                 }
             }
-            checkpoint(); projectFps=fpsLabels.includes(String(p.project.fps))?String(p.project.fps):"30";autoTransitions=normalizedAuto(p.project.auto_transitions);tracks=ts;projectQuality=["fast","balanced","high"].includes(p.project.quality)?p.project.quality:"balanced";aspect=["9:16","16:9","1:1"].includes(p.project.aspect)?p.project.aspect:"9:16";snap=p.project.snap!==false
+            checkpoint(); projectFps=fpsLabels.includes(String(p.project.fps))?String(p.project.fps):"30";autoTransitions=normalizedAuto(p.project.auto_transitions);tracks=normalizeAudioTracks(ts);projectQuality=["fast","balanced","high"].includes(p.project.quality)?p.project.quality:"balanced";aspect=["9:16","16:9","1:1"].includes(p.project.aspect)?p.project.aspect:"9:16";snap=p.project.snap!==false
             subtitles=p.project.subtitles||{cues:[]};if(!Array.isArray(subtitles.cues))subtitles={cues:[]};censorRanges=Array.isArray(p.project.censor_ranges)?p.project.censor_ranges:[];sidecarAnchor=p.sidecar_anchor||"";captionAnchor=p.caption_anchor||sidecarAnchor;censorAnchor=p.censor_anchor||sidecarAnchor;selected="";activeTrack=tracks[0].id;cursor=0;dirty=false
             message=tracks.some(t=>t.type!=="effects"&&t.clips.some(c=>!source(c.source_id)))?"Некоторые исходники отсутствуют в текущей медиатеке.":"Проект открыт."
         } catch(e){message=String(e)}
@@ -506,7 +607,7 @@ Rectangle {
             if(error){root.message=error;return}
             root.pendingSidecars=Object.assign({},root.pendingSidecars,{[id]:data})
             if(p.signature!==root.snapshot()||p.cursor!==root.cursor||p.track!==root.activeTrack){root.message="Монтаж изменился; повторите добавление материала.";return}
-            root.addSource(root.source(id),p.audio)
+            root.addSource(root.source(id),p.audio,p.replaceExisting)
         }
         function onRecordingSaved(file) {
             if(root.recordAnchor&&!backend.busy){root.recordAnchor=Object.assign({},root.recordAnchor,{path:backend.localFolder(file)});backend.importEditor(file)}
@@ -516,14 +617,15 @@ Rectangle {
         function onBusyChanged(){if(!backend.busy){let pending=root.resultImportAnchor;Qt.callLater(()=>{if(!backend.recording&&root.recordAnchor&&root.recordAnchor.path)root.recordAnchor=null;if(pending&&root.resultImportAnchor===pending){root.resultImportAnchor=null;root.message=backend.notice}})}}
         function onEditorImported(s,editData) {
             root.pendingSidecars=Object.assign({},root.pendingSidecars,{[s.id]:editData})
-            if(root.resultImportAnchor){let a=root.resultImportAnchor;root.resultImportAnchor=null;if(a.signature!==root.snapshot()||a.cursor!==root.cursor||a.track!==root.activeTrack||root.recoveryPending){root.message="Результат сохранён в медиатеке. Монтаж изменился; добавьте материал вручную.";return}}
+            let replaceProject=false
+            if(root.resultImportAnchor){let a=root.resultImportAnchor;root.resultImportAnchor=null;if(a.signature!==root.snapshot()||a.cursor!==root.cursor||a.track!==root.activeTrack||root.recoveryPending){root.message="Результат сохранён в медиатеке. Монтаж изменился; добавьте материал вручную.";return}replaceProject=!!a.replaceProject}
             if(root.recordAnchor&&s.kind==="editor_audio"&&root.recordAnchor.path){
                 let a=root.recordAnchor;root.recordAnchor=null
                 let t=root.tracks.find(x=>x.id===a.track&&!x.locked&&x.type==="audio")
                 let c={id:root.uid("voice"),source_id:s.id,title:"Запись голоса",source_in:0,source_out:s.duration,timeline_start:a.at,audio_enabled:true}
                 if(!t||!root.fits(t,c)||t.clips.length>=300||root.tracks.reduce((n,x)=>n+x.clips.length,0)>=600){root.message="Запись сохранена в медиатеке, но выбранное место занято.";return}
                 root.checkpoint();let ts=root.clone(root.tracks);ts.find(x=>x.id===t.id).clips.push(c);root.tracks=ts;root.selected=c.id;root.activeTrack=t.id
-            } else root.addSource(s,false)
+            } else root.addSource(s,false,replaceProject)
         }
         function onSpeechQueued(token,id){if(token!==root.speechToken)return;root.speechJob=id;root.pollSpeech()}
         function onSpeechFailed(token,error){if(token!==root.speechToken)return;root.speechStatus=error;root.speechToken="";root.speechJob="";root.speechReading=false}
@@ -658,7 +760,7 @@ Rectangle {
                                         sourceId:clipBox.modelData.source_id
                                         fromSeconds:clipBox.modelData.source_in;toSeconds:clipBox.modelData.source_out
                                         video:row.modelData.type==="video"
-                                        audio:row.modelData.type!=="effects"&&!!(root.source(sourceId)||{}).audio
+                                        audio:row.modelData.type==="audio"&&!!(root.source(sourceId)||{}).audio
                                         active:root.visualActive&&125+clipBox.x+clipBox.width>=scroll.contentItem.contentX-84&&125+clipBox.x<=scroll.contentItem.contentX+scroll.availableWidth+84&&row.y+row.height>=scroll.contentItem.contentY&&row.y<=scroll.contentItem.contentY+scroll.availableHeight
                                         viewportLeft:scroll.contentItem.contentX-125-clipBox.x-84
                                         viewportRight:scroll.contentItem.contentX+scroll.availableWidth-125-clipBox.x+84
@@ -699,8 +801,8 @@ Rectangle {
                 Item{id:censorLane;visible:root.censorLaneVisible;x:0;y:27+root.tracks.length*48;width:parent.width;height:46
                     Rectangle{width:123;height:46;radius:4;color:Theme.trackColor("censor",0,backend.lightTheme)
                         Column{anchors.fill:parent;anchors.margins:4;spacing:0
-                            StudioLabel{text:"Цензура · "+root.censorRanges.length;font.pixelSize:11;font.bold:true}
-                            StudioButton{text:"+ Пик";glyph:"audio";height:23;width:105;enabled:root.censorEditable;help:"Приглушение 0,2 с · Ctrl+B";onClicked:root.addCensor()}
+                            StudioLabel{text:"Приглушение · "+root.censorRanges.length;font.pixelSize:11;font.bold:true}
+                            StudioButton{text:"0,2 с";glyph:"audio";height:23;width:105;enabled:root.censorEditable;help:"Приглушить исходный звук на 0,2 с · Ctrl+B";onClicked:root.addCensor()}
                         }
                     }
                     Rectangle{id:censorBody;x:125;width:parent.width-125;height:46;radius:3;color:Theme.color("surface",backend.lightTheme);clip:true

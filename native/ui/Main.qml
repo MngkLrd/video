@@ -19,7 +19,7 @@ ApplicationWindow {
     height: 900
     minimumWidth: 960
     minimumHeight: 640
-    title: "Clipper · 1.0.6"
+    title: "Clipper · 1.0.7"
     color: Theme.color("window",backend.lightTheme)
     palette.window: Theme.color("window",backend.lightTheme)
     palette.windowText: Theme.color("text",backend.lightTheme)
@@ -56,14 +56,14 @@ ApplicationWindow {
     property bool batchMode:false
     property int analysisTool:0
     property string subtitleExportId:""
-    function prepareEditor(){batchMode=false;timelineExpanded=false;navigate(2)}
+    function prepareEditor(){batchMode=false;timelineExpanded=false;editorMediaVisible=true;navigate(2)}
     function openLibrarySource(s){
         prepareEditor();showPreview(s.id,s.name,false)
         if(editorTimeline.recoveryPending){editorTimeline.message="Сначала восстановите или отклоните черновик.";return}
         if(["saved_short","saved_short_unpinned"].includes(s.kind)&&!editorTimeline.emptyProject){editorTimeline.message="Для редактирования мастера сохраните текущий проект и очистите шкалу. Исходник доступен в медиабраузере.";return}
         editorTimeline.addSource(s,false)
     }
-    function openResultForEdit(id){prepareEditor();editorTimeline.importResult(id)}
+    function openResultForEdit(id){prepareEditor();player.pause();composition.stop();compositionMode=true;editorTimeline.importResult(id,true)}
     property int batchRequestSerial:0
     property string batchRequestToken:""
     function openBatchSource(id){if(!id)return;player.pause();composition.stop();batchMode=true;timelineExpanded=false;navigate(2);batchPage.openSource(id)}
@@ -103,11 +103,26 @@ ApplicationWindow {
     function canRemoveSource(id){return !editorTimeline.recoveryPending&&!editorTimeline.tracks.some(t=>t.clips.some(c=>c.source_id===id))&&!sourceBusy(id)}
     property var libraryMenuSource:({})
     property var libraryMenuExport:({})
+    property string exportTargetId:""
     property string removeSourceId:""
     function selectProductionSource(s,opts){if(!s||!s.id)return;navigate(0);sourceMode.currentIndex=1;selectedId=s.id;let i=sourceSelect.indexOfValue(s.id);if(i>=0)sourceSelect.currentIndex=i;else {validation.text="Исходник недоступен для автонарезки.";return}vod.text="";startTime.text="";endTime.text="";if(opts)applyPreferences(opts);validation.text="Проверьте параметры и запустите новую нарезку."}
     function sourceAnalysis(s){if(!s||!s.id)return;analysisTool=s.local_path?1:0;analysisPage.selectSource(s.id);navigate(7)}
     function statsText(j){let st=j.production_result||{},times=st.phase_seconds||{},labels={analysis:"Анализ",analysis_and_selection:"Анализ и отбор",render:"Монтаж",censor:"Цензура",fast_stream_scan:"Анализ потока",legacy_chunk_scan:"Анализ частей",ranking_and_llm:"Отбор / AI",digest_selection:"Выжимка",selection_and_export:"Отбор и экспорт",hq_download_and_render:"Загрузка и монтаж",prefetch_wait_s:"Предзагрузка",verification:"Проверка"};return Object.keys(labels).filter(k=>Number.isFinite(times[k])).map(k=>labels[k]+": "+timecode(times[k]*1000)).join(" · ")}
     function resultMeta(e){let out=[e.kind==="short"?"9:16 · Shorts":"Видео",sourceDuration(e)];if(e.width&&e.height)out.push(e.width+"×"+e.height);if(e.subtitles)out.push("SRT");let pace=e.short_pacing;if(pace&&pace.status==="applied"&&Number(pace.removed_seconds)>0)out.push("−"+timecode(pace.removed_seconds*1000)+" пауз");if(e.performance&&Number.isFinite(e.performance.wall_s))out.push("Обработка "+timecode(e.performance.wall_s*1000));if(backend.savedIds.includes(e.id))out.push("Сохранено");return out.join(" · ")}
+    function exportResult(e){if(!e||!e.id)return;win.exportTargetId=e.id;let url=backend.exportFileUrl(e.id);if(!url||url.toString()===""){backend.refresh();return}exportFileDialog.currentFile=url;exportFileDialog.open()}
+    function syncSourcePlayback(positionMs){
+        if(page!==2||batchMode||compositionMode||!previewId||!Number.isFinite(Number(positionMs)))return
+        let seconds=Math.max(0,Number(positionMs)/1000),candidate=null,selected=editorTimeline.selection
+        if(selected&&selected.track.type==="video"&&selected.clip.source_id===previewId)candidate=selected.clip
+        if(!candidate){
+            let distance=Infinity
+            for(let tr of editorTimeline.tracks)if(tr.type==="video")for(let c of tr.clips)if(c.source_id===previewId){
+                let at=c.timeline_start+Math.max(0,Math.min(c.source_out-c.source_in,seconds-c.source_in)),d=Math.abs(at-editorTimeline.cursor)
+                if(d<distance){distance=d;candidate=c}
+            }
+        }
+        if(candidate){let next=editorTimeline.frame(candidate.timeline_start+Math.max(0,Math.min(candidate.source_out-candidate.source_in,seconds-candidate.source_in)));if(Math.abs(next-editorTimeline.cursor)>.0001)editorTimeline.cursor=next}
+    }
     function resultShortage(j,rows){if(j.status!=="completed"||!jobOptions(j).production)return false;let o=jobOptions(j),st=j.production_result||{},n=rows.filter(e=>e.kind==="short").length;return (Number(o.short_count)>n)||(o.include_long!==false&&o.production_output!=="shorts"&&(!rows.some(e=>e.kind==="long")||(Number(st.long_duration)>0&&Number(o.target_minutes)>0&&st.long_duration+5<o.target_minutes*54)))}
 
     function jobTitle(j){let o=jobOptions(j);if(o.long_mode==="digest")return "Выжимка стрима · до "+(o.target_minutes||20)+" мин";if(o.long_mode==="conversation")return "Разговорный монтаж · "+(o.retain_percent||70)+"%";let mode=o.production_output||(o.include_long===false?"shorts":o.short_count?"both":"long");return mode==="shorts"?"Shorts · до "+(o.short_count||5)+" шт.":mode==="both"?"Нарезка · "+(o.target_minutes||20)+" мин + Shorts":"Нарезка · цель "+(o.target_minutes||20)+" мин"}
@@ -291,7 +306,7 @@ ApplicationWindow {
             t.cutSelection();check(t.tracks[0].clips.length===0&&t.clipClipboard.rows.length===2,"cut");t.undo();check(t.tracks[0].clips.length===2,"undo cut")
             t.selectAll();t.toggleTrack("e2","locked");check(!t.canGroupEdit,"locked group");let before=t.snapshot();t.removeSelected();check(t.snapshot()===before,"locked deletion rejected")
             t.toggleTrack("e2","locked");t.selectOnly("");t.cursor=1;t.addCensor();check(t.censorRanges.length===1&&t.censorLaneVisible&&t.censorRanges[0].start===.9&&t.censorRanges[0].end===1.1,"censor insert")
-            t.editCensor(0,{start:1.2,end:1.4});check(t.censorRanges[0].start===1.2&&t.selectedCensor===0,"censor edit");t.deleteSelection();check(!t.censorLaneVisible,"censor delete");t.undo();check(t.censorRanges.length===1,"censor undo")
+            t.editCensor(0,{start:1.2,end:1.4});check(t.censorRanges[0].start===1.2&&t.selectedCensor===0,"censor edit");t.deleteSelection();check(t.censorLaneVisible&&t.censorRanges.length===0,"censor lane persists after delete");t.undo();check(t.censorRanges.length===1,"censor undo")
             console.log("Editor regression actions passed");return true
         }catch(e){console.error(String(e));return false}
         finally{t.restore(original);t.activeTrack=originalTrack;t.cursor=originalCursor;t.dirty=originalDirty;t.undoStack=originalUndo;t.redoStack=originalRedo;t.clipClipboard=originalClipboard;t.selectOnly("");compositionMode=false;page=0}
@@ -394,6 +409,7 @@ ApplicationWindow {
         MenuItem{text:"Сведения о файле";onTriggered:exportInfo.open()}
     }
     StudioDialog{id:exportInfo;title:"Сведения о результате";modal:true;standardButtons:Dialog.Ok;ColumnLayout{width:420;StudioLabel{Layout.fillWidth:true;font.bold:true;wrapMode:Text.WordWrap;text:win.libraryMenuExport.title||win.libraryMenuExport.name||""}Hint{Layout.fillWidth:true;text:win.resultMeta(win.libraryMenuExport)}TextArea{Layout.fillWidth:true;readOnly:true;selectByMouse:true;wrapMode:TextEdit.WrapAnywhere;text:win.libraryMenuExport.path||"Путь недоступен"}}}
+    FileDialog{id:exportFileDialog;title:"Сохранить готовое видео";fileMode:FileDialog.SaveFile;nameFilters:["Видео MP4 (*.mp4)","Все файлы (*)"];defaultSuffix:"mp4";onAccepted:{if(win.exportTargetId)backend.copyExport(win.exportTargetId,selectedFile);win.exportTargetId=""}onRejected:win.exportTargetId=""}
     ProductionPlan {id:planDialog}
     StudioDialog{id:keysDialog;title:"Горячие клавиши";modal:true;standardButtons:Dialog.Ok;StudioLabel{width:350;wrapMode:Text.WordWrap;text:"Ctrl+O — импорт\nCtrl+S — сохранить проект\nCtrl+Z / Ctrl+Y — отмена / повтор\nCtrl+D — дублировать выделение\nCtrl+C / Ctrl+X / Ctrl+V — копировать / вырезать / вставить клипы\nCtrl+A — выделить все клипы\nCtrl+клик — добавить / снять выделение\nShift+клик — диапазон на дорожке\nDelete — удалить выделение\nCtrl+B — добавить цензуру 0,2 с\nEsc — снять выделение\nAlt+Left / Alt+Right — навигация\n← / → — кадр\nI / O — границы исходника\nПробел — воспроизведение\nCtrl+колесо — масштаб шкалы"}}
     Shortcut{sequence:"Ctrl+O";enabled:backend.connected&&!backend.busy;onActivated:win.page===2?editorTimeline.openImport():fileDialog.open()}
@@ -1016,6 +1032,7 @@ ApplicationWindow {
                 videoOutput: video
                 onDurationChanged: if(win.sourceOut===0&&duration>0)win.sourceOut=Math.min(14400,duration/1000)
                 onSeekableChanged: if (seekable && win.pendingSeek >= 0) { position = win.pendingSeek; win.pendingSeek = -1 }
+                onPositionChanged: win.syncSourcePlayback(position)
                 onMediaStatusChanged: if (seekable && win.pendingSeek >= 0) { position = win.pendingSeek; win.pendingSeek = -1 }
                 audioOutput: AudioOutput { id: audio; volume: 0.8 }
             }
@@ -1101,11 +1118,11 @@ ApplicationWindow {
                 ColumnLayout{Layout.fillWidth:true;spacing:2;StudioLabel{text:resultCard.modelData.title||resultCard.modelData.name||resultCard.modelData.id;Layout.fillWidth:true;elide:Text.ElideRight;font.bold:true}Hint{text:win.resultMeta(resultCard.modelData);Layout.fillWidth:true;elide:Text.ElideRight}}
             }
             RowLayout{Layout.fillWidth:true;spacing:4
-                ActionButton{text:"Смотреть";glyph:"play";onClicked:win.showPreview(resultCard.modelData.id,resultCard.modelData.title||resultCard.modelData.name||resultCard.modelData.id,true)}
                 ActionButton{text:"SRT";glyph:"text";enabled:backend.connected;onClicked:win.openSubtitleEditor(resultCard.modelData.id)}
                 ActionButton{text:"В монтаж";glyph:"film";enabled:backend.connected&&!backend.busy;onClicked:win.openResultForEdit(resultCard.modelData.id)}
                 Item{Layout.fillWidth:true}
-                ActionButton{text:"⋯";help:"Действия с результатом · пакетная нарезка";onClicked:{win.libraryMenuExport=resultCard.modelData;exportActions.popup()}}
+                ActionButton{text:"⋯";help:"Дополнительные действия с результатом";onClicked:{win.libraryMenuExport=resultCard.modelData;exportActions.popup()}}
+                ActionButton{text:"Экспортировать";glyph:"download";enabled:!!resultCard.modelData.path;onClicked:win.exportResult(resultCard.modelData)}
             }
         }
     }

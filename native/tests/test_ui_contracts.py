@@ -193,14 +193,63 @@ assert.deepEqual(cancelled, ["job2"]);
         self.assertIn('Q_INVOKABLE QUrl exportThumbnailUrl(const QString&id)const', qt_main)
         self.assertIn("frame_jpeg(video,0.5,lambda:False)", "".join(server.split()))
 
-    def test_native_product_version_is_semver_1_0_6(self):
+    def test_result_editor_replaces_project_and_keeps_media_browser(self):
+        compact = "".join(MAIN.split())
+        timeline = (UI / "Timeline.qml").read_text(encoding="utf-8")
+        timeline_compact = "".join(timeline.split())
+        self.assertIn("functionprepareEditor(){batchMode=false;timelineExpanded=false;editorMediaVisible=true;navigate(2)}", compact)
+        self.assertIn("functionopenResultForEdit(id){prepareEditor();player.pause();composition.stop();compositionMode=true;editorTimeline.importResult(id,true)}", compact)
+        self.assertIn("functionimportResult(id,replaceProject)", timeline_compact)
+        self.assertIn("replaceProject:!!replaceProject", timeline_compact)
+        self.assertIn("root.addSource(s,false,replaceProject)", timeline_compact)
+        self.assertIn('text:"Добавитьвмонтаж"', compact)
+
+    def test_video_audio_and_effects_use_separate_lanes(self):
+        timeline = (UI / "Timeline.qml").read_text(encoding="utf-8")
+        composition = (UI / "CompositionPreview.qml").read_text(encoding="utf-8")
+        compact = "".join(timeline.split())
+        self.assertIn("functionaddSource(s,preferAudio,replaceExisting)", compact)
+        self.assertIn("functionnormalizeAudioTracks(input)", compact)
+        self.assertIn("audio_enabled:kind==="audio"", compact)
+        self.assertIn("c.audio_enabled=false", compact)
+        self.assertIn("link_id", compact)
+        self.assertIn("tracks=normalizeAudioTracks(p.tracks)", compact)
+        self.assertIn('tr.type!=="audio"', "".join(composition.split()))
+        self.assertIn('audio:row.modelData.type==="audio"', compact)
+        self.assertIn('type:"effects"', compact)
+
+    def test_censor_lane_remains_visible_without_intervals(self):
+        timeline = (UI / "Timeline.qml").read_text(encoding="utf-8")
+        compact = "".join(timeline.split())
+        self.assertIn("readonlypropertyboolcensorLaneVisible:true", compact)
+        self.assertIn('text:"Приглушение·"+root.censorRanges.length', compact)
+        self.assertIn('help:"Приглушитьисходныйзвукна0,2с·Ctrl+B"', compact)
+
+    def test_source_preview_advances_timeline_playhead(self):
+        compact = "".join(MAIN.split())
+        self.assertIn("functionsyncSourcePlayback(positionMs)", compact)
+        self.assertIn("onPositionChanged:winsyncSourcePlayback(position)", compact)
+        self.assertIn("editorTimeline.cursor=next", compact)
+
+    def test_export_button_saves_a_copy_of_the_rendered_mp4(self):
+        compact = "".join(MAIN.split())
+        qt = (ROOT / "native/src/qt_main.cpp").read_text(encoding="utf-8")
+        qt_compact = "".join(qt.split())
+        self.assertNotIn("win.showPreview(resultCard.modelData.id", compact)
+        self.assertIn('ActionButton{text:"Экспортировать"', compact)
+        self.assertIn("leturl=backend.exportFileUrl(e.id)", compact)
+        self.assertIn("backend.copyExport(win.exportTargetId,selectedFile)", compact)
+        self.assertIn("Q_INVOKABLEQUrlexportFileUrl", qt_compact)
+        self.assertIn("Q_INVOKABLEboolcopyExport", qt_compact)
+
+    def test_native_product_version_is_semver_1_0_7(self):
         cargo = (ROOT / "native/Cargo.toml").read_text(encoding="utf-8")
         cmake = (ROOT / "native/CMakeLists.txt").read_text(encoding="utf-8")
         package = (ROOT / "native/package_windows.py").read_text(encoding="utf-8")
-        self.assertIn('version = "1.0.6"', cargo)
-        self.assertIn("project(ClipperStudio VERSION 1.0.6", cmake)
-        self.assertIn("'version':'1.0.6'", package)
-        self.assertIn("Clipper Native 1.0.6", package)
+        self.assertIn('version = "1.0.7"', cargo)
+        self.assertIn("project(ClipperStudio VERSION 1.0.7", cmake)
+        self.assertIn("'version':'1.0.7'", package)
+        self.assertIn("Clipper Native 1.0.7", package)
 
     def test_contextual_help_is_available_on_shared_controls_and_production_rows(self):
         style = (UI / "StudioStyle.js").read_text(encoding="utf-8")
@@ -220,7 +269,7 @@ assert.deepEqual(cancelled, ["job2"]);
         self.assertIn("HoverHandler", label)
         self.assertIn("Включает поиск веб-камеры", style)
         self.assertIn("help:", MAIN)
-        self.assertIn('title: "Clipper · 1.0.6"', MAIN)
+        self.assertIn('title: "Clipper · 1.0.7"', MAIN)
         self.assertIn('text:"Анализмоментов"', "".join(MAIN.split()))
         for component in ("StudioDialog.qml", "StudioLabel.qml", "StudioCheckBox.qml", "StudioSpinBox.qml"):
             self.assertIn("ui/" + component, cmake)
