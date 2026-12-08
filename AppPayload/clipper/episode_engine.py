@@ -16,7 +16,7 @@ from .story_quality import story_profile, same_story, meaningful_tokens, model_t
 from .editorial_signals import attach, ranked, score_for, related_speech, evidence as editorial_evidence
 from .conversation_semantics import classify_heuristic, LABELS as CONVERSATION_LABELS
 
-REVISION = 4
+REVISION = 5
 MAX_SHORTS = 200
 
 
@@ -349,6 +349,7 @@ def group_story_shorts(candidates, count, min_s, max_s, min_score, duration, tra
     pool=[ranked(c,"short") for c in candidates if score_for(c,"short")>=min_score and approved_story(c)]
     singles=select_shorts(pool,min(MAX_SHORTS,max(count*2,count)),min_s,max_s,min_score,duration,transcripts)
     micros=[]
+    part_limit=min(max_s,max(16.,min_s))
     for c in pool:
         a,b=float(c['start']),float(c['end']);signals=c.get('signals') or {}
         # Evidence span plus a short reaction/lead-in; never blindly chop all scenes.
@@ -358,20 +359,22 @@ def group_story_shorts(candidates, count, min_s, max_s, min_score, duration, tra
             left=max(a,a+float(signals['event_in'])-2)
             right=min(b,a+float(signals['event_out'])+3)
         else:left,right=a,b
-        if 3<=right-left<=min(14.,max_s):
+        if 3<=right-left<=part_limit:
             if c.get('transcript'):
                 spoken=[r for r in transcripts if float(r['end'])>left and float(r['start'])<right]
                 if spoken:
                     left=max(a,min(left,float(spoken[0]['start'])))
                     right=min(b,max(right,float(spoken[-1]['end'])))
-            if right-left>16:continue
+            if right-left>part_limit:continue
             part_text=' '.join(str(r.get('text') or '') for r in transcripts if float(r['end'])>left and float(r['start'])<right) if transcripts else c.get('transcript','')
             micros.append({**c,'start':round(left,3),'end':round(right,3),'seconds':round(right-left,3),'transcript':part_text})
     micros.sort(key=lambda r:r['start'])
     def tokens(c):return meaningful_tokens(str(c.get('transcript') or ''))
     def related(a,b):
         gap=b['start']-a['end']
-        if gap<0 or gap>900 or same_story(a,b):return False
+        if gap<0 or gap>900:return False
+        if gap<=8 and a['seconds']<min_s and b['seconds']<min_s:return True
+        if same_story(a,b):return gap<=180
         x,y=tokens(a),tokens(b)
         if x and y:
             topic_a,topic_b=model_topic(a),model_topic(b)
@@ -395,7 +398,9 @@ def group_story_shorts(candidates, count, min_s, max_s, min_score, duration, tra
                 'reason':'Связанные части с общим текстовым контекстом или близкими сигналами', 'mode':'grouped_episodes',
                 'transcript':' '.join(str(r.get('transcript') or '') for r in parts),
                 'signals':parts[0].get('signals') or {},'parts':parts})
-    ranked_results=sorted([*singles,*groups],key=lambda r:(-float(r['score']),-len(r.get('parts',[])),r['start']))
+    ranked_results=sorted([*singles,*groups],key=lambda r:(
+        -int(bool(r.get('parts')) and all(float(p['seconds'])<min_s for p in r['parts'])),
+        -float(r['score']),-len(r.get('parts',[])),r['start']))
     chosen=[];used=[]
     for r in ranked_results:
         parts=r.get('parts') or [r]

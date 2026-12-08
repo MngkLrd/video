@@ -375,7 +375,7 @@ def validate_project(raw: dict, sources: dict[str, dict], default_source_id: str
                 'volume': volume, 'audio_fx':audio_fx,'audio_envelope':audio_envelope, 'audio_enabled': bool(clip.get('audio_enabled', kind in ('video', 'audio'))),
                 'muted': bool(clip.get('muted', False)),
                 'framing': clip_framing, 'transition':transition, 'transition_seconds':transition_seconds,
-                'transition_auto':kind=='video' and clip.get('transition_auto') is True,
+                'transition_auto':kind=='video' and (clip.get('transition_auto') is True or ('transition_auto' not in clip and clip.get('transition','cut')=='cut')),
                 'masks': masks, 'effects': effects, 'webcam': webcam,
             })
         from .editor_audio import track_gain_db

@@ -69,7 +69,8 @@ Rectangle {
         if(!selection||!snap)return delta
         let proposed=selection.clip.timeline_start+delta,best=proposed,threshold=9/pixelsPerSecond
         for(let tr of tracks)for(let c of tr.clips)if(!selectionIds.includes(c.id))for(let edge of [c.timeline_start,endOf(c)])if(Math.abs(edge-proposed)<threshold){best=edge;threshold=Math.abs(edge-proposed)}
-        if(Math.abs(cursor-proposed)<threshold)best=cursor
+        let cursorInside=selectedRows.some(r=>cursor>=r.clip.timeline_start-.0001&&cursor<=endOf(r.clip)+.0001)
+        if(!cursorInside&&Math.abs(cursor-proposed)<threshold)best=cursor
         return Math.round((best-selection.clip.timeline_start)*fpsValue)/fpsValue
     }
     function moveGroup(delta,shift){
@@ -120,8 +121,8 @@ Rectangle {
     readonly property var fpsLabels:["23.976","24","25","29.97","30","50","59.94","60"]
     readonly property real fpsValue:projectFps==="23.976"?24000/1001:projectFps==="29.97"?30000/1001:projectFps==="59.94"?60000/1001:Number(projectFps)
     readonly property bool emptyProject:tracks.every(t=>!t.clips.length)&&!(subtitles.cues||[]).length&&!censorRanges.length
-    property var autoTransitions:({enabled:false,preset:"fade",seconds:.35})
-    function normalizedAuto(v){v=v||{};return {enabled:!!v.enabled,preset:v.preset||v.type||"fade",seconds:v.seconds||.35}}
+    property var autoTransitions:({enabled:true,preset:"dissolve",seconds:.25})
+    function normalizedAuto(v){v=v||{};return {enabled:v.enabled!==false,preset:v.preset||v.type||"dissolve",seconds:v.seconds||.25}}
     function clearProject(){pauseRequested();checkpoint();tracks=tracks.map(t=>Object.assign({},t,{clips:[]}));selected="";cursor=0;subtitles={cues:[]};censorRanges=[];captionAnchor="";censorAnchor="";message="Шкала очищена. Ctrl+Z отменяет действие."}
     function markAutomaticTransitions(){checkpoint();let ts=clone(tracks);for(let tr of ts)if(tr.type==="video"&&!tr.locked)for(let clip of tr.clips)if(!clip.transition||clip.transition==="cut")clip.transition_auto=true;tracks=ts}
     function applyTransitions(){if(!selection||selection.track.type!=="video"||selection.track.locked)return;checkpoint();let ts=clone(tracks),tr=ts.find(x=>x.id===selection.track.id);for(let clip of tr.clips){clip.transition=selection.clip.transition||"fade";clip.transition_seconds=selection.clip.transition_seconds||.35;clip.transition_auto=false}tracks=ts}
@@ -311,8 +312,8 @@ Rectangle {
     function timingSignature() { return timingCache }
     function snapshot() { return JSON.stringify({tracks:tracks,aspect:aspect,snap:snap,subtitles:subtitles,censor_ranges:censorRanges,sidecar_anchor:sidecarAnchor,caption_anchor:captionAnchor,censor_anchor:censorAnchor,quality:projectQuality,fps:projectFps,auto_transitions:autoTransitions}) }
     function restore(s) {
-        let p=JSON.parse(s);projectFps=fpsLabels.includes(String(p.fps))?String(p.fps):"30"; tracks=normalizeAudioTracks(p.tracks); aspect=p.aspect; snap=p.snap;projectQuality=["fast","balanced","high"].includes(p.quality)?p.quality:"balanced"
-        autoTransitions=normalizedAuto(p.auto_transitions);subtitles=p.subtitles || {cues:[]}; censorRanges=p.censor_ranges || []; sidecarAnchor=p.sidecar_anchor||"";captionAnchor=p.caption_anchor||sidecarAnchor;censorAnchor=p.censor_anchor||sidecarAnchor
+        let p=JSON.parse(s);projectFps=fpsLabels.includes(String(p.fps))?String(p.fps):"30";autoTransitions=normalizedAuto(p.auto_transitions);let restored=normalizeAudioTracks(p.tracks);for(let tr of restored)if(tr.type==="video")for(let c of tr.clips)if(!Object.prototype.hasOwnProperty.call(c,"transition_auto")&&(!c.transition||c.transition==="cut"))c.transition_auto=autoTransitions.enabled;tracks=restored;aspect=p.aspect;snap=p.snap;projectQuality=["fast","balanced","high"].includes(p.quality)?p.quality:"balanced"
+        subtitles=p.subtitles || {cues:[]}; censorRanges=p.censor_ranges || []; sidecarAnchor=p.sidecar_anchor||"";captionAnchor=p.caption_anchor||sidecarAnchor;censorAnchor=p.censor_anchor||sidecarAnchor
         if (!tracks.some(t=>t.id===activeTrack)) activeTrack=tracks[0].id
         selectOnly(selection?selected:"")
         dirty=true
@@ -373,11 +374,13 @@ Rectangle {
     function endOf(c) { return c.timeline_start + c.source_out - c.source_in }
     function snapTime(v, exclude) {
         v=frame(v); if (!snap) return v
-        let best=v, delta=9/pixelsPerSecond
-        for (let t of tracks) for (let c of t.clips) if(c.id!==exclude) {
+        let best=v, delta=9/pixelsPerSecond,moving=null,linked=""
+        if(exclude)for(let t of tracks)for(let c of t.clips)if(c.id===exclude){moving=c;linked=c.link_id||""}
+        for (let t of tracks) for (let c of t.clips) if(c.id!==exclude&&(!linked||c.link_id!==linked)) {
             for(let edge of [c.timeline_start,endOf(c)]) if(Math.abs(edge-v)<delta) {delta=Math.abs(edge-v);best=edge}
         }
-        if(Math.abs(cursor-v)<delta) best=cursor
+        let cursorInside=!!moving&&cursor>=moving.timeline_start-.0001&&cursor<=endOf(moving)+.0001
+        if(!cursorInside&&Math.abs(cursor-v)<delta) best=cursor
         return frame(best)
     }
     function fits(t,c) {
@@ -408,7 +411,7 @@ Rectangle {
         if(tracks.reduce((n,t)=>n+t.clips.length,0)+count>600){message="Лимит 600 клипов.";return}
         let start=frame(at===undefined?cursor:at),sourceIn=sourceFrame({source_id:s.id},a),sourceOut=Math.min(s.duration,sourceFrame({source_id:s.id},b))
         let copy=clone(tracks),link=kind==="video"&&s.audio?uid("link"):""
-        let c={id:uid("clip"),source_id:s.id,title:s.name,source_in:sourceIn,source_out:sourceOut,timeline_start:start,audio_enabled:kind==="audio",link_id:link}
+        let c={id:uid("clip"),source_id:s.id,title:s.name,source_in:sourceIn,source_out:sourceOut,timeline_start:start,audio_enabled:kind==="audio",link_id:link,transition_auto:kind==="video"&&!!autoTransitions.enabled}
         let t=placementTrack(copy,kind,c,targetId||activeTrack,!!targetId)
         if(!t||t.clips.length>=300){message="Выберите свободную дорожку нужного типа.";return}
         t.clips.push(c)
@@ -436,7 +439,7 @@ Rectangle {
         let count=kind==="video"&&s.audio?2:1
         if((replaceExisting?0:tracks.reduce((n,t)=>n+t.clips.length,0))+count>600){message="Лимит 600 клипов.";return}
         let copy=replaceExisting?freshTracks():clone(tracks),link=kind==="video"&&s.audio?uid("link"):""
-        let c={id:uid("clip"),source_id:s.id,title:s.name,source_in:0,source_out:Math.min(s.kind==="editor_image"?5:14400,s.duration),timeline_start:start,audio_enabled:kind==="audio",link_id:link}
+        let c={id:uid("clip"),source_id:s.id,title:s.name,source_in:0,source_out:Math.min(s.kind==="editor_image"?5:14400,s.duration),timeline_start:start,audio_enabled:kind==="audio",link_id:link,transition_auto:kind==="video"&&!!autoTransitions.enabled}
         c.source_out=Math.min(s.duration,sourceFrame(c,c.source_out))
         let t=placementTrack(copy,kind,c,kind==="video"&&replaceExisting?"video-1":activeTrack,false)
         if(!t||t.clips.length>=300){message="Нет свободной дорожки нужного типа.";return}
@@ -494,7 +497,7 @@ Rectangle {
     }
     function splitSelected() {
         if(selectionIds.length!==1||!selection||selection.track.locked)return
-        let c=selection.clip,offset=cursor-c.timeline_start,rows=[{track:selection.track,clip:c}]
+        let c=selection.clip,splitAt=frame(cursor),offset=splitAt-c.timeline_start,rows=[{track:selection.track,clip:c}]
         if(c.link_id)for(let tr of tracks)for(let clip of tr.clips)if(clip.link_id===c.link_id&&clip.id!==c.id)rows.push({track:tr,clip:clip})
         if(rows.some(r=>r.track.locked||Math.abs(r.clip.timeline_start-c.timeline_start)>1/fpsValue||Math.abs(r.clip.source_in-c.source_in)>1/fpsValue||Math.abs(r.clip.source_out-c.source_out)>1/fpsValue)){message="Связанные дорожки не совпадают по таймкодам.";return}
         if(tracks.reduce((n,t)=>n+t.clips.length,0)+rows.length>600||rows.some(r=>r.track.clips.length>=300))return
@@ -502,7 +505,9 @@ Rectangle {
         for(let row of rows){
             let clip=row.clip,cut=sourceFrame(clip,clip.source_in+offset)
             if(cut-clip.source_in<1/fpsValue||clip.source_out-cut<1/fpsValue){message="Поставьте курсор внутри клипа.";return}
-            let left=Object.assign({},clip,{source_out:cut}),right=Object.assign({},clip,{id:uid("clip"),source_in:cut,timeline_start:frame(clip.timeline_start+cut-clip.source_in)})
+            let auto=clip.transition_auto===true||(!Object.prototype.hasOwnProperty.call(clip,"transition_auto")&&root.autoTransitions.enabled&&(!clip.transition||clip.transition==="cut"))
+            let left=Object.assign({},clip,{source_out:cut}),right=Object.assign({},clip,{id:uid("clip"),source_in:cut,timeline_start:clip.timeline_start+cut-clip.source_in})
+            if(row.track.type==="video"){left.transition_auto=auto;right.transition_auto=auto}
             if(row.track.type==="effects"){right.source_in=0;right.source_out=clip.source_out-cut;left.source_in=0}
             if(clip.link_id){left.link_id=leftLink;right.link_id=rightLink}
             if(clip.audio_envelope){left.audio_envelope=Object.assign({},clip.audio_envelope,{fade_out:0,fade_in:Math.min(clip.audio_envelope.fade_in||0,cut-clip.source_in)});right.audio_envelope=Object.assign({},clip.audio_envelope,{fade_in:0,fade_out:Math.min(clip.audio_envelope.fade_out||0,clip.source_out-cut)})}
@@ -769,7 +774,7 @@ Rectangle {
                                     }
                                     StudioLabel{anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top;anchors.margins:4;text:clipBox.modelData.title||"Клип";elide:Text.ElideRight;font.pixelSize:11;color:"#ffffff";style:Text.Outline;styleColor:"#1b2736"}
                                     MouseArea {
-                                        anchors.fill:parent;acceptedButtons:Qt.LeftButton;cursorShape:row.modelData.locked?Qt.ArrowCursor:Qt.OpenHandCursor
+                                        anchors.fill:parent;acceptedButtons:Qt.LeftButton;preventStealing:true;cursorShape:row.modelData.locked?Qt.ArrowCursor:Qt.OpenHandCursor
                                         property real startGlobal:0
                                         property real startY:0
                                         property bool modifierClick:false
@@ -787,7 +792,7 @@ Rectangle {
                                     }
                                     MouseArea{anchors.fill:parent;acceptedButtons:Qt.RightButton;onClicked:{if(!root.selectionIds.includes(clipBox.modelData.id))root.selectOnly(clipBox.modelData.id);else root.selected=clipBox.modelData.id;root.activeTrack=row.modelData.id;clipMenu.popup()}}
                                     Repeater{model:["left","right"];delegate:Rectangle{id:edgeHandle;required property string modelData;visible:clipBox.width>=16&&!row.modelData.locked&&root.selectionIds.length<=1;width:6;height:clipBox.height;x:modelData==="left"?0:clipBox.width-width;color:edgeDrag.containsMouse||edgeDrag.pressed?"#e8ffff":"#ffffff55";z:4
-                                        MouseArea{id:edgeDrag;anchors.fill:parent;hoverEnabled:true;cursorShape:Qt.SizeHorCursor;property real origin:0;onPressed:mouse=>{root.pauseRequested();root.selected=clipBox.modelData.id;root.activeTrack=row.modelData.id;origin=mapToItem(lane,mouse.x,mouse.y).x}
+                                        MouseArea{id:edgeDrag;anchors.fill:parent;hoverEnabled:true;preventStealing:true;cursorShape:Qt.SizeHorCursor;property real origin:0;onPressed:mouse=>{root.pauseRequested();root.selected=clipBox.modelData.id;root.activeTrack=row.modelData.id;origin=mapToItem(lane,mouse.x,mouse.y).x}
                                             onPositionChanged:mouse=>{if(!pressed)return;let d=mapToItem(lane,mouse.x,mouse.y).x-origin;if(edgeHandle.modelData==="left")clipBox.trimLeft=Math.min((clipBox.modelData.source_out-clipBox.modelData.source_in)*root.pixelsPerSecond-4,d);else clipBox.trimRight=Math.max(4-(clipBox.modelData.source_out-clipBox.modelData.source_in)*root.pixelsPerSecond,d)}
                                             onReleased:{let d=(edgeHandle.modelData==="left"?clipBox.trimLeft:clipBox.trimRight)/root.pixelsPerSecond;clipBox.trimLeft=0;clipBox.trimRight=0;if(Math.abs(d)>0.001)root.trimClip(row.modelData.id,clipBox.modelData.id,edgeHandle.modelData,d)}
                                             onCanceled:{clipBox.trimLeft=0;clipBox.trimRight=0}

@@ -1,4 +1,4 @@
-# Clipper Native — 1.0.9
+# Clipper Native — 1.0.10
 
 Restores production source/output cards, duration presets, job filters, results actions, editor media browser and tool tabs, expanded timeline controls, source in/out trim, real highlight browser, drag-to-track and a full AI component dashboard. Native loopback HTTP bypasses system proxies and records diagnostics. Restores global adjustment/effects tracks with static masks, including native draft preview and existing FFmpeg export. Full feature parity and exact mask-keyframe preview are not claimed.
 
@@ -206,9 +206,18 @@ Restored result thumbnails on the production home screen. Native export cards no
 - Добавлены целевые регрессионные проверки для генерации более 20 Shorts, согласованности лимита и режима contain.
 
 
-## 1.0.9 — предпросмотр проекта и точность кадров
+## 1.0.10 — предпросмотр проекта и точность кадров
 
 - Исправлено воспроизведение проекта: кнопка теперь запускает и останавливает таймер предпросмотра, а часы воспроизведения перезапускаются при старте. Соотношение сторон предпросмотра берётся из настроек проекта.
 - Рендер монтажной последовательности теперь выравнивает каждый клип и итоговый файл по точному числу кадров проекта. Если исходный поток заканчивается на пару кадров раньше заявленной длительности, последние кадры удерживаются, а итоговый CFR-файл ограничивается точным количеством кадров.
 - Карточки файлов увеличены по высоте, чтобы строка действий полностью помещалась внутри карточки.
 - В пакетный контроль качества добавлен реальный FFmpeg-тест: исходник на 993 кадра должен дать проектный экспорт на 995 кадров.
+
+
+## 1.0.10 — timeline drag, automatic transitions and short-fragment grouping
+
+- Clip drag no longer lets the parent Flickable steal the pointer gesture. Snap logic ignores the selected clip's linked audio/video partner and does not snap a clip back to a playhead that is already inside that clip.
+- Splitting uses one exact source/timeline boundary for both halves. The second half starts exactly where the first half ends, avoiding sub-frame gaps and black seams. The split halves retain the automatic-transition marker.
+- Automatic dissolve is enabled by default for newly inserted clips and legacy clips without an explicit manual transition. Explicit manual transitions remain untouched. Adjacent pieces of the same source remain a clean continuous cut rather than an unnecessary crossfade.
+- Shorts assembly now accepts fragments up to the requested minimum duration (including 15-second fragments), joins adjacent sub-minimum fragments or strongly related transcript fragments when their combined duration fits the maximum, and ranks a completed group ahead of its too-short constituent clips.
+- Episode selection revision bumped to 5. Added regression coverage for clip drag/snap, exact split continuity, automatic dissolve and three 15-second fragments producing one 45-second Short.

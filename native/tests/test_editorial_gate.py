@@ -8,6 +8,7 @@ from clipper.editorial_signals import attach,score_for
 from clipper.conversation_semantics import classify_heuristic
 from clipper.editorial import normalize_semantic_budget,semantic_shortlist
 from clipper.episode_engine import episode_candidates, select_shorts, group_story_shorts, build_episode_plan, MAX_SHORTS
+from clipper.project_transitions import auto_transition_options, automatic_transitions, transition_plan
 from clipper.production import production_options
 from clipper.stream_digest import select_digest
 
@@ -81,6 +82,35 @@ class EditorialGate(unittest.TestCase):
         self.assertEqual(opts["short_count"], 25)
         self.assertEqual(opts["short_framing"], "contain")
         self.assertEqual(opts["llm_candidate_budget"], 150)
+
+    def test_three_short_fragments_are_joined_to_reach_minimum(self):
+        shared = "Команда изменила стратегию после ошибки на карте чтобы сохранить преимущество"
+        rows = [
+            candidate(0, 15, shared + " сегодня", audio=.8, visual=.8, speech=.7, score=70),
+            candidate(17, 32, shared + " снова", audio=.8, visual=.8, speech=.7, score=70),
+            candidate(34, 49, shared + " вчера", audio=.8, visual=.8, speech=.7, score=70),
+        ]
+        selected = group_story_shorts(rows, 1, 30, 60, 15, 70, combine=True)
+        self.assertEqual(len(selected), 1)
+        self.assertEqual(selected[0]["mode"], "grouped_episodes")
+        self.assertEqual(len(selected[0]["parts"]), 3)
+        self.assertAlmostEqual(selected[0]["seconds"], 45, places=1)
+
+    def test_automatic_dissolve_is_enabled_for_adjacent_different_sources(self):
+        first = {"id":"first","source_id":"source-a","timeline_start":0.0,"duration":5.0,
+                 "source_in":0.0,"source_out":5.0,"source_fps_num":30,"source_fps_den":1,
+                 "transition":"cut","transition_auto":True,"transition_seconds":.25}
+        second = {"id":"second","source_id":"source-b","timeline_start":5.0,"duration":5.0,
+                  "source_in":0.0,"source_out":5.0,"source_fps_num":30,"source_fps_den":1,
+                  "transition":"cut","transition_auto":True,"transition_seconds":.25}
+        track = {"id":"video-1","type":"video","clips":[first,second]}
+        config = auto_transition_options({})
+        self.assertTrue(config["enabled"])
+        self.assertEqual(config["preset"], "dissolve")
+        automatic_transitions([track], (30,1), config)
+        self.assertEqual(second["transition"], "dissolve")
+        incoming, _, _ = transition_plan([(0,track,first),(0,track,second)], (30,1))
+        self.assertIn("second", incoming)
 
     def test_short_emotional_phrase_discovery(self):
         words=[{'start':12.,'end':14.,'text':'Какого хрена!'}]

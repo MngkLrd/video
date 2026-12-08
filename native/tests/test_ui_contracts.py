@@ -280,14 +280,33 @@ assert.deepEqual(cancelled, ["job2"]);
         self.assertIn("trim=end_frame={total_frames}", compact)
         self.assertIn("'-frames:v',str(total_frames)", compact)
 
-    def test_native_product_version_is_semver_1_0_9(self):
+    def test_timeline_drag_and_transition_regressions(self):
+        timeline = (UI / "Timeline.qml").read_text(encoding="utf-8")
+        compact = "".join(timeline.split())
+        project = (ROOT / "AppPayload/clipper/project.py").read_text(encoding="utf-8")
+        project_compact = "".join(project.split())
+        self.assertGreaterEqual(compact.count("preventStealing:true"), 2)
+        self.assertIn("(!linked||c.link_id!==linked)", compact)
+        self.assertIn("if(!cursorInside&&Math.abs(cursor-v)<delta)best=cursor", compact)
+        self.assertIn("if(!cursorInside&&Math.abs(cursor-proposed)<threshold)best=cursor", compact)
+        self.assertIn('propertyvarautoTransitions:({enabled:true,preset:"dissolve",seconds:.25})', compact)
+        self.assertIn("enabled:v.enabled!==false", compact)
+        self.assertIn("letrestored=normalizeAudioTracks(p.tracks)", compact)
+        self.assertIn("c.transition_auto=autoTransitions.enabled", compact)
+        self.assertIn('transition_auto:kind==="video"&&!!autoTransitions.enabled', compact)
+        self.assertIn("right.transition_auto=auto", compact)
+        self.assertIn("timeline_start:clip.timeline_start+cut-clip.source_in", compact)
+        self.assertNotIn("timeline_start:frame(clip.timeline_start+cut-clip.source_in)", compact)
+        self.assertIn("'transition_auto':kind=='video'and(clip.get('transition_auto')isTrueor('transition_auto'notinclipandclip.get('transition','cut')=='cut'))", project_compact)
+
+    def test_native_product_version_is_semver_1_0_10(self):
         cargo = (ROOT / "native/Cargo.toml").read_text(encoding="utf-8")
         cmake = (ROOT / "native/CMakeLists.txt").read_text(encoding="utf-8")
         package = (ROOT / "native/package_windows.py").read_text(encoding="utf-8")
-        self.assertIn('version = "1.0.9"', cargo)
-        self.assertIn("project(ClipperStudio VERSION 1.0.9", cmake)
-        self.assertIn("'version':'1.0.9'", package)
-        self.assertIn("Clipper Native 1.0.9", package)
+        self.assertIn('version = "1.0.10"', cargo)
+        self.assertIn("project(ClipperStudio VERSION 1.0.10", cmake)
+        self.assertIn("'version':'1.0.10'", package)
+        self.assertIn("Clipper Native 1.0.10", package)
 
     def test_contextual_help_is_available_on_shared_controls_and_production_rows(self):
         style = (UI / "StudioStyle.js").read_text(encoding="utf-8")
@@ -307,7 +326,7 @@ assert.deepEqual(cancelled, ["job2"]);
         self.assertIn("HoverHandler", label)
         self.assertIn("Включает поиск веб-камеры", style)
         self.assertIn("help:", MAIN)
-        self.assertIn('title: "Clipper · 1.0.9"', MAIN)
+        self.assertIn('title: "Clipper · 1.0.10"', MAIN)
         self.assertIn('text:"Анализмоментов"', "".join(MAIN.split()))
         for component in ("StudioDialog.qml", "StudioLabel.qml", "StudioCheckBox.qml", "StudioSpinBox.qml"):
             self.assertIn("ui/" + component, cmake)
