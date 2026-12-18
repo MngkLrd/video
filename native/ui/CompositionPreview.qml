@@ -7,6 +7,8 @@ import "StudioTheme.js" as Theme
 Item {
     id: root
     required property var timeline
+    property bool frameMode:false
+    property bool cameraMode:false
     property bool active: false
     property bool playing: false
     property double playOrigin: 0
@@ -158,6 +160,22 @@ Item {
                 clock:root.inspected?root.edgeTime:root.timeline.cursor
                 projectFps:root.timeline.fpsValue
                 running:root.playing
+                frameSelected:root.frameMode&&!!entry&&root.timeline.selected===entry.clip.id
+                onFrameMoved:(px,py)=>{
+                    if(entry&&!cameraLocked)root.timeline.patchClip(entry.clip.id,{position_x:px,position_y:py})
+                }
+                cameraSelected:!!entry&&root.cameraMode&&root.timeline.selected===entry.clip.id
+                cancelEpoch:root.timeline.gestureEpoch
+                cameraLocked:!entry||root.timeline.recoveryPending||root.timeline.tracks.some(tr=>tr.locked&&tr.clips.some(c=>c.id===entry.clip.id))
+                onCameraPicked:{if(entry){picked();root.timeline.inspectClip(4)}}
+                onCameraEdited:properties=>{
+                    if(!entry||cameraLocked)return
+                    let id=entry.clip.id
+                    let cam=Object.assign({},entry.clip.webcam,properties)
+                    picked()
+                    root.timeline.patchClip(id,{webcam:cam})
+                    root.timeline.inspectClip(4)
+                }
                 onPicked:{
                     if(!entry)return
                     root.stop()

@@ -6,6 +6,10 @@ import "StudioTheme.js" as Theme
 
 Button {
     id: control
+    property bool iconOnly: false
+    property bool quiet: false
+    Accessible.name: text || help
+    focusPolicy: Qt.TabFocus
     property string help: StudioStyle.explain(text)
     property bool primary: false
     property string glyph: StudioStyle.actionGlyph(text)
@@ -14,24 +18,24 @@ Button {
         : checked ? Theme.color("selectedText", backend.lightTheme)
         : Theme.color("text", backend.lightTheme)
 
-    ToolTip.visible: hovered && help !== ""
+    ToolTip.visible: hovered && (iconOnly || help !== "")
     ToolTip.delay: 450
-    ToolTip.text: help
+    ToolTip.text: help || text
     font.family: "Segoe UI"
-    font.pixelSize: 13
+    font.pixelSize: 12
     font.weight: primary ? Font.DemiBold : Font.Medium
-    implicitWidth: Math.max(34, contentItem.implicitWidth + leftPadding + rightPadding)
-    implicitHeight: 36
-    leftPadding: 12
-    rightPadding: 12
-    topPadding: 5
-    bottomPadding: 5
-    scale: down ? 0.985 : hovered ? 1.012 : 1.0
+    implicitWidth: iconOnly?30:Math.max(28,contentItem.implicitWidth+leftPadding+rightPadding)
+    implicitHeight: 30
+    leftPadding: iconOnly?0:10
+    rightPadding: leftPadding
+    topPadding: 3
+    bottomPadding: 3
+    scale: down?0.965:1
 
     Behavior on scale { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
 
     background: Rectangle {
-        radius: 8
+        radius: 6
         color: !control.enabled ? Theme.color("disabledSurface", backend.lightTheme)
             : control.primary ? (control.down ? Theme.color("accentPressed", backend.lightTheme)
                 : control.hovered ? Theme.color("accentHover", backend.lightTheme)
@@ -39,9 +43,9 @@ Button {
             : control.checked ? Theme.color("selected", backend.lightTheme)
             : control.down ? Theme.color("raised", backend.lightTheme)
             : control.hovered ? Theme.color("hover", backend.lightTheme)
-            : Theme.color("button", backend.lightTheme)
-        border.width: control.activeFocus || control.primary || control.checked ? 1 : 0
-        border.color: control.primary || control.checked || control.activeFocus
+            : control.quiet ? "transparent" : Theme.color("button", backend.lightTheme)
+        border.width: control.visualFocus || control.primary || control.checked ? 1 : 0
+        border.color: control.primary || control.checked || control.visualFocus
             ? Theme.color("accent", backend.lightTheme)
             : Theme.color("border", backend.lightTheme)
         Behavior on color { ColorAnimation { duration: 150; easing.type: Easing.OutCubic } }
@@ -49,9 +53,10 @@ Button {
     }
 
     contentItem: RowLayout {
-        spacing: 7
+        spacing: 5
         Image {
             visible: control.glyph !== ""
+            Layout.alignment:Qt.AlignCenter
             source: StudioStyle.iconUrl(control.glyph, control.ink)
             Layout.preferredWidth: 15
             Layout.preferredHeight: 15
@@ -61,6 +66,7 @@ Button {
         }
         Text {
             Layout.fillWidth: true
+            visible:!control.iconOnly
             text: control.text
             font: control.font
             color: control.ink

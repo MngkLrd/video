@@ -30,31 +30,40 @@ Rectangle {
         anchors.fill:parent;anchors.margins:10;clip:true;rightPadding:14;ScrollBar.horizontal.policy:ScrollBar.AlwaysOff;contentWidth:availableWidth
         ColumnLayout {
             width:parent.width;spacing:7
-            StudioLabel{text:root.maskable?(root.section===1?"Вебкамера":root.section===2?"Маски":"Видео · настройки"):"Выберите клип";font.bold:true;font.pixelSize:16}
+            StudioLabel{visible:!root.maskable;text:"Выберите клип";font.weight:Font.DemiBold;font.pixelSize:15}
             StudioLabel{text:root.clipData.title||"";Layout.fillWidth:true;elide:Text.ElideRight}
             StudioLabel{visible:!root.maskable;text:"Выберите видеоклип на монтажной шкале. Для аудиомикшера откройте инструмент «Звук».";wrapMode:Text.WordWrap;Layout.fillWidth:true;color:(Theme.color("muted",backend.lightTheme))}
             GridLayout {
                 visible:root.video&&root.section===0;enabled:root.editable;columns:2;Layout.fillWidth:true
                 Caption{text:"Название клипа"}
                 StudioField{Layout.fillWidth:true;text:root.clipData.title||"";onEditingFinished:root.patch({title:text})}
-                StudioButton{Layout.columnSpan:2;text:"Сбросить положение";onClicked:root.patch({scale:1,position_x:0,position_y:0,opacity:1,mirror:false})}
+                Caption{text:"Непрозрачность, %"}
+                NumberField{from:0;to:100;value:Math.round(root.val("opacity",1)*100);onValueModified:root.patch({opacity:value/100})}
+                Caption{text:"Переход"}
+                StudioCombo {Layout.fillWidth:true;model:["Склейка","Появление","Растворение","Через чёрный","Через белый","Слайд влево","Слайд вправо","Шторка влево","Шторка вправо"];currentIndex:Math.max(0,["cut","fade","dissolve","dip_black","dip_white","slideleft","slideright","wipeleft","wiperight"].indexOf(root.val("transition","cut")));onActivated:root.patch({transition:["cut","fade","dissolve","dip_black","dip_white","slideleft","slideright","wipeleft","wiperight"][currentIndex],transition_auto:false})}
+                Caption{text:"Переход, мс"}
+                NumberField{from:100;to:1500;stepSize:50;value:Math.round(root.val("transition_seconds",.35)*1000);onValueModified:root.patch({transition_seconds:value/1000})}
+                Caption{text:"На шкале"}
+                StudioLabel{text:root.video?Number(root.clipData.timeline_start).toFixed(2)+" с":""}
+                Caption{text:"Длительность"}
+                StudioLabel{text:root.video?Number(root.clipData.source_out-root.clipData.source_in).toFixed(2)+" с":""}
+                StudioButton{Layout.fillWidth:true;Layout.columnSpan:2;text:"Настроить кадр";glyph:"crop";onClicked:root.timeline.inspectClip(1)}
+            }
+            Caption{Layout.fillWidth:true;visible:root.video&&root.section===3;wrapMode:Text.WordWrap;text:"Двигайте изображение прямо в мониторе. Для точной настройки используйте значения ниже."}
+            GridLayout{
+                visible:root.video&&root.section===3;enabled:root.editable;columns:2;Layout.fillWidth:true
                 Caption{text:"Масштаб, %"}
                 NumberField{from:10;to:400;value:Math.round(root.val("scale",1)*100);onValueModified:root.patch({scale:value/100})}
                 Caption{text:"Позиция X, %"}
                 NumberField{from:-75;to:75;value:Math.round(root.val("position_x",0)*100);onValueModified:root.patch({position_x:value/100})}
                 Caption{text:"Позиция Y, %"}
                 NumberField{from:-75;to:75;value:Math.round(root.val("position_y",0)*100);onValueModified:root.patch({position_y:value/100})}
-                Caption{text:"Непрозрачность, %"}
-                NumberField{from:0;to:100;value:Math.round(root.val("opacity",1)*100);onValueModified:root.patch({opacity:value/100})}
                 Caption{text:"Кадрирование"}
                 StudioCombo {Layout.fillWidth:true;model:["Вписать","Заполнить","Размыть фон"];currentIndex:Math.max(0,["contain","crop","blur_background"].indexOf(root.val("framing","contain")));onActivated:root.patch({framing:["contain","crop","blur_background"][currentIndex]})}
                 StudioCheckBox{text:"Отразить";Layout.columnSpan:2;checked:!!root.clipData.mirror;onClicked:root.patch({mirror:checked})}
-                Caption{text:"Переход"}
-                StudioCombo {Layout.fillWidth:true;model:["Склейка","Появление","Растворение","Через чёрный","Через белый","Слайд влево","Слайд вправо","Шторка влево","Шторка вправо"];currentIndex:Math.max(0,["cut","fade","dissolve","dip_black","dip_white","slideleft","slideright","wipeleft","wiperight"].indexOf(root.val("transition","cut")));onActivated:root.patch({transition:["cut","fade","dissolve","dip_black","dip_white","slideleft","slideright","wipeleft","wiperight"][currentIndex],transition_auto:false})}
-                Caption{text:"Переход, мс"}
-                NumberField{from:100;to:1500;stepSize:50;value:Math.round(root.val("transition_seconds",.35)*1000);onValueModified:root.patch({transition_seconds:value/1000})}
+                StudioButton{Layout.columnSpan:2;text:"Сбросить положение";onClicked:root.patch({scale:1,position_x:0,position_y:0,mirror:false})}
             }
-            StudioLabel{visible:root.video&&root.section===1;text:"Вебкамера";font.bold:true}
+            Caption{Layout.fillWidth:true;wrapMode:Text.WordWrap;visible:root.video&&root.section===1;text:"Перетащите камеру в кадре. Потяните за угол, чтобы изменить размер."}
             StudioCheckBox{visible:root.video&&root.section===1;enabled:root.editable;text:"Включить вебку";checked:!!(root.clipData.webcam||{}).enabled;onClicked:root.setWebcam({enabled:checked})}
             GridLayout {
                 visible:root.video&&root.section===1&&!!(root.clipData.webcam||{}).enabled;enabled:root.editable;columns:2;Layout.fillWidth:true
@@ -70,7 +79,7 @@ Rectangle {
                 Caption{text:"Высота, %"}
                 NumberField{from:1;to:Math.max(1,100-Math.round(web.rect.y*100));value:Math.round(web.rect.h*100);onValueModified:root.setWebcam({crop:Object.assign({},web.rect,{h:value/100})})}
                 Caption{text:"Положение"}
-                StudioCombo {Layout.fillWidth:true;model:["Верх справа","Верх слева","Низ справа","Низ слева","Верх центр"];currentIndex:Math.max(0,["top-right","top-left","bottom-right","bottom-left","top-center"].indexOf(web.cam.position));onActivated:root.setWebcam({position:["top-right","top-left","bottom-right","bottom-left","top-center"][currentIndex]})}
+                StudioCombo {Layout.fillWidth:true;model:web.cam.free_pos?["Верх справа","Верх слева","Низ справа","Низ слева","Верх центр","Вручную"]:["Верх справа","Верх слева","Низ справа","Низ слева","Верх центр"];currentIndex:web.cam.free_pos?5:Math.max(0,["top-right","top-left","bottom-right","bottom-left","top-center"].indexOf(web.cam.position));onActivated:if(currentIndex<5)root.setWebcam({free_pos:null,position:["top-right","top-left","bottom-right","bottom-left","top-center"][currentIndex]})}
                 Caption{text:"Размер, %"}
                 NumberField{from:12;to:90;value:Math.round((web.cam.size||.28)*100);onValueModified:root.setWebcam({size:value/100})}
                 StudioCheckBox{text:"Скрыть исходную вебку";Layout.columnSpan:2;checked:web.cam.mask_original!==false;onClicked:root.setWebcam({mask_original:checked})}

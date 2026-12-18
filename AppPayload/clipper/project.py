@@ -360,6 +360,13 @@ def validate_project(raw: dict, sources: dict[str, dict], default_source_id: str
                 position=cam.get('position','top-right')
                 if position not in {'top-left','top-right','bottom-left','bottom-right','top-center'}:raise ValueError('Неверное положение вебки.')
                 webcam={'enabled':True,'crop':rect,'position':position,'size':max(.12,min(.90,_finite(cam.get('size',.28),'Размер вебки'))),'mask_original':bool(cam.get('mask_original',True))}
+                # Position in the available travel area so the full overlay stays in frame.
+                free = cam.get("free_pos")
+                if free is not None:
+                    if not isinstance(free, dict):
+                        raise ValueError("Проверьте положение веб-камеры.")
+                    webcam["free_pos"] = {k: max(0., min(1., _finite(free.get(k), "Положение веб-камеры")))
+                                          for k in ("x", "y")}
             clips.append({
                 'id': clip_id, 'source_id': source_id,
                 'source_in_ticks': src_in, 'source_out_ticks': src_out,

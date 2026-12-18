@@ -8,7 +8,7 @@ Label {
     property string help: StudioStyle.explain(text)
     color: Theme.color("text", backend.lightTheme)
     font.family: "Segoe UI"
-    font.pixelSize: 13
+    font.pixelSize: 12
     HoverHandler { id: helpHover; acceptedDevices: PointerDevice.Mouse }
     ToolTip.visible: helpHover.hovered && help.length > 0
     ToolTip.delay: 450

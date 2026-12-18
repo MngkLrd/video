@@ -9,7 +9,9 @@ import QtQuick.Dialogs
 Rectangle {
     id: root
     color: Theme.color("window",backend.lightTheme)
-    radius: 8
+    radius:0
+    property real gestureAt:0
+    property real gestureDelta:0
     border.color: (Theme.color("border",backend.lightTheme))
     signal previewRequested(string sourceId, string name, real seconds)
     // The points live on the project clock. All changes are committed together.
@@ -52,6 +54,7 @@ Rectangle {
     }
     function clearMarks(){marking=false;markA=-1;markB=-1}
     function cancelGesture(){
+        if(gestureStart<0)gestureEpoch++
         if(gestureStart>=0){cursor=gestureStart;gestureEpoch++;gestureStart=-1;gestureHint="";showProject();return}
         if(marking){clearMarks();message="Выделение снято. Монтаж не изменён.";return}
         if(contextOpen){contextOpen=false;waitingSource=null;lastJoin=-1;return}
@@ -115,9 +118,12 @@ Rectangle {
         if(edge==="left"){left=sourceFrame(c,Math.min(right-1/fpsValue,Math.max(0,left+Math.max(delta,-pos))));pos+=left-c.source_in}
         else if(edge==="right")right=sourceFrame(c,Math.min(src.duration,Math.max(left+1/fpsValue,right+delta)))
         else pos=snapTime(pos+delta,c.id)
+        gestureAt=edge==="right"?pos+right-left:pos
+        gestureDelta=edge==="left"?left-c.source_in:edge==="right"?right-c.source_out:pos-c.timeline_start
         gestureHint=(edge==="right"?"Конец  ":"Начало  ")+EditRange.stamp(edge==="right"?pos+right-left:pos)+"   ·   Длина "+(right-left).toFixed(3)+" с   ·   Esc — отменить"
         let dt=(src.fps_den||1)/(src.fps_num||fpsValue)
         watchSource(c.source_id,c.title,edge==="right"?Math.max(left,right-dt):left)
+        return gestureDelta
     }
     function endGesture(){gestureHint="";gestureStart=-1;showProject()}
     function outputName(id){
@@ -920,18 +926,18 @@ Rectangle {
     Shortcut {sequence:"Ctrl+E";enabled:root.visualActive&&root.keyboardAllowed;onActivated:root.openExport()}
     Shortcut { sequence:StandardKey.Save; enabled:root.visible; onActivated:saveDialog.open() }
     ColumnLayout {
-        anchors.fill:parent; anchors.margins:8; spacing:6
-        // A stable strip outside both the picture and the tracks.
+        anchors.fill:parent;anchors.margins:5;spacing:4
         RowLayout {
-            Layout.fillWidth:true;spacing:4
-            StudioButton {objectName:"undoEdit";text:"Отменить";glyph:"undo";help:"Вернуть предыдущее состояние · Ctrl+Z";enabled:root.undoStack.length>0;onClicked:root.undo()}
-            StudioButton {objectName:"redoEdit";text:"Повторить";glyph:"redo";help:"Повторить действие · Ctrl+Y";enabled:root.redoStack.length>0;onClicked:root.redo()}
-            StudioButton {objectName:"beginRange";text:root.marking?"Снять выделение":"Убрать фрагмент";glyph:"";primary:!root.marking;enabled:root.duration>0;help:"Выделите участок на линейке или задайте время · I и O";onClicked:{
+            visible:!root.marking
+            Layout.fillWidth:true;Layout.preferredHeight:37;spacing:3
+            StudioButton {iconOnly:true;quiet:true;objectName:"undoEdit";text:"Отменить";glyph:"undo";help:"Вернуть предыдущее состояние · Ctrl+Z";enabled:root.undoStack.length>0;onClicked:root.undo()}
+            StudioButton {iconOnly:true;quiet:true;objectName:"redoEdit";text:"Повторить";glyph:"redo";help:"Повторить действие · Ctrl+Y";enabled:root.redoStack.length>0;onClicked:root.redo()}
+            StudioButton {objectName:"beginRange";iconOnly:root.width<880;text:root.marking?"Снять выделение":"Убрать фрагмент";glyph:"cut";primary:false;enabled:root.duration>0;help:"Выделите участок на линейке или задайте время · I и O";onClicked:{
                 if(root.marking){root.clearMarks();return}
                 root.showProject();root.pauseRequested();root.marking=true;root.contextOpen=true;root.forceActiveFocus()
             }}
-            StudioButton {text:"Разрезать";help:"Разделить выбранный клип по курсору · Ctrl+K";visible:root.width>995;enabled:root.selectionIds.length===1&&root.canGroupEdit;onClicked:root.splitSelected()}
-            StudioButton {text:"Дорожки";glyph:"";onClicked:laneTools.open()
+            StudioButton {text:"Разрезать";help:"Разделить выбранный клип по курсору · Ctrl+K";iconOnly:root.width<1100;enabled:root.selectionIds.length===1&&root.canGroupEdit;onClicked:root.splitSelected()}
+            StudioButton {text:"Дорожки";glyph:"layers";iconOnly:root.width<1200;help:"Дорожки, привязка и волны";onClicked:laneTools.open()
                 Menu{id:laneTools
                     MenuItem{text:"Добавить видеодорожку";onTriggered:root.addTrack("video")}
                     MenuItem{text:"Добавить аудиодорожку";onTriggered:root.addTrack("audio")}
@@ -944,7 +950,7 @@ Rectangle {
                     MenuItem{text:"Очистить шкалу…";onTriggered:clearProjectDialog.open()}
                 }
             }
-            StudioButton {text:"Ещё";glyph:"";onClicked:extraTools.open()
+            StudioButton {text:"Ещё";glyph:"more";iconOnly:true;help:"Дополнительные команды";onClicked:extraTools.open()
                 Menu{id:extraTools
                     MenuItem{text:"Параметры проекта и переходы";onTriggered:projectOptions.open()}
                     MenuItem{text:"Добавить материал…";onTriggered:addDialog.open()}
@@ -963,20 +969,46 @@ Rectangle {
                 }
             }
             Item{Layout.fillWidth:true}
+            Rectangle{
+                id:contextBar
+                visible:!!root.waitingSource||(!root.exportToken&&!root.finishedJob&&!root.failedExport&&(root.contextOpen&&!!root.selection||root.lastJoin>=0))
+                Layout.preferredWidth:Math.min(Math.max(198,root.width-(root.width>1199?755:root.width>1099?694:566)),488)
+                Layout.preferredHeight:36;radius:8
+                color:Theme.color("raised",backend.lightTheme);border.color:Theme.color("borderStrong",backend.lightTheme)
+                onVisibleChanged:if(visible)contextAppear.restart()
+                NumberAnimation{id:contextAppear;target:contextBar;property:"opacity";from:.35;to:1;duration:110}
+                RowLayout{
+                    anchors.fill:parent;anchors.margins:3;spacing:2
+                StudioLabel{visible:root.width>1230&&!root.waitingSource&&root.lastJoin<0;Layout.fillWidth:true;Layout.leftMargin:6;font.pixelSize:11;elide:Text.ElideMiddle;text:root.waitingSource?"В медиатеке   ·   "+root.waitingSource.name:root.selection?root.selection.clip.title+"    ·    "+(root.selection.clip.source_out-root.selection.clip.source_in).toFixed(2)+" с":root.message}
+                StudioButton{visible:!!root.waitingSource;text:"Добавить в конец";help:root.waitingSource?root.waitingSource.name:"";onClicked:root.appendWaiting()}
+                StudioButton{objectName:"reviewJoin";visible:root.lastJoin>=0;text:"Посмотреть стык";primary:true;onClicked:root.playJoin(root.lastJoin)}
+                StudioButton{visible:!!root.selection&&!root.waitingSource;text:"Обрезать";glyph:"crop";iconOnly:root.width<1300;quiet:true;help:"Точные границы исходного клипа";enabled:root.canGroupEdit;onClicked:trimDialog.open()}
+                StudioButton{visible:!!root.selection&&!root.waitingSource&&root.lastJoin<0;text:"Звук";glyph:"audio";iconOnly:true;quiet:true;onClicked:root.inspectClip(2)}
+                StudioButton{visible:!!root.selection&&!root.waitingSource;text:"Приглушить";glyph:"audio";quiet:true;iconOnly:root.width<1150||root.lastJoin>=0;help:"Приглушить 0,4 с возле курсора · Ctrl+B";enabled:root.censorEditable;onClicked:root.addCensor()}
+                StudioButton{visible:!!root.selection&&!root.waitingSource;text:"Удалить клип";iconOnly:true;glyph:"trash";quiet:true;enabled:root.canGroupEdit;onClicked:root.deleteSelection()}
+                StudioButton{visible:!root.waitingSource&&root.width>1110&&root.lastJoin<0;text:"+ Текст";iconOnly:true;glyph:"text";quiet:true;onClicked:root.editTextOverlay(-1)}
+                StudioButton{text:"Закрыть";iconOnly:true;glyph:"close";quiet:true;help:"Закрыть панель · Esc";onClicked:{root.contextOpen=false;root.waitingSource=null;root.lastJoin=-1}}
+            }
+            }
+            Item{Layout.fillWidth:true}
             StudioCombo {Layout.preferredWidth:86;model:["9:16","16:9","1:1"];currentIndex:model.indexOf(root.aspect);onActivated:{root.checkpoint();root.aspect=currentText}}
             StudioButton {text:"−";glyph:"";help:"Отдалить шкалу · Ctrl и колесо";onClicked:root.zoomAt(root.pixelsPerSecond/1.35,scroll.availableWidth/2)}
-            Slider{focusPolicy:Qt.TabFocus;visible:root.width>1130;from:.02;to:160;value:root.pixelsPerSecond;Layout.preferredWidth:85;onMoved:root.zoomAt(value,scroll.availableWidth/2)}
+            StudioScrub{Accessible.name:"Масштаб шкалы";visible:root.width>1100;from:.02;to:160;value:root.pixelsPerSecond;Layout.preferredWidth:85;onMoved:root.zoomAt(value,scroll.availableWidth/2)}
             StudioButton {text:"+";glyph:"";help:"Приблизить шкалу · Ctrl и колесо";onClicked:root.zoomAt(root.pixelsPerSecond*1.35,scroll.availableWidth/2)}
-            StudioButton {text:"Вписать";help:"Показать весь монтаж";onClicked:root.fitTime()}
+            StudioButton {text:"Вписать";glyph:"focus";iconOnly:true;help:"Вписать весь монтаж в ширину шкалы";onClicked:root.fitTime()}
         }
         Rectangle{
-            visible:root.marking||root.gestureHint!==""||!!root.waitingSource||((!root.exportToken&&!root.finishedJob&&!root.failedExport )&&(root.contextOpen&&!!root.selection||root.lastJoin>=0))
-            Layout.fillWidth:true;Layout.preferredHeight:42;radius:9
-            color:Theme.color("raised",backend.lightTheme);border.color:Theme.color("border",backend.lightTheme)
+            id:rangeBubble
+            visible:root.marking
+            readonly property real midpoint:125+(root.completeRange?(root.rangeStart+root.rangeEnd)/2:root.cursor)*root.pixelsPerSecond-scroll.contentItem.contentX
+            Layout.preferredWidth:Math.min(root.width-12,844)
+            Layout.leftMargin:Math.max(0,Math.min(root.width-width-10,midpoint-width/2))
+            Layout.preferredHeight:37;radius:8
+            color:Theme.color("selected",backend.lightTheme);border.color:Theme.color("accent",backend.lightTheme)
             RowLayout{
-                anchors.fill:parent;anchors.margins:4;spacing:6;visible:root.marking&&!root.gestureHint
+                anchors.fill:parent;anchors.margins:3;spacing:4
                 StudioLabel{text:"С"}
-                StudioField {id:fromMark;objectName:"rangeFrom";Layout.preferredWidth:101;placeholderText:"Начало";selectByMouse:true
+                StudioField {id:fromMark;objectName:"rangeFrom";Layout.preferredWidth:94;Layout.preferredHeight:29;placeholderText:"Начало";selectByMouse:true
                     Binding on text {when:!fromMark.activeFocus;value:root.markA<0?"":EditRange.stamp(root.markA)}
                     onEditingFinished:if(root.marking&&text.trim()!=="")root.markPoint(true,EditRange.seconds(text))
                     onTextEdited:{let t=EditRange.seconds(text);root.markA=Number.isFinite(t)&&t<=root.duration+.001?root.frame(t):-1}
@@ -984,30 +1016,17 @@ Rectangle {
                     Keys.onEscapePressed:{root.forceActiveFocus();root.cancelGesture()}}
                 StudioButton {text:"Начало";glyph:"";help:"Запомнить позицию курсора · I";onClicked:root.markPoint(true,root.cursor)}
                 StudioLabel{text:"по"}
-                StudioField {id:toMark;objectName:"rangeTo";Layout.preferredWidth:101;placeholderText:"Конец";selectByMouse:true
+                StudioField {id:toMark;objectName:"rangeTo";Layout.preferredWidth:94;Layout.preferredHeight:29;placeholderText:"Конец";selectByMouse:true
                     Binding on text {when:!toMark.activeFocus;value:root.markB<0?"":EditRange.stamp(root.markB)}
                     onEditingFinished:if(root.marking&&text.trim()!=="")root.markPoint(false,EditRange.seconds(text))
                     onTextEdited:{let t=EditRange.seconds(text);root.markB=Number.isFinite(t)&&t<=root.duration+.001?root.frame(t):-1}
                     onAccepted:root.forceActiveFocus()
                     Keys.onEscapePressed:{root.forceActiveFocus();root.cancelGesture()}}
                 StudioButton {text:"Конец";glyph:"";help:"Запомнить позицию курсора · O";onClicked:root.markPoint(false,root.cursor)}
-                StudioCombo {objectName:"gapChoice";Layout.preferredWidth:168;model:["Соединить","Оставить паузу"];currentIndex:root.closeGap?0:1;onActivated:root.closeGap=currentIndex===0}
+                StudioCombo {objectName:"gapChoice";Layout.preferredWidth:146;Layout.preferredHeight:29;model:["Соединить","Оставить паузу"];currentIndex:root.closeGap?0:1;onActivated:root.closeGap=currentIndex===0}
                 StudioLabel{Layout.fillWidth:true;elide:Text.ElideRight;text:root.rangePlan.error?"":("Итог  "+EditRange.stamp(root.rangePlan.duration))}
                 StudioButton {objectName:"applyRange";text:"Убрать";glyph:"";primary:true;enabled:!root.rangePlan.error;help:"Удалить участок · Shift+Delete";onClicked:root.applyRange()}
                 StudioButton {text:"×";glyph:"";help:"Снять выделение · Esc";onClicked:root.clearMarks()}
-            }
-            StudioLabel{anchors.centerIn:parent;visible:!!root.gestureHint;text:root.gestureHint}
-            RowLayout{
-                visible:!root.marking&&!root.gestureHint;anchors.fill:parent;anchors.margins:4;spacing:5
-                StudioLabel{Layout.fillWidth:true;elide:Text.ElideMiddle;text:root.waitingSource?"В медиатеке   ·   "+root.waitingSource.name:root.selection?root.selection.clip.title+"    ·    "+(root.selection.clip.source_out-root.selection.clip.source_in).toFixed(2)+" с":root.message}
-                StudioButton{visible:!!root.waitingSource;text:"Добавить в конец";onClicked:root.appendWaiting()}
-                StudioButton{objectName:"reviewJoin";visible:root.lastJoin>=0;text:"Посмотреть стык";primary:true;onClicked:root.playJoin(root.lastJoin)}
-                StudioButton{visible:!!root.selection&&!root.waitingSource;text:"Обрезать";help:"Точные границы исходного клипа";enabled:root.canGroupEdit;onClicked:trimDialog.open()}
-                StudioButton{visible:!!root.selection&&!root.waitingSource;text:"Звук";onClicked:root.inspectClip(2)}
-                StudioButton{visible:!!root.selection&&!root.waitingSource;text:"Приглушить";help:"Приглушить 0,4 с возле курсора · Ctrl+B";enabled:root.censorEditable;onClicked:root.addCensor()}
-                StudioButton{visible:!!root.selection&&!root.waitingSource;text:"Удалить клип";enabled:root.canGroupEdit;onClicked:root.deleteSelection()}
-                StudioButton{visible:!root.waitingSource&&root.width>1110;text:"+ Текст";onClicked:root.editTextOverlay(-1)}
-                StudioButton{text:"×";glyph:"";help:"Закрыть панель · Esc";onClicked:{root.contextOpen=false;root.waitingSource=null;root.lastJoin=-1}}
             }
         }
         StudioDialog{id:addDialog;title:"Добавить в монтаж"
@@ -1060,6 +1079,10 @@ Rectangle {
                 id:timelineCanvas
                 width:scroll.contentWidth;height:scroll.contentHeight
                 Rectangle {
+                    Repeater{
+                        model:Math.min(800,Math.ceil(parent.width*5/(root.pixelsPerSecond*root.rulerStep)))
+                        delegate:Rectangle{required property int index;x:index*root.rulerStep*root.pixelsPerSecond/5;y:parent.height-height;width:1;height:index%5===0?8:4;color:Theme.color("borderStrong",backend.lightTheme)}
+                    }
                     x:125;width:parent.width-125;height:25;color:Theme.color("raised",backend.lightTheme)
                     Repeater {
                         model:Math.min(2000,Math.ceil(parent.width/(root.pixelsPerSecond*(root.rulerStep))))
@@ -1096,7 +1119,7 @@ Rectangle {
                         required property var modelData
                         x:0;y:27+index*48;width:parent.width;height:46
                         Rectangle {
-                            width:123;height:46;color:root.activeTrack===row.modelData.id?(backend.lightTheme ? "#dce8fa" : "#34424a"):(backend.lightTheme ? "#edf1f7" : "#252a31");radius:4
+                            width:123;height:46;color:root.activeTrack===row.modelData.id?Theme.color("selected",backend.lightTheme):Theme.color("panel",backend.lightTheme);radius:4
                             MouseArea{anchors.fill:parent;acceptedButtons:Qt.LeftButton|Qt.RightButton;onClicked:mouse=>{root.activeTrack=row.modelData.id;if(mouse.button===Qt.RightButton){root.menuTrack=row.modelData.id;trackMenu.popup()}}}
                             Column {
                                 anchors.fill:parent;anchors.margins:4
@@ -1128,6 +1151,7 @@ Rectangle {
                                     height:40;y:3;radius:4;clip:true
                                     color:row.modelData.type==="audio"?Qt.darker(Theme.trackColor(row.modelData.type,row.index,backend.lightTheme),backend.lightTheme?1.55:2.55):Theme.trackColor(row.modelData.type,row.index,backend.lightTheme)
                                     border.color:root.selectionIds.includes(modelData.id)?Theme.color("accent",backend.lightTheme):Theme.color("borderStrong",backend.lightTheme);border.width:root.selectionIds.includes(modelData.id)?2:1
+                                    HoverHandler{id:clipHover}
                                     Behavior on border.color{ColorAnimation{duration:130}}
                                     ClipVisual{
                                         anchors.fill:parent;anchors.margins:2
@@ -1141,7 +1165,12 @@ Rectangle {
                                         showWaveform:root.showWaveforms
                                         showThumbnail:root.showThumbnails
                                     }
-                                    StudioLabel{anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top;anchors.margins:4;text:clipBox.modelData.title||"Клип";elide:Text.ElideRight;font.pixelSize:11;color:"#ffffff";style:Text.Outline;styleColor:"#1b2736"}
+                                    Rectangle{
+                                        x:9;y:3;height:15;radius:3;color:"#be0c1123"
+                                        width:Math.max(0,Math.min(clipBox.width-18,clipLabel.implicitWidth+10))
+                                        visible:width>20
+                                        StudioLabel{id:clipLabel;anchors.centerIn:parent;width:parent.width-8;text:(clipBox.modelData.title||"Клип")+"  ·  "+(clipBox.modelData.source_out-clipBox.modelData.source_in).toFixed(2)+" с";elide:Text.ElideRight;font.pixelSize:10;color:"white"}
+                                    }
                                     MouseArea {
                                         anchors.fill:parent;acceptedButtons:Qt.LeftButton;preventStealing:true;cursorShape:row.modelData.locked?Qt.ArrowCursor:Qt.OpenHandCursor
                                         property real startGlobal:0
@@ -1163,9 +1192,17 @@ Rectangle {
                                         onCanceled:{root.endGesture();clipBox.offset=0;root.groupDragOffset=0;root.groupTrackShift=0}
                                     }
                                     MouseArea{anchors.fill:parent;acceptedButtons:Qt.RightButton;onClicked:{if(!root.selectionIds.includes(clipBox.modelData.id))root.selectOnly(clipBox.modelData.id);else root.selected=clipBox.modelData.id;root.activeTrack=row.modelData.id;clipMenu.popup()}}
-                                    Repeater{model:["left","right"];delegate:Rectangle{id:edgeHandle;required property string modelData;visible:clipBox.width>=16&&!row.modelData.locked&&root.selectionIds.length<=1;width:6;height:clipBox.height;x:modelData==="left"?0:clipBox.width-width;color:edgeDrag.containsMouse||edgeDrag.pressed?"#bcd6ff":"#80ffffff";z:4
+                                    Repeater{model:["left","right"];delegate:Rectangle{id:edgeHandle;required property string modelData;visible:clipBox.width>=16&&!row.modelData.locked&&root.selectionIds.length<=1;width:8;height:clipBox.height;x:modelData==="left"?0:clipBox.width-width;color:edgeDrag.containsMouse||edgeDrag.pressed?"#ffe0aa":root.selectionIds.includes(clipBox.modelData.id)?Theme.color("accent",backend.lightTheme):clipHover.hovered?"#99ffffff":"#33ffffff";z:4;radius:2
+                                        Rectangle{anchors.centerIn:parent;width:2;height:13;radius:1;color:"#322852"}
                                         MouseArea{id:edgeDrag;anchors.fill:parent;hoverEnabled:true;preventStealing:true;cursorShape:Qt.SizeHorCursor;property real origin:0;property int epoch:0;onPressed:mouse=>{root.forceActiveFocus();epoch=root.gestureEpoch;root.gestureStart=root.cursor;root.pauseRequested();root.selected=clipBox.modelData.id;root.activeTrack=row.modelData.id;origin=mapToItem(lane,mouse.x,mouse.y).x}
-                                            onPositionChanged:mouse=>{if(!pressed||epoch!==root.gestureEpoch)return;let d=mapToItem(lane,mouse.x,mouse.y).x-origin;if(edgeHandle.modelData==="left")clipBox.trimLeft=Math.min((clipBox.modelData.source_out-clipBox.modelData.source_in)*root.pixelsPerSecond-4,d);else clipBox.trimRight=Math.max(4-(clipBox.modelData.source_out-clipBox.modelData.source_in)*root.pixelsPerSecond,d);root.gestureFrame(clipBox.modelData,edgeHandle.modelData,d/root.pixelsPerSecond)}
+                                            onPositionChanged:mouse=>{
+                                                if(!pressed||epoch!==root.gestureEpoch)return
+                                                let d=mapToItem(lane,mouse.x,mouse.y).x-origin
+                                                let applied=root.gestureFrame(clipBox.modelData,edgeHandle.modelData,d/root.pixelsPerSecond)
+                                                if(!Number.isFinite(applied))applied=d/root.pixelsPerSecond
+                                                if(edgeHandle.modelData==="left")clipBox.trimLeft=applied*root.pixelsPerSecond
+                                                else clipBox.trimRight=applied*root.pixelsPerSecond
+                                            }
                                             onReleased:{let d=(edgeHandle.modelData==="left"?clipBox.trimLeft:clipBox.trimRight)/root.pixelsPerSecond;clipBox.trimLeft=0;clipBox.trimRight=0;root.endGesture();if(epoch===root.gestureEpoch&&Math.abs(d)>0.001)root.trimClip(row.modelData.id,clipBox.modelData.id,edgeHandle.modelData,d)}
                                             onCanceled:{root.endGesture();clipBox.trimLeft=0;clipBox.trimRight=0}
                                         }
@@ -1176,10 +1213,10 @@ Rectangle {
                     }
                 }
                 Item{id:captionLane;visible:root.captionLaneVisible;x:0;y:27+root.tracks.length*48;width:parent.width;height:46
-                    Rectangle{width:123;height:46;radius:4;color:Theme.trackColor("audio",0,backend.lightTheme)
+                    Rectangle{width:123;height:46;radius:4;color:Theme.color("raised",backend.lightTheme);border.color:Theme.color("subtitleTrack",backend.lightTheme)
                         Column{anchors.fill:parent;anchors.margins:4;spacing:0
                             StudioLabel{text:"Субтитры · "+(root.subtitles.cues||[]).length;font.pixelSize:11;font.bold:true}
-                            StudioLabel{text:"Двойной клик: правка";font.pixelSize:10;color:"#ffffff99"}
+                            StudioLabel{text:"Двойной клик: правка";font.pixelSize:10;color:Theme.color("muted",backend.lightTheme)}
                         }
                     }
                     Rectangle{id:captionBody;x:125;width:parent.width-125;height:46;radius:3;color:Theme.color("surface",backend.lightTheme);clip:true
@@ -1205,7 +1242,7 @@ Rectangle {
                     Rectangle{width:123;height:46;radius:4;color:"#315967"
                         Column{anchors.fill:parent;anchors.margins:4;spacing:0
                             StudioLabel{text:"Текст · "+root.textOverlays.length;font.pixelSize:11;font.bold:true;color:"white"}
-                            StudioLabel{text:"Двойной клик: правка";font.pixelSize:10;color:"#ffffff99"}
+                            StudioLabel{text:"Двойной клик: правка";font.pixelSize:10;color:Theme.color("muted",backend.lightTheme)}
                         }
                     }
                     Rectangle{id:textTrackBody;x:125;width:parent.width-125;height:46;radius:3;color:Theme.color("surface",backend.lightTheme);clip:true
@@ -1228,7 +1265,7 @@ Rectangle {
                     }
                 }
                 Item{id:censorLane;visible:root.censorLaneVisible;x:0;y:27+(root.tracks.length+(root.captionLaneVisible?1:0)+(root.textLaneVisible?1:0))*48;width:parent.width;height:46
-                    Rectangle{width:123;height:46;radius:4;color:Theme.trackColor("censor",0,backend.lightTheme)
+                    Rectangle{width:123;height:46;radius:4;color:Theme.color("raised",backend.lightTheme);border.color:Theme.trackColor("censor",0,backend.lightTheme)
                         Column{anchors.fill:parent;anchors.margins:4;spacing:0
                             StudioLabel{text:"Приглушение · "+root.censorRanges.length;font.pixelSize:11;font.bold:true}
                             StudioButton{text:"0,4 с";glyph:"audio";height:23;width:105;enabled:root.censorEditable;help:"Приглушить исходный звук на 0,4 с · Ctrl+B";onClicked:root.addCensor()}
@@ -1254,9 +1291,17 @@ Rectangle {
                         }
                     }
                 }
-                Rectangle{visible:root.marking&&root.completeRange;x:125+Math.max(0,root.rangeStart)*root.pixelsPerSecond;y:0;z:8;width:Math.max(0,root.rangeEnd-root.rangeStart)*root.pixelsPerSecond;height:parent.height;color:"#407cafff";border.color:"#75adff";border.width:2}
-                Rectangle{x:125+root.cursor*root.pixelsPerSecond;y:0;width:1;height:parent.height;color:Theme.color("accent",backend.lightTheme);z:10;Rectangle{anchors.horizontalCenter:parent.horizontalCenter;width:9;height:8;radius:2;color:parent.color}}
+                Rectangle{visible:root.marking&&root.completeRange;x:125+Math.max(0,root.rangeStart)*root.pixelsPerSecond;y:0;z:8;width:Math.max(0,root.rangeEnd-root.rangeStart)*root.pixelsPerSecond;height:parent.height;color:"#51a391ff";border.color:"#c6b6ff";border.width:2}
+                Rectangle{x:125+root.cursor*root.pixelsPerSecond;y:0;width:1;height:parent.height;color:backend.lightTheme?"#bc4433":"#ffb697";z:10;Rectangle{anchors.horizontalCenter:parent.horizontalCenter;width:9;height:8;radius:2;color:parent.color}}
             }
+        }
+        Rectangle{
+            parent:root;z:30;visible:!!root.gestureHint
+            x:Math.max(8,Math.min(root.width-width-8,130+root.gestureAt*root.pixelsPerSecond-scroll.contentItem.contentX-width/2))
+            y:scroll.y-38;radius:7;color:"#242031";border.color:"#baaaff"
+            width:dragLabel.implicitWidth+22;height:34
+            StudioLabel{id:dragLabel;anchors.centerIn:parent;color:"#ffffff";font.pixelSize:12
+                text:root.gestureHint.split("   ·   Esc")[0]+"     "+(root.gestureDelta>=0?"+":"")+Math.round(root.gestureDelta*root.fpsValue)+" кадр.   ·   Esc"}
         }
         RowLayout{Layout.fillWidth:true;visible:root.selectedCensor>=0&&root.selectedCensor<root.censorRanges.length
             StudioLabel{Layout.fillWidth:true;text:root.selectedCensor>=0&&root.censorRanges[root.selectedCensor]?"Цензура: "+root.censorRanges[root.selectedCensor].start.toFixed(3)+"–"+root.censorRanges[root.selectedCensor].end.toFixed(3)+" с":""}

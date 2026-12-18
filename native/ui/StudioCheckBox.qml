@@ -11,7 +11,7 @@ CheckBox {
     ToolTip.text: help
     spacing: 9
     font.family: "Segoe UI"
-    font.pixelSize: 13
+    font.pixelSize: 12
     implicitHeight: Math.max(24, contentItem.implicitHeight)
     indicator: Rectangle {
         implicitWidth: 18

@@ -233,11 +233,13 @@ struct EditorFlow {
         item("captionStudio")->setProperty("section",3);
         QTest::qWait(300);
         auto ranges=item("muteList");
-        ranges->setProperty("contentY",28*52+7);
+        const auto endOffset = ranges->property("contentHeight").toDouble() - ranges->height();
+        expect(endOffset > 1000, "scrollable intervals");
+        ranges->setProperty("contentY",endOffset);
         QTest::qWait(250);
         eval("editCensor(33,{start:19.8,end:20.1})");
         QTest::qWait(380);
-        expect(qAbs(ranges->property("contentY").toDouble()-(28*52+7))<1,"mute list remains at interval");
+        expect(qAbs(ranges->property("contentY").toDouble()-endOffset)<1,"mute list remains at interval");
         image("21-mutes");
         eval("clearCaptions();clearCensor();focusProject()");
         window->setProperty("page",1);
@@ -247,6 +249,9 @@ struct EditorFlow {
         QTest::qWait(350);
         double before=results->property("contentY").toDouble();
         expect(before>2700,"scroll to older shorts");
+        const auto firstId = backend->property("exports").toList().at(20).toMap().value("id").toString();
+        expect(until([&]{return backend->property("exportDurations").toMap().value(firstId).toDouble()==1;},8000),"MP4 card duration");
+        expect(qAbs(results->property("contentY").toDouble()-before)<1,"duration leaves results in place");
         image("22-results");
         window->setProperty("page",2);
         QTest::qWait(400);
@@ -303,19 +308,148 @@ struct EditorFlow {
         }
         qInfo()<<"QA PANELS COMPLETE";
     }
+    void audit(){
+        window->resize(1360,820);
+        auto page=[&](int n,const char *label){
+            window->setProperty("page",n);
+            QTest::mouseMove(window,QPoint(16,12));
+            QTest::qWait(760);image(label);
+        };
+        auto inspector=[&](int tool){
+            window->setProperty("editorInspectorVisible",tool>=0);
+            window->setProperty("editorTool",qMax(0,tool));
+            window->setProperty("inspectorMode",tool==5?2:tool==2?1:0);
+            QTest::qWait(330);
+        };
+        eval("seek(3);forceActiveFocus()");
+        QTest::qWait(1100);
+        page(2,"02-editor");
+        eval("markPoint(true,10);markPoint(false,15);seek(15)");
+        QTest::qWait(500);image("03-range");
+        eval("clearMarks();seek(3);selectOnly(tracks[0].clips[0].id)");
+        inspector(0);image("04-clip");
+        inspector(2);image("05-audio");
+        inspector(5);
+        eval("subtitles={cues:Array.from({length:15},(_,i)=>({start:i*2,end:i*2+1.9,text:['Перед нами открытый океан','Слышишь шум прибоя?','Мы вышли на рассвете','Идём вдоль берега','До горизонта ещё далеко'][i%5]}))};captionAnchor=timingSignature()");
+        QTest::qWait(500);image("06-cues");
+        inspector(4);
+        eval("aspect='9:16';patchClip(tracks[0].clips[0].id,{framing:'crop',webcam:{enabled:true,mask_original:false,crop:{x:.08,y:.47,w:.25,h:.44},size:.68,position:'top-center'}})");
+        QTest::qWait(1100);image("07-camera");
+        if(qEnvironmentVariableIsSet("CLIPPER_PRO_CHECK"))checkPro();
+        if(qEnvironmentVariableIsSet("CLIPPER_RENDER_CAMERA"))return;
+        inspector(-1);
+        eval("aspect='16:9';clearCaptions();patchClip(tracks[0].clips[0].id,{framing:'contain',webcam:null});seek(3)");
+        page(0,"08-create");
+        if(qEnvironmentVariableIsSet("CLIPPER_PRO_CHECK")){
+            click("nextStage");image("23-format");click("nextStage");image("24-processing");
+            expect(window->property("produceTab").toInt()==2,"production steps");
+            auto first=visual(window->contentItem(),"stage0");
+            expect(first,"return to source");
+            QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,first->mapToScene(first->boundingRect().center()).toPoint());
+            QTest::qWait(300);
+        }
+        page(1,"09-library");page(3,"10-queue");
+        page(6,"11-settings");
+        if(qEnvironmentVariableIsSet("CLIPPER_PRO_CHECK")){
+            auto b=item("saveSettings");
+            expect(b->width()>80&&b->isVisible(),"settings form available");
+        }
+        page(7,"12-analysis");page(8,"13-srt");
+        window->setProperty("batchMode",true);page(2,"14-batch");
+        window->setProperty("batchMode",false);
+        page(4,"15-ai");page(5,"16-live");
+        page(2,"17-project");
+        click("saveVideo");image("18-export");key(Qt::Key_Escape);
+        window->resize(960,640);QTest::qWait(500);click("switchTheme");
+        QTest::mouseMove(window,QPoint(15,13));QTest::qWait(630);image("19-light");
+        if(qEnvironmentVariableIsSet("CLIPPER_PRO_CHECK")){
+            page(0,"27-small-create");page(1,"28-small-library");page(6,"29-small-settings");
+            page(3,"30-small-queue");page(5,"31-small-live");page(4,"32-small-ai");
+            page(7,"33-small-analysis");page(8,"34-small-srt");
+            window->setProperty("batchMode",true);page(2,"35-small-batch");
+        }
+        qInfo()<<"QA AUDIT COMPLETE";
+    }
+    void checkPro(){
+        auto frame=item("monitorFrame");
+        auto drag=[&](const QString& name,QPoint delta){
+            auto hit=visual(frame,name);
+            expect(hit,"camera handle "+name);
+            QPoint start=hit->mapToScene(hit->boundingRect().center()).toPoint();
+            QTest::mousePress(window,Qt::LeftButton,Qt::NoModifier,start);
+            for (int i=1;i<=9;++i) QTest::mouseMove(window,start+delta*i/9,30);
+            QTest::qWait(220);
+            if(name=="cameraCorner3")image("20-resizing");
+            QTest::mouseRelease(window,Qt::LeftButton,Qt::NoModifier,start+delta);
+            QTest::qWait(650);
+        };
+        auto cam=visual(frame,"cameraDrag");
+        expect(cam,"camera picture");
+        window->setProperty("editorInspectorVisible",false);
+        QTest::qWait(360);
+        QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,cam->mapToScene(cam->boundingRect().center()).toPoint());
+        QTest::qWait(440);
+        expect(window->property("editorInspectorVisible").toBool()&&window->property("editorTool").toInt()==4,"camera click opens properties");
+        drag("cameraDrag",QPoint(17,92));
+        expect(eval("selection.clip.webcam.free_pos.y>.15").toBool(),"free movement");
+        drag("cameraCorner3",QPoint(-30,-18));
+        expect(eval("selection.clip.webcam.size<.64").toBool(),"camera resize");
+        image("21-moved");
+        eval("undo()");
+        QTest::qWait(390);
+        expect(eval("selection.clip.webcam.size>.65&&selection.clip.webcam.free_pos.y>.15").toBool(),"camera resize is one undo");
+        eval("redo();forceActiveFocus()");
+        window->setProperty("editorTool",1);QTest::qWait(300);
+        auto pan=visual(frame,"frameDrag");expect(pan,"frame surface");
+        auto at=pan->mapToScene(QPointF(pan->width()*.48,pan->height()*.78)).toPoint();
+        QTest::mousePress(window,Qt::LeftButton,Qt::NoModifier,at);
+        QTest::mouseMove(window,at+QPoint(28,-11),100);
+        QTest::mouseRelease(window,Qt::LeftButton,Qt::NoModifier,at+QPoint(28,-11));
+        QTest::qWait(510);
+        expect(eval("selection.clip.position_x>.05&&selection.clip.position_y<0").toBool(),"direct frame movement");
+        image("26-frame");
+        eval("undo()");
+        window->setProperty("editorTool",4);
+        QTest::qWait(370);
+        key(Qt::Key_F);QTest::qWait(300);
+        expect(window->property("enlarged").toBool(),"cinema");
+        image("22-cinema");key(Qt::Key_F);
+        QTest::qWait(420);
+        expect(!window->property("enlarged").toBool(),"restore editor");
+        auto rail=visual(window->contentItem(),"tool0");
+        expect(rail,"vertical toolbar");
+        rail->forceActiveFocus(Qt::TabFocusReason);key(Qt::Key_End);
+        expect(window->activeFocusItem()->objectName()=="tool5","toolbar End");
+        key(Qt::Key_Up);expect(window->activeFocusItem()->objectName()=="tool4","toolbar arrow");
+        eval("forceActiveFocus()");
+        if(qEnvironmentVariableIsSet("CLIPPER_RENDER_CAMERA")){
+            QString project=data.filePath("camera.clipper.json");
+            dialog("saveEdit","saveDialog",project);
+            dialog("reopen","loadDialog",project);
+            expect(eval("tracks[0].clips[0].webcam.free_pos.y>.15&&tracks[0].clips[0].webcam.size<.64").toBool(),"camera survived save and reload");
+            eval("seek(3);forceActiveFocus()");QTest::qWait(720);
+            image("25-saved");
+            click("saveVideo");click("startRender");
+            expect(until([&]{return !timeline->property("exportJob").toString().isEmpty();},12000),"camera render submitted");
+            expect(until([&]{return timeline->property("exportToken").toString().isEmpty();},92000)&&!timeline->property("finishedJob").toString().isEmpty(),"camera export completed");
+            qInfo()<<"QA CAMERA EXPORT COMPLETE";
+        }
+    }
     void run(){
-        window->resize(1200,780);
+        if(qEnvironmentVariableIsSet("CLIPPER_SCREEN_AUDIT"))window->resize(1360,820);
+        else window->resize(1200,780);
         timeline=window->findChild<QObject*>("editorTimeline");
         expect(timeline,"timeline");
         backend=qmlContext(window)->contextProperty("backend").value<QObject*>();
         expect(backend&&until([&]{return backend->property("connected").toBool();},15000),"loopback");
         expect(QFileInfo::exists(fixture)&&!QFileInfo::exists(data.filePath("case.clipper.json")),"fresh fixture");
 
-        window->requestActivate();QTest::mouseMove(window,QPoint(50,350));image("01-start");
+        window->requestActivate();QTest::mouseMove(window,QPoint(590,89));if(qEnvironmentVariableIsSet("CLIPPER_SCREEN_AUDIT"))QTest::qWait(1800);image("01-start");
         dialog("openFirst","mediaDialog",fixture);
         expect(until([&]{return duration()>0;},12000),"import");
         QTest::qWait(1800);length(30);
         expect(window->property("compositionMode").toBool(),"automatic composition");
+        if(qEnvironmentVariableIsSet("CLIPPER_SCREEN_AUDIT")){audit();return;}
         if(qEnvironmentVariableIsSet("CLIPPER_PANEL_CASE")){checkPanels();return;}
         image("02-import");
         qInfo()<<"QA render"<<eval("backend.sources[0].width")<<eval("backend.sources[0].local_path");

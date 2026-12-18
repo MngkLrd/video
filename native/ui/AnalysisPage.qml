@@ -44,15 +44,16 @@ Item {
     onToolChanged:picked=[]
     Timer{interval:3500;repeat:true;running:root.active&&backend.connected;onTriggered:root.refresh()}
     ColumnLayout{
-        anchors.fill:parent;spacing:12
+        anchors.fill:parent;spacing:8
         StudioLabel{text:["Ручной поиск Twitch","Анализ моментов","Монологи и редакторский отбор","AI Director"][root.tool];font.bold:true;font.pixelSize:25}
         RowLayout{
             Layout.fillWidth:true
-            Repeater{model:["Twitch","Моменты","Монологи","AI Director"];delegate:StudioButton{required property int index;required property string modelData;text:modelData;checkable:true;checked:root.tool===index;onClicked:root.tool=index}}
+            Repeater{model:["Twitch","Моменты","Монологи","AI Director"];delegate:StudioButton{required property int index;required property string modelData;text:modelData;checked:root.tool===index;onClicked:root.tool=index}}
             Item{Layout.fillWidth:true}
             StudioButton{text:"Обновить";enabled:root.ready;onClicked:root.refresh()}
         }
         RowLayout{
+            visible:root.tool===0
             Layout.fillWidth:true
             StudioField{id:vod;Layout.fillWidth:true;placeholderText:"https://www.twitch.tv/videos/…";help:"Вставь ссылку на Twitch VOD, который нужно добавить в анализ."}
             StudioButton{text:"Добавить Twitch VOD";enabled:backend.connected&&!backend.busy&&/^https:\/\/(www\.)?twitch\.tv\/videos\/\d+\/?(\?.*)?$/.test(vod.text.trim());onClicked:backend.addVod(vod.text.trim())}
@@ -110,8 +111,15 @@ Item {
                     anchors.fill:parent;anchors.margins:12;spacing:8
                     RowLayout{Layout.fillWidth:true;StudioLabel{Layout.fillWidth:true;font.bold:true;text:root.tool===3?"Монтажный план":"Найденные эпизоды · "+root.rows.length}StudioCombo{id:decisionFilter;visible:root.tool===2;model:["Все","Непроверенные","Одобренные","Отклонённые"]}}
                     StudioLabel{visible:root.tool===3;Layout.fillWidth:true;wrapMode:Text.WordWrap;text:backend.directorPlan.metrics?backend.directorPlan.metrics.selected_count+" сцен · "+Math.round(backend.directorPlan.metrics.duration_seconds/60)+" мин":"Монтажный план ещё не сформирован."}
+                    ColumnLayout{
+                        Layout.fillWidth:true;Layout.fillHeight:true;visible:!root.rows.length&&root.tool!==3
+                        Item{Layout.fillHeight:true}
+                        StudioLabel{Layout.fillWidth:true;text:root.tool===2?"Нет монологов":"Как найти моменты";font.pixelSize:18;font.weight:Font.DemiBold;horizontalAlignment:Text.AlignHCenter}
+                        StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;horizontalAlignment:Text.AlignHCenter;color:Theme.color("muted",backend.lightTheme);text:root.tool===0?"Вставьте ссылку Twitch или выберите запись из медиатеки.\nНастройте отрезок слева и запустите поиск.":"Выберите исходное видео и запустите анализ на панели слева."}
+                        Item{Layout.fillHeight:true}
+                    }
                     ListView{
-                        Layout.fillWidth:true;Layout.fillHeight:true;clip:true;spacing:6;model:root.tool===3?(backend.directorPlan.scenes||[]):root.rows
+                        Layout.fillWidth:true;Layout.fillHeight:true;visible:count>0||root.tool===3;clip:true;spacing:6;model:root.tool===3?(backend.directorPlan.scenes||[]):root.rows
                         delegate:Rectangle{
                             id:tile
                             required property var modelData

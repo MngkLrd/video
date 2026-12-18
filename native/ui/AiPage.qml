@@ -5,6 +5,7 @@ import "StudioTheme.js" as Theme
 
 Item {
     id:root
+    property int tab:0
     property bool active:false
     signal useWhisper(string name)
     signal useQwen(string name)
@@ -43,7 +44,7 @@ Item {
             StudioLabel{text:card.heading;font.pixelSize:17;font.bold:true;Layout.fillWidth:true}
             Hint{text:card.detail;visible:text!==""}}
     }
-    component Action:StudioButton{implicitHeight:36;font.pixelSize:13}
+    component Action:StudioButton{implicitHeight:31;font.pixelSize:12}
     ScrollView {
         id:aiScroll
         anchors.fill:parent;clip:true;rightPadding:14;ScrollBar.horizontal.policy:ScrollBar.AlwaysOff;contentWidth:availableWidth
@@ -55,15 +56,25 @@ Item {
             Hint{visible:comp.supported===false;text:"Установка доступна в полной Windows-сборке."}
             Hint{text:root.compatibility(deps.faster_whisper===true,root.installedQwen)}
             Hint{visible:!backend.connected;color:(Theme.color("warning",backend.lightTheme));text:"Нет связи с движком. "+backend.notice}
+            RowLayout{
+                Layout.fillWidth:true
+                Repeater{model:["Обзор","Речь и отбор","Видео и эфир"];delegate:StudioButton{
+                    required property int index;required property string modelData
+                    text:modelData;checked:root.tab===index;onClicked:root.tab=index
+                }}
+                Item{Layout.fillWidth:true}
+            }
             GridLayout{
-                Layout.fillWidth:true;columns:width>=1250?3:width>=750?2:1;columnSpacing:12;rowSpacing:12
+                Layout.fillWidth:true;columns:width>=1180?3:width>=750?2:1;columnSpacing:12;rowSpacing:12
                 Card{
+                    visible:root.tab===0||root.tab===0
                     heading:"Совместимость AI";detail:"Модели используются в зависимости от выбранного способа анализа.";Layout.alignment:Qt.AlignTop
                     GridLayout{Layout.fillWidth:true;columns:2
                         Repeater{model:[["Без моделей","Звук и кадры"],["Только Whisper","Речь и субтитры"],["Только Qwen","Оценка готового SRT"],["Whisper + Qwen","Речь и смысл эпизодов"]];delegate:Rectangle{required property var modelData;Layout.fillWidth:true;implicitHeight:65;radius:4;color:(backend.lightTheme ? "#e8edf4" : "#1b2027");border.color:(Theme.color("border",backend.lightTheme));ColumnLayout{anchors.fill:parent;anchors.margins:7;StudioLabel{text:modelData[0];font.bold:true;Layout.fillWidth:true;wrapMode:Text.WordWrap}Hint{text:modelData[1]}}}}
                     }
                 }
                 Card{
+                    visible:root.tab===0||root.tab===1
                     heading:"Faster Whisper";detail:"Распознавание речи, субтитры и границы эпизодов.";Layout.alignment:Qt.AlignTop
                     Hint{text:deps.faster_whisper===true?"Движок установлен":deps.faster_whisper===false?"Движок не установлен":"Статус не получен";color:deps.faster_whisper===true?(Theme.color("success",backend.lightTheme)):root.muted}
                     StudioCombo {id:wh;Layout.fillWidth:true;model:["tiny","base","small","medium","all"];currentIndex:root.whisperModels.includes("medium")?3:root.whisperModels.includes("small")?2:root.whisperModels.includes("base")?1:0;help:root.whisperHelp(currentText)}
@@ -85,6 +96,7 @@ Item {
                     TextArea{Layout.fillWidth:true;Layout.preferredHeight:Math.min(240,implicitHeight);visible:root.showLog;readOnly:true;selectByMouse:true;wrapMode:TextEdit.WrapAnywhere;text:(comp.log||[]).join("\n")||comp.message||"Нет записей";font.pixelSize:11}
                 }
                 Card{
+                    visible:root.tab===0||root.tab===1
                     heading:"Qwen / Ollama";detail:"Локальная смысловая оценка реплик и моментов.";Layout.alignment:Qt.AlignTop
                     StudioCombo {id:qw;Layout.fillWidth:true;model:root.qwenChoices;currentIndex:Math.max(0,root.qwenChoices.indexOf(root.preferredQwen));onActivated:root.preferredQwen=currentText}
                     RowLayout{Layout.fillWidth:true;Action{Layout.fillWidth:true;text:root.installedQwen.includes(qw.currentText)?"Готово":root.installing&&comp.current==="qwen"?"Установка…":comp.ollama_installed?"Скачать Qwen":"Установить Ollama и Qwen";enabled:root.ready&&root.offeredQwen.includes(qw.currentText)&&!root.installedQwen.includes(qw.currentText);onClicked:backend.installComponent("qwen",qw.currentText)}
@@ -96,11 +108,13 @@ Item {
                     Hint{text:"Уже работающий внешний сервер Ollama не останавливается."}
                 }
                 Card{
+                    visible:root.tab===0||root.tab===2
                     heading:"OpenCV";detail:"Поиск лиц, вебкамера и автоматическое кадрирование.";Layout.alignment:Qt.AlignTop
                     Hint{text:deps.opencv===true?"В комплекте · готов к работе":deps.opencv===false?"Не установлен":"Статус не проверен";color:deps.opencv===true?(Theme.color("success",backend.lightTheme)):root.muted}
                     Action{text:deps.opencv===true?"Готово":"Установить OpenCV";enabled:root.ready&&deps.opencv!==true;onClicked:backend.installComponent("opencv","")}
                 }
                 Card{
+                    visible:root.tab===0||root.tab===2
                     heading:"Chromium для Live Scout";detail:"Управляемый браузер для наблюдения за Twitch.";Layout.alignment:Qt.AlignTop
                     Hint{text:browser.chromium_installed===true?"Браузер установлен":browser.chromium_installed===false?"Не установлен":"Статус не проверен";color:browser.chromium_installed===true?(Theme.color("success",backend.lightTheme)):root.muted}
                     Action{text:browser.chromium_installed===true?"Готово":"Установить Playwright и Chromium";enabled:root.ready&&browser.chromium_installed!==true;onClicked:backend.installComponent("browser","")}

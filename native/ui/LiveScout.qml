@@ -58,17 +58,20 @@ Rectangle {
     onActiveChanged:if(active){backend.refreshLive();backend.refreshLiveCapabilities()}
     // Session discovery / polling is owned by Backend, even off this page.
     ColumnLayout {
-        anchors.fill:parent;anchors.margins:18;spacing:12
+        anchors.fill:parent;anchors.margins:8;spacing:7
+        property bool tipsOpen:false
+        id:liveDesk
         RowLayout {
             Layout.fillWidth:true
             StudioLabel{text:"Live Scout";font.pixelSize:23;font.bold:true}
-            Item{Layout.fillWidth:true}
+        Item{Layout.fillWidth:true}
+        StudioButton{text:liveDesk.tipsOpen?"Скрыть инструкцию":"Как подключить эфир";glyph:"radio";onClicked:liveDesk.tipsOpen=!liveDesk.tipsOpen}
             StudioLabel{text:backend.liveBrowser.running?"Chromium открыт":"Chromium не запущен";color:backend.liveBrowser.running?(backend.lightTheme ? "#23734c" : "#62d6c6"):(Theme.color("muted",backend.lightTheme))}
             StudioButton{text:"Обновить";onClicked:{backend.refreshLive();backend.refreshLiveCapabilities()}}
         }
-        StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Захват и анализ выбранной Twitch-вкладки выполняются существующим расширением в отдельном Chromium. Откройте эфир, затем выберите вкладку в панели захвата.";color:(Theme.color("muted",backend.lightTheme))}
+        StudioLabel{visible:liveDesk.tipsOpen;Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Захват и анализ выбранной Twitch-вкладки выполняются существующим расширением в отдельном Chromium. Откройте эфир, затем выберите вкладку в панели захвата.";color:(Theme.color("muted",backend.lightTheme))}
         RowLayout{Layout.fillWidth:true;StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Захват: "+root.healthText(root.summary.telemetry_health)+" · "+(root.session.capture_tab_title||"Вкладка не выбрана")+" · "+(root.summary.telemetry_age_seconds!=null?root.summary.telemetry_age_seconds+" с с последнего пакета":"нет данных");color:root.summary.telemetry_health==="lost"?(Theme.color("warning",backend.lightTheme)):(Theme.color("muted",backend.lightTheme))}StudioButton{text:"Установить Chromium";visible:root.caps.playwright_chromium_installed===false;enabled:backend.connected&&!backend.busy;onClicked:backend.installComponent("browser","")}}
-        StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:root.captureHint();color:root.summary.telemetry_health==="lost"?(Theme.color("error",backend.lightTheme)):(Theme.color("muted",backend.lightTheme))}
+        StudioLabel{visible:!!text;Layout.fillWidth:true;wrapMode:Text.WordWrap;text:root.captureHint();color:root.summary.telemetry_health==="lost"?(Theme.color("error",backend.lightTheme)):(Theme.color("muted",backend.lightTheme))}
         RowLayout{
             Layout.fillWidth:true
             StudioField{id:channel;Layout.fillWidth:true;placeholderText:"Логин Twitch (без URL)";help:"Введи имя Twitch-канала без ссылки. Live Scout будет искать эфир этого канала.";maximumLength:25}

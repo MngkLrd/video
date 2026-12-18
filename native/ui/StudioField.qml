@@ -9,17 +9,17 @@ TextField {
     ToolTip.visible: hovered && help.length > 0
     ToolTip.delay: 450
     ToolTip.text: help
-    implicitHeight: 38
+    implicitHeight: 32
     color: Theme.color("text", backend.lightTheme)
     placeholderTextColor: Theme.color("muted", backend.lightTheme)
     selectionColor: Theme.color("selected", backend.lightTheme)
     selectedTextColor: Theme.color("selectedText", backend.lightTheme)
     font.family: "Segoe UI"
-    font.pixelSize: 13
+    font.pixelSize: 12
     leftPadding: 12
     rightPadding: 12
     background: Rectangle {
-        radius: 8
+        radius: 6
         color: Theme.color("field", backend.lightTheme)
         border.width: control.activeFocus ? 1.5 : 1
         border.color: control.activeFocus ? Theme.color("accent", backend.lightTheme)

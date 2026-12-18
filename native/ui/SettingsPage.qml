@@ -8,7 +8,9 @@ Rectangle {
     id:root
     property bool active:false
     signal resetLayoutRequested()
-    color:(Theme.color("panel",backend.lightTheme));radius:12;border.color:(Theme.color("border",backend.lightTheme))
+    color:"transparent"
+    property int section:0
+    property bool initialized:false
     function apply(){
         let p=backend.settings;if(!p.output_dir)return
         folder.text=p.output_dir
@@ -17,19 +19,40 @@ Rectangle {
         aspect.currentIndex=Math.max(0,["16:9","9:16","1:1"].indexOf(p.default_aspect))
         framing.currentIndex=p.default_framing==="crop"?1:0
         quality.currentIndex=Math.max(0,["fast","balanced","high"].indexOf(p.quality))
+        initialized=true
     }
-    onActiveChanged:if(active){apply();backend.refreshSettings()}
+    onActiveChanged:if(active&&!initialized){apply();backend.refreshSettings()}
     Connections{target:backend;function onSettingsChanged(){root.apply()}}
     FolderDialog{id:folderDialog;title:"Папка экспорта";onAccepted:folder.text=backend.localFolder(selectedFolder)}
-    ScrollView{
-        anchors.fill:parent;anchors.margins:24;clip:true;rightPadding:14;ScrollBar.horizontal.policy:ScrollBar.AlwaysOff;contentWidth:availableWidth
+    RowLayout{
+        anchors.fill:parent;spacing:16
         ColumnLayout{
-            width:Math.min(parent.width,800);spacing:12
-            StudioLabel{text:"Настройки";font.pixelSize:23;font.bold:true}
-            StudioLabel{text:"Интерфейс";font.bold:true;font.pixelSize:17}
+            Layout.preferredWidth:196;Layout.maximumWidth:196;Layout.fillHeight:true;spacing:6
+            StudioLabel{text:"Настройки";font.pixelSize:23;font.weight:Font.DemiBold;Layout.bottomMargin:12}
+            Repeater{model:[["Видео","film"],["Интерфейс","layout"],["Хранилище","folder"]]
+                delegate:StudioButton{
+                    required property var modelData;required property int index
+                    objectName:"settings"+index;text:modelData[0];glyph:modelData[1];Layout.fillWidth:true;implicitHeight:38
+                    checked:root.section===index;quiet:true;onClicked:root.section=index
+                }}
+            Item{Layout.fillHeight:true}
+            StudioLabel{text:"Clipper 1.0.11 · Studio R3";font.pixelSize:11;color:Theme.color("muted",backend.lightTheme)}
+        }
+        Rectangle{
+            Layout.fillWidth:true;Layout.preferredWidth:710;Layout.minimumWidth:440;Layout.fillHeight:true;radius:10;color:Theme.color("panel",backend.lightTheme)
+            ScrollView{
+                anchors.fill:parent;anchors.margins:22;clip:true;rightPadding:14;ScrollBar.horizontal.policy:ScrollBar.AlwaysOff;contentWidth:availableWidth
+                ColumnLayout{
+                    width:Math.min(parent.width,760);spacing:12
+                    ColumnLayout{
+                        visible:root.section===1;Layout.fillWidth:true;spacing:15
+                        StudioLabel{text:"Интерфейс";font.weight:Font.DemiBold;font.pixelSize:18}
             RowLayout{Layout.fillWidth:true;StudioLabel{text:"Тема оформления";Layout.fillWidth:true}StudioCombo{model:["Тёмная","Светлая"];currentIndex:backend.lightTheme?1:0;onActivated:backend.saveUiPreferences({theme:currentIndex?"light":"dark"})}}
             StudioButton{text:"Сбросить размеры панелей";onClicked:root.resetLayoutRequested()}
-            StudioLabel{text:"Экспорт";font.bold:true;font.pixelSize:17}
+                    }
+                    ColumnLayout{
+                        visible:root.section===0;Layout.fillWidth:true;spacing:10
+                        StudioLabel{text:"Экспорт";font.pixelSize:18;font.weight:Font.DemiBold}
             StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Кодирование: Auto / NVIDIA NVENC / AMD AMF / Intel Quick Sync / CPU. Выбор доступен в настройках создания видео. Движок проверяет доступность кодировщика и при необходимости использует CPU.";font.pixelSize:12;color:Theme.color("muted",backend.lightTheme)}
             RowLayout{
                 Layout.fillWidth:true
@@ -40,7 +63,8 @@ Rectangle {
                 StudioButton{text:"Папка Export по умолчанию";enabled:backend.connected;onClicked:backend.saveSettings({},true)}
                 StudioButton{text:"Открыть экспорт";enabled:backend.connected;onClicked:backend.openFolder("exports","")}
             }
-            StudioLabel{text:"Параметры по умолчанию";font.bold:true;font.pixelSize:17}
+                        Rectangle{Layout.topMargin:8;Layout.fillWidth:true;Layout.preferredHeight:1;color:Theme.color("border",backend.lightTheme)}
+                        StudioLabel{text:"Новые проекты";font.pixelSize:16;font.weight:Font.DemiBold}
             GridLayout{
                 columns:2;Layout.fillWidth:true
                 StudioLabel{text:"Shorts, минимум (с)"} StudioSpinBox{id:minShort;from:10;to:600;value:30;editable:true}
@@ -51,18 +75,25 @@ Rectangle {
                 StudioLabel{text:"Кадрирование"} StudioCombo{id:framing;help:"Способ вписывания изображения в кадр по умолчанию.";Layout.fillWidth:true;model:["Вписать","Заполнить"]}
                 StudioLabel{text:"Качество"} StudioCombo{id:quality;help:"Качество обработки по умолчанию. Высокое качество может увеличить время экспорта.";Layout.fillWidth:true;model:["Быстро","Баланс","Высокое"];currentIndex:1}
             }
+            StudioLabel{visible:minShort.value>maxShort.value;text:"Минимальная длина Shorts больше максимальной.";color:Theme.color("warning",backend.lightTheme)}
             StudioButton{
+                objectName:"saveSettings";primary:true;Layout.topMargin:6
                 text:"Сохранить настройки";enabled:backend.connected&&folder.text.trim().length>0&&minShort.value<=maxShort.value
                 onClicked:backend.saveSettings({output_dir:folder.text.trim(),short_min_s:minShort.value,short_max_s:maxShort.value,long_target_min:minutes.value,default_genre:["auto","gaming","talk","mixed"][genre.currentIndex],default_aspect:aspect.currentText,default_framing:framing.currentIndex?"crop":"contain",quality:["fast","balanced","high"][quality.currentIndex]},false)
             }
-            StudioLabel{text:"Хранилище";font.bold:true;font.pixelSize:17}
+                    }
+                    ColumnLayout{
+                        visible:root.section===2;Layout.fillWidth:true;spacing:14
+                        StudioLabel{text:"Хранилище";font.weight:Font.DemiBold;font.pixelSize:18}
             RowLayout{
                 StudioButton{text:"Загрузки";enabled:backend.connected;onClicked:backend.openFolder("downloads","")}
                 StudioButton{text:"Импорт";enabled:backend.connected;onClicked:backend.openFolder("imports","")}
                 StudioButton{text:"Данные и логи";enabled:backend.connected;onClicked:backend.openFolder("data","")}
             }
-            StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Нативный редактор использует отдельный локальный черновик. Старый WebView-редактор не изменён. Последние параметры AI-нарезки сохраняются отдельно от глобальных настроек.";color:(Theme.color("muted",backend.lightTheme))}
-            StudioLabel{text:"Clipper Native · 1.0.6";color:(Theme.color("muted",backend.lightTheme))}
+                        StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Здесь можно открыть папки с импортированными и скачанными файлами. Для удаления прошлых результатов используйте «Очистить всё…» в медиатеке.";color:Theme.color("muted",backend.lightTheme)}
+                    }
+                }
+            }
         }
     }
 }

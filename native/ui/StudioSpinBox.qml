@@ -9,9 +9,9 @@ SpinBox {
     ToolTip.delay: 450
     ToolTip.text: help
     implicitWidth: 116
-    implicitHeight: 38
+    implicitHeight: 32
     font.family: "Segoe UI"
-    font.pixelSize: 13
+    font.pixelSize: 12
     leftPadding: 8
     rightPadding: 32
     contentItem: TextInput {
@@ -36,7 +36,7 @@ SpinBox {
         color: control.up.pressed ? Theme.color("selected", backend.lightTheme)
             : control.up.hovered ? Theme.color("hover", backend.lightTheme)
             : Theme.color("raised", backend.lightTheme)
-        Text { anchors.centerIn: parent; text: "+"; color: Theme.color("text", backend.lightTheme); font.pixelSize: 13; font.bold: true }
+        Text { anchors.centerIn: parent; text: "+"; color: Theme.color("text", backend.lightTheme); font.pixelSize: 12; font.bold: true }
         Behavior on color { ColorAnimation { duration: 110 } }
     }
     down.indicator: Rectangle {
@@ -48,11 +48,11 @@ SpinBox {
         color: control.down.pressed ? Theme.color("selected", backend.lightTheme)
             : control.down.hovered ? Theme.color("hover", backend.lightTheme)
             : Theme.color("raised", backend.lightTheme)
-        Text { anchors.centerIn: parent; text: "−"; color: Theme.color("text", backend.lightTheme); font.pixelSize: 13; font.bold: true }
+        Text { anchors.centerIn: parent; text: "−"; color: Theme.color("text", backend.lightTheme); font.pixelSize: 12; font.bold: true }
         Behavior on color { ColorAnimation { duration: 110 } }
     }
     background: Rectangle {
-        radius: 8
+        radius: 6
         color: Theme.color("field", backend.lightTheme)
         border.width: control.activeFocus ? 1.5 : 1
         border.color: control.activeFocus ? Theme.color("accent", backend.lightTheme)

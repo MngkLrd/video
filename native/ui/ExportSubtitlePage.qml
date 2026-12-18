@@ -8,6 +8,7 @@ import "StudioTheme.js" as Theme
 
 Item {
     id:root
+    property bool styling:false
     property bool active:false
     property string exportId:""
     property var cues:[]
@@ -95,7 +96,7 @@ Item {
                     StudioLabel{anchors.centerIn:parent;visible:!root.loaded;text:"Выберите готовое видео";color:"#e5e8ed"}
                 }
                 RowLayout{Layout.fillWidth:true;StudioButton{text:player.playbackState===MediaPlayer.PlayingState?"Пауза":"Play";enabled:root.loaded;onClicked:player.playbackState===MediaPlayer.PlayingState?player.pause():player.play()}
-                    Slider{Layout.fillWidth:true;from:0;to:Math.max(1,player.duration);value:player.position;onMoved:player.position=value}
+                    StudioScrub{Layout.fillWidth:true;from:0;to:Math.max(1,player.duration);value:player.position;onMoved:player.position=value}
                     StudioLabel{text:(player.position/1000).toFixed(1)+" / "+root.duration.toFixed(1)+" с"}
                 }
                 RowLayout{Layout.fillWidth:true;StudioCheckBox{text:"Предпросмотр нового текста";checked:root.showOverlay;enabled:root.cleanAvailable;onClicked:root.showOverlay=checked}Item{Layout.fillWidth:true}StudioLabel{text:"Качество"}StudioCombo{id:quality;model:["Быстро","Баланс","Высокое"];currentIndex:1}}
@@ -104,7 +105,16 @@ Item {
                 Layout.preferredWidth:Math.min(root.width*.46,570);Layout.minimumWidth:360;Layout.fillHeight:true;color:(Theme.color("panel",backend.lightTheme));radius:6;border.color:(Theme.color("border",backend.lightTheme))
                 ColumnLayout{
                     anchors.fill:parent;anchors.margins:10;spacing:8
+                    RowLayout{Layout.fillWidth:true
+                        StudioButton{text:"Реплики  "+root.cues.length;checked:!root.styling;Layout.fillWidth:true;onClicked:root.styling=false}
+                        StudioButton{text:"Оформление";checked:root.styling;Layout.fillWidth:true;onClicked:root.styling=true}
+                    }
                     RowLayout{Layout.fillWidth:true;StudioButton{text:"+ Реплика";enabled:root.loaded&&!root.saving;onClicked:root.edit(-1)}StudioButton{text:"Импорт SRT";enabled:root.loaded&&!root.saving;onClicked:root.cues.length?replaceDialog.open():importFile.open()}StudioButton{text:"Экспорт SRT";enabled:root.cues.length>0;onClicked:saveFile.open()}}
+                    ScrollView{
+                        id:styleScroll;visible:root.styling;Layout.fillWidth:true;Layout.fillHeight:true;clip:true;rightPadding:14
+                        ScrollBar.horizontal.policy:ScrollBar.AlwaysOff;contentWidth:availableWidth
+                        ColumnLayout{
+                            width:styleScroll.availableWidth;spacing:8
                     GridLayout{Layout.fillWidth:true;columns:2;enabled:root.loaded&&!root.saving
                         StudioLabel{text:"Пресет"}StudioCombo{Layout.fillWidth:true;model:backend.captionPresets;textRole:"name";currentIndex:-1;displayText:currentIndex<0?"Выберите стиль":currentText;onActivated:root.patchDesign(model[currentIndex].design)}
                         StudioLabel{text:"Шрифт"}StudioCombo{Layout.fillWidth:true;model:backend.captionFonts;textRole:"name";currentIndex:model.findIndex(f=>f.id===root.design.font_id);onActivated:root.patchDesign({font_id:model[currentIndex].id})}
@@ -123,16 +133,20 @@ Item {
                     }
                     StudioCheckBox{text:"Цензура текста при экспорте";enabled:root.loaded&&!root.saving;checked:root.captionCensor;onClicked:{root.captionCensor=checked;root.dirty=true}}
                     StudioCheckBox{text:"Акцент по таймкодам слов";enabled:root.loaded&&!root.saving;checked:!!root.design.highlight;onClicked:root.patchDesign({highlight:checked})}
-                    ListView{
-                        Layout.fillWidth:true;Layout.fillHeight:true;clip:true;spacing:5;model:root.cues
+                        }
+                    }
+                    StudioLabel{visible:!root.styling&&!root.cues.length;text:root.loaded?"Нет реплик. Импортируйте SRT или добавьте текст.":"Выберите экспортированное видео и нажмите «Загрузить».";Layout.fillWidth:true;wrapMode:Text.WordWrap;color:Theme.color("muted",backend.lightTheme)}
+                    StableList{
+                        objectName:"srtCards";visible:!root.styling
+                        Layout.fillWidth:true;Layout.fillHeight:true;spacing:5;rows:root.cues;rowHeight:100;query:root.exportId
                         delegate:Rectangle{
                             id:cueTile
                             required property int index
                             required property var modelData
-                            width:ListView.view.width;height:Math.max(76,cueBody.implicitHeight+12);radius:4;color:player.position/1000>=modelData.start&&player.position/1000<modelData.end?(Theme.color("selected",backend.lightTheme)):(backend.lightTheme ? "#edf1f7" : "#292e36")
+                            width:ListView.view.cardWidth;height:ListView.view.rowHeight;radius:4;color:player.position/1000>=modelData.start&&player.position/1000<modelData.end?(Theme.color("selected",backend.lightTheme)):(backend.lightTheme ? "#edf1f7" : "#292e36")
                             ColumnLayout{id:cueBody;anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top;anchors.margins:6
                                 RowLayout{Layout.fillWidth:true;StudioLabel{Layout.fillWidth:true;text:Number(cueTile.modelData.start).toFixed(2)+" – "+Number(cueTile.modelData.end).toFixed(2)+" с"}StudioButton{text:"К кадру";onClicked:player.position=cueTile.modelData.start*1000}StudioButton{text:"Правка";enabled:!root.saving;onClicked:root.edit(cueTile.index)}StudioButton{text:"Удалить";enabled:!root.saving;onClicked:{let a=root.clone(root.cues);a.splice(cueTile.index,1);root.cues=a;root.dirty=true}}}
-                                StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;text:cueTile.modelData.text}
+                                StudioLabel{Layout.fillWidth:true;wrapMode:Text.Wrap;maximumLineCount:3;elide:Text.ElideRight;text:cueTile.modelData.text}
                             }
                         }
                     }

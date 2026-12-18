@@ -264,6 +264,10 @@ def build_project_command(project: dict, source_paths: dict[str, Path], output: 
             pos=webcam['position'];margin=max(8,round(width*.025))
             x='(W-w)/2' if pos=='top-center' else str(margin) if pos.endswith('left') else f'W-w-{margin}'
             y=str(margin) if pos.startswith('top') else f'H-h-{margin}'
+            if webcam.get("free_pos"):
+                free = webcam["free_pos"]
+                x = f"(W-w)*{free['x']:.8f}"
+                y = f"(H-h)*{free['y']:.8f}"
             out=f'cam_placed{order}'
             filters.append(f'[{current}][{cam_label}]overlay=x={x}:y={y}:shortest=1:format=auto[{out}]')
             current=out
@@ -272,7 +276,7 @@ def build_project_command(project: dict, source_paths: dict[str, Path], output: 
             mask_index += 1
         if contiguous:
             label = f'concat_{order}'
-            filters.append(f'[{current}]format=yuv420p,setsar=1[{label}]')
+            filters.append(f'[{current}]scale=iw:ih:out_range=tv,format=yuv420p,setsar=1[{label}]')
             concat_labels.append(label)
             continue
         opacity = float(clip.get('opacity', 1.0))
@@ -345,7 +349,7 @@ def build_project_command(project: dict, source_paths: dict[str, Path], output: 
             label=f'textoverlay{index}'
             filters.append(f"[{current_base}]{filt}[{label}]")
             current_base=label
-    filters.append(f'[{current_base}]fps={fps},tpad=stop_mode=clone:stop_duration={2*frame_duration:.8f},trim=end_frame={total_frames},setpts=PTS-STARTPTS,format=yuv420p,setsar=1[vout]')
+    filters.append(f'[{current_base}]fps={fps},tpad=stop_mode=clone:stop_duration={2*frame_duration:.8f},trim=end_frame={total_frames},setpts=PTS-STARTPTS,scale=iw:ih:out_range=tv,format=yuv420p,setsar=1[vout]')
 
     audio_outputs = []
     audio_range = project_audio_range(project, source_meta)
@@ -383,7 +387,7 @@ def build_project_command(project: dict, source_paths: dict[str, Path], output: 
     preset, crf = {'fast': ('veryfast', '24'), 'balanced': ('veryfast', '21'), 'high': ('slow', '18')}[project['quality']]
     command += ['-t', f'{duration:.8f}', '-r', fps, '-fps_mode', 'cfr', '-frames:v', str(total_frames),
                 '-c:v', 'libx264', '-preset', preset, '-crf', crf, '-threads', '3',
-                '-pix_fmt', 'yuv420p', '-video_track_timescale', '120000', '-movflags', '+faststart',
+                '-pix_fmt', 'yuv420p', '-color_range', 'tv', '-video_track_timescale', '120000', '-movflags', '+faststart',
                 '-progress', 'pipe:1', '-nostats', str(output)]
     return command
 

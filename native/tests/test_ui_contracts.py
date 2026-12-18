@@ -140,7 +140,7 @@ assert.deepEqual(cancelled, ["job2"]);
         spinbox = (UI / "StudioSpinBox.qml").read_text(encoding="utf-8")
         dialog = (UI / "StudioDialog.qml").read_text(encoding="utf-8")
         cmake = (ROOT / "native" / "CMakeLists.txt").read_text(encoding="utf-8")
-        self.assertIn('window: "#08090b"', theme)
+        self.assertIn('window: "#0d0e13"', theme)
         self.assertIn('window: "#e8ebef"', theme)
         self.assertIn('Theme.color("window",backend.lightTheme)', "".join(MAIN.split()))
         self.assertIn("Theme.color", button)
@@ -151,12 +151,12 @@ assert.deepEqual(cancelled, ["job2"]);
         self.assertIn("background:Rectangle", "".join(dialog.split()))
         self.assertIn("ui/StudioTheme.js", cmake)
 
-    def test_monochrome_theme_keeps_vivid_media_data_accents(self):
+    def test_studio_theme_separates_controls_video_and_audio(self):
         theme = (UI / "StudioTheme.js").read_text(encoding="utf-8")
         timeline = (UI / "Timeline.qml").read_text(encoding="utf-8")
         visual = (UI / "ClipVisual.qml").read_text(encoding="utf-8")
-        self.assertIn('accent: "#eceff3"', theme)
-        for token in ['audioTrack: "#bd55ff"', 'audioAlt: "#ff4fa3"',
+        self.assertIn('accent: "#ad9dff"', theme)
+        for token in ['audioTrack: "#47cbb6"', 'audioAlt: "#55d9c2"',
                       'effectsTrack: "#ff9d42"', 'subtitleTrack: "#ffe04b"',
                       'censorTrack: "#ff4e5e"']:
             self.assertIn(token, theme)

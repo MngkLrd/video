@@ -9,15 +9,15 @@ ComboBox {
     ToolTip.visible: hovered && help.length > 0
     ToolTip.delay: 450
     ToolTip.text: help
-    implicitHeight: 38
+    implicitHeight: 32
     implicitWidth: Math.min(260, Math.max(104, contentItem.implicitWidth + 42))
     font.family: "Segoe UI"
-    font.pixelSize: 13
+    font.pixelSize: 12
     leftPadding: 12
     rightPadding: 30
 
     background: Rectangle {
-        radius: 8
+        radius: 6
         color: Theme.color("field", backend.lightTheme)
         border.width: control.activeFocus ? 1.5 : 1
         border.color: control.activeFocus ? Theme.color("accent", backend.lightTheme)
