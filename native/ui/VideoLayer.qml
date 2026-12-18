@@ -30,22 +30,41 @@ Item {
     property bool awaitingFrame:false
     readonly property bool moving:running&&entry&&!entry.held
     clip:true
+    readonly property real frameMs:metadata?1000*(metadata.fps_den||1)/(metadata.fps_num||30):1000/projectFps
+    property int corrections:0
+    // Allow an in-flight long-GOP seek to finish. Reissuing the same seek
+    // every few frames can starve the decoder on slow hardware.
+    Timer {
+        id:checkFrame;interval:1400
+        onTriggered:{
+            if(root.moving||!root.entry||!player.seekable||root.corrections>=2)return
+            let shown=backend.frameTimeMs(rawVideo.videoSink)
+            if(shown>=0&&Math.abs(shown-root.targetMs)<root.frameMs*.75)return
+            root.awaitingFrame=false
+            player.pause()
+            root.corrections++
+            player.position=Math.round(root.targetMs+Math.min(5+root.corrections,root.frameMs*.35))
+            if(root.corrections<2)checkFrame.restart()
+        }
+    }
     function sync(force){
-        if(!entry||!player.seekable)return
+        if(!entry||!player.seekable||player.mediaStatus===MediaPlayer.LoadingMedia)return
+        if(!moving&&!awaitingFrame&&player.playbackState===MediaPlayer.PlayingState)player.pause()
         let drift=Math.abs(player.position-targetMs)
         if(force||(!moving&&Math.abs(lastSeek-targetMs)>Math.max(1,450/projectFps))||moving&&drift>Math.max(150,4500/projectFps)&&Math.abs(lastSeek-targetMs)>250){
-            lastSeek=targetMs;player.position=Math.round(targetMs+Math.min(5,150/projectFps))
+            lastSeek=targetMs
+            if(!moving){corrections=0;checkFrame.restart()}
+            player.position=Math.round(targetMs+Math.min(5,frameMs*.15))
             if(!moving&&player.playbackState===MediaPlayer.StoppedState){awaitingFrame=true;player.play()}
         }
         if(moving&&player.playbackState!==MediaPlayer.PlayingState){awaitingFrame=false;player.play()}
-        else if(!moving&&!awaitingFrame&&player.playbackState===MediaPlayer.PlayingState)player.pause()
     }
     // Coalesce pointer moves. Reading the target after all bindings
     // have settled also avoids chasing the previous clip at a cut.
-    Timer{id:seekDelay;interval:28;onTriggered:root.sync(true)}
+    Timer{id:seekDelay;interval:42;onTriggered:root.sync(true)}
     onClockChanged:if(moving)Qt.callLater(sync,false);else seekDelay.restart()
     onEntryChanged:if(entry)Qt.callLater(sync,true)
-    onMovingChanged:{seekDelay.stop();Qt.callLater(sync,true)}
+    onMovingChanged:{seekDelay.stop();checkFrame.stop();awaitingFrame=false;Qt.callLater(sync,true)}
     MediaPlayer {
         id:player;objectName:"monitorPlayer"
         source:root.entry&&root.metadata?backend.mediaUrl(root.clipData.source_id,false):""
@@ -59,7 +78,10 @@ Item {
         target:rawVideo.videoSink
         function onVideoFrameChanged(){
             root.primed=true
-            if(root.awaitingFrame&&!root.moving){root.awaitingFrame=false;player.pause();seekDelay.restart()}
+            if(root.awaitingFrame&&!root.moving){
+                root.awaitingFrame=false;player.pause()
+                seekDelay.restart()
+            }
         }
     }
     Item {

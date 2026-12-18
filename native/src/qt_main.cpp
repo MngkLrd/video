@@ -38,6 +38,8 @@
 #include <QMediaDevices>
 #include <QAudioOutput>
 #include <QMediaPlayer>
+#include <QVideoSink>
+#include <QVideoFrame>
 #include <QAudioBufferOutput>
 #include <QAudioBuffer>
 #include <QElapsedTimer>
@@ -717,6 +719,14 @@ public:
         }
         uiPreferences_=next;emit uiPreferencesChanged();
     }
+    // A player's position may already be at a seek target while an older
+    // image is still on the sink. Read the PTS without copying the pixels.
+    Q_INVOKABLE double frameTimeMs(QObject *output) const {
+        const auto *sink=qobject_cast<QVideoSink*>(output);
+        if (!sink) return -1;
+        const QVideoFrame frame=sink->videoFrame();
+        return frame.isValid() && frame.startTime()>=0 ? frame.startTime()/1000.0 : -1;
+    }
     Q_INVOKABLE void restartPreviewClock(){previewClock_.start();}
     Q_INVOKABLE double previewClockSeconds()const{return previewClock_.isValid()?previewClock_.elapsed()/1000.0:0.;}
     Q_INVOKABLE QString localFolder(const QUrl &url) const { return url.isLocalFile() ? url.toLocalFile() : QString(); }
@@ -921,12 +931,22 @@ int main(int argc, char **argv) {
         });
     } else if (smoke) QTimer::singleShot(500, &app,[&app,&engine]{QVariant result;bool ok=QMetaObject::invokeMethod(engine.rootObjects().first(),"uiSmoke",Q_RETURN_ARG(QVariant,result));app.exit(ok&&result.toBool()?0:6);});
     if(parser.isSet("connected-smoke")) {
-        QTimer::singleShot(2500,&app,[&backend]{backend.refreshAi();});
-        QTimer::singleShot(9000,&app,[&app,&backend,fontId]{
-            bool ok=backend.connected()&&fontId>=0&&backend.dependencies().value("ffmpeg").toBool();
-            if(!ok)qWarning()<<"Startup check failed. Backend"<<backend.connected()<<"font"<<fontId<<"FFmpeg"<<backend.dependencies().value("ffmpeg");
-            app.exit(ok?0:5);
+        // A cold /api/state may still be probing FFmpeg on slower machines.
+        auto *probe=new QTimer(&app);
+        probe->setInterval(500);
+        QObject::connect(probe,&QTimer::timeout,&app,[&app,&backend,fontId,tries=0]() mutable {
+            ++tries;
+            const auto ffmpeg=backend.dependencies().value("ffmpeg");
+            if (backend.connected() && ffmpeg.isValid() && ffmpeg.toBool() && fontId>=0) {
+                app.exit(0);
+                return;
+            }
+            if (tries>=50 || (backend.connected() && ffmpeg.isValid())) {
+                qWarning()<<"Startup check failed. Backend"<<backend.connected()<<"font"<<fontId<<"FFmpeg"<<ffmpeg;
+                app.exit(5);
+            } else if (tries%10==1) backend.refreshAi();
         });
+        probe->start();
     }
     return app.exec();
 }

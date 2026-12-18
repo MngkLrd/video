@@ -1065,13 +1065,14 @@ ApplicationWindow {
                     visible:!win.batchMode
                     Layout.fillWidth:true;Layout.preferredHeight:win.timelineExpanded?win.height-191:Math.max(win.height<720?225:255,win.height*win.timelineRatio);Layout.minimumHeight:204;Layout.fillHeight:win.timelineExpanded
                     objectName:"editorTimeline"
-                    onShowProject:{player.pause();win.compositionMode=true}
+                    onShowProject:{player.pause();win.compositionMode=true;composition.endInspection()}
                     onInspectClip:tool=>win.chooseTool(tool)
                     onPlayJoin:seconds=>{player.pause();composition.stop();win.compositionMode=true;editorTimeline.cursor=Math.max(0,seconds-1.5);composition.toggle();reviewStop.restart()}
                     Timer{id:reviewStop;interval:3000;onTriggered:composition.stop()}
                     onWatchSource:(id,name,t)=>{
-                        if(win.compositionMode||win.previewId!==id||win.previewExport){win.showPreview(id,name,false);win.pendingSeek=t*1000}
-                        else{composition.stop();win.compositionMode=false;player.pause();if(player.seekable)player.position=t*1000;else win.pendingSeek=t*1000}
+                        player.pause()
+                        win.compositionMode=true
+                        composition.inspectEdge(editorTimeline.selection,t)
                     }
                     onPauseRequested:{reviewStop.stop();player.pause();composition.stop();backend.stopDsp()}
                     onCensorPreviewRequested:{player.pause();win.compositionMode=true}

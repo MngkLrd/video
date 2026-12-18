@@ -10,6 +10,25 @@ Item {
     property bool active: false
     property bool playing: false
     property double playOrigin: 0
+    property var inspected:null
+    property real edgeTime:0
+    function inspectEdge(row,t){
+        if(!row||row.track.type!=="video")return
+        edgeTime=t
+        if(inspected&&inspected.id===row.clip.id)return
+        let src=timeline.source(row.clip.source_id)
+        if(!src)return
+        // Keep the existing decoder even when an edge extends beyond the
+        // previous cut or into an empty part of the project.
+        inspected={id:row.clip.id,trackId:row.track.id,length:src.duration,
+                   clip:Object.assign({},row.clip,{source_in:0,source_out:src.duration,timeline_start:0})}
+        collect()
+    }
+    function endInspection(){
+        if(!inspected)return
+        inspected=null
+        if(active)collect()
+    }
     readonly property real ratio: timeline.aspect === "9:16" ? 9/16 : timeline.aspect === "1:1" ? 1 : 16/9
     property var transitions:({incoming:{},hold:{},outgoing:{}})
     function rebuild(){transitions=PreviewMath.transitionPlan(timeline.tracks,timeline.fpsValue,timeline.autoTransitions,id=>timeline.source(id))}
@@ -60,7 +79,15 @@ Item {
         if(JSON.stringify(keys)!==JSON.stringify(audioKeys))audioKeys=keys
     }
 
-        function collect() {
+    function collect() {
+        if(inspected){
+            let key=inspected.trackId+"/"+inspected.clip.source_id, data={}
+            data[key]=inspected
+            layerData=data
+            if(layerKeys.length!==1||layerKeys[0]!==key)layerKeys=[key]
+            globalMasks=[]
+            return
+        }
         let entries=[],t=timeline.cursor,tracks=timeline.tracks
         let solo=tracks.some(x=>x.type==="video"&&x.solo&&!x.muted)
         for(let track of tracks) {
@@ -128,7 +155,7 @@ Item {
                 z:index
                 entry:root.layerData[modelData]||null
                 metadata:entry?root.timeline.source(entry.clip.source_id):null
-                clock:root.timeline.cursor
+                clock:root.inspected?root.edgeTime:root.timeline.cursor
                 projectFps:root.timeline.fpsValue
                 running:root.playing
                 onPicked:{
@@ -150,9 +177,9 @@ Item {
                 Rectangle{anchors.fill:parent;visible:["solid","tint"].includes(maskArea.modelData.effect);color:maskArea.modelData.color||"#111111";opacity:maskArea.modelData.opacity===undefined?1:maskArea.modelData.opacity;radius:maskArea.modelData.shape==="ellipse"?Math.min(width,height)/2:0}
             }
         }
-        CaptionOverlay {anchors.fill:parent;timeline:root.timeline;z:30}
+        CaptionOverlay {anchors.fill:parent;visible:!root.inspected;timeline:root.timeline;z:30}
         Repeater{
-            model:root.timeline.textOverlays||[]
+            model:root.inspected?[]:(root.timeline.textOverlays||[])
             delegate:TextOverlay{required property var modelData;anchors.fill:parent;overlay:modelData;clock:root.timeline.cursor;z:31}
         }
         StudioLabel {anchors.centerIn:parent;visible:root.layerKeys.length===0;text:"Нет видео на курсоре";color:"#a1a9b5"}

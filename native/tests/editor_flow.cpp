@@ -6,6 +6,8 @@
 #include <QQuickWindow>
 #include <QQuickItem>
 #include <QTimer>
+#include <QVideoSink>
+#include <QVideoFrame>
 #include <QFileInfo>
 #include <QDir>
 #include <QJSValue>
@@ -94,6 +96,62 @@ struct EditorFlow {
         }else qInfo()<<"QA file picker mouse acceptance"<<id;
         QTest::qWait(350);
     }
+    QVideoSink *findMonitor(QQuickItem *parent){
+        if(parent->objectName()=="monitorOutput" && parent->isVisible())
+            return parent->property("videoSink").value<QVideoSink*>();
+        for(auto *child:parent->childItems())if(auto *s=findMonitor(child))return s;
+        return nullptr;
+    }
+    void reportLayer(QQuickItem *obj){
+        if(obj->objectName()=="monitorOutput"){
+            auto *layer=obj;
+            while(layer&&!layer->property("targetMs").isValid())layer=layer->parentItem();
+            if(layer)for(auto key:{"targetMs","clock","running","moving","corrections","lastSeek","primed","awaitingFrame"})
+                qWarning()<<key<<layer->property(key);
+        }
+        for(auto *child:obj->childItems())reportLayer(child);
+    }
+    void frameAt(double seconds){
+        double actual=-1;
+        const bool ok=until([&]{
+            auto *sink=findMonitor(item("monitorFrame"));
+            actual=sink?sink->videoFrame().startTime()/1000000.:-1;
+            return actual>=0 && qAbs(actual-seconds)<.017;
+        },4000);
+        if(!ok){
+            auto *frame=item("monitorFrame");
+            qWarning()<<"cursor"<<timeline->property("cursor")<<"inspecting"<<frame->parentItem()->property("inspected");
+            reportLayer(frame);
+        }
+        expect(ok,QString("decoded frame %1 (actual %2)").arg(seconds).arg(actual));
+    }
+    void checkDrags(QQuickItem *ruler,double pps){
+        auto drag=[&](double x,double secs,bool cancel,const QString &label) {
+            QPoint p=ruler->mapToScene(QPointF(x,48)).toPoint(),q=p+QPoint(qRound(secs*pps),0);
+            QTest::mousePress(window,Qt::LeftButton,Qt::NoModifier,p);
+            for (int i=1;i<=16;++i) QTest::mouseMove(window,p+(q-p)*i/16,18);
+            QTest::qWait(550);
+            qInfo()<<"DRAG"<<p<<q<<timeline->property("gestureHint");
+            image(label);
+            if(label.startsWith("11"))frameAt(28.0-1.0/30);
+            if(label.startsWith("12"))frameAt(2);
+            if(cancel)key(Qt::Key_Escape);
+            QTest::mouseRelease(window,Qt::LeftButton,Qt::NoModifier,q);
+            QTest::qWait(490);
+            qInfo()<<"DRAG result"<<eval("JSON.stringify(tracks.slice(0,2).map(t=>[t.clips[0].timeline_start,t.clips[0].source_in,t.clips[0].source_out]))");
+        };
+        drag(30*pps-3,-2,false,"11-trim-end");length(28);
+        expect(eval("tracks[1].clips[0].source_out===28").toBool(),"trim linked end");
+        click("undoEdit");length(30);
+        drag(3,2,false,"12-trim-start");
+        expect(eval("tracks[0].clips[0].source_in===2 && tracks[1].clips[0].timeline_start===2").toBool(),"trim linked start");
+        click("undoEdit");
+        drag(7*pps,3,false,"13-move");length(33);
+        expect(eval("tracks[1].clips[0].timeline_start===3").toBool(),"move linked audio");
+        click("undoEdit");length(30);
+        drag(3,3,true,"14-escape");
+        expect(eval("tracks[0].clips[0].source_in===0 && tracks[1].clips[0].timeline_start===0").toBool(),"Esc aborted drag");
+    }
     void run(){
         window->resize(1200,780);
         timeline=window->findChild<QObject*>("editorTimeline");
@@ -112,15 +170,17 @@ struct EditorFlow {
         for(auto c:window->findChildren<QObject*>())if(c->objectName()=="monitorOutput"||c->objectName()=="monitorPlayer")qInfo()<<"QA monitor"<<c->objectName()<<c->property("width")<<c->property("height")<<c->property("source")<<c->property("position");
         auto ruler=item("timeRuler");
         double pps=timeline->property("pixelsPerSecond").toDouble();
+        if(qEnvironmentVariableIsSet("CLIPPER_TEST_GESTURES"))checkDrags(ruler,pps);
         QPoint p=ruler->mapToScene(QPointF(10*pps,13)).toPoint(),q=ruler->mapToScene(QPointF(15*pps,13)).toPoint();
         QTest::mousePress(window,Qt::LeftButton,Qt::NoModifier,p);
         for(int i=1;i<=12;++i)QTest::mouseMove(window,p+(q-p)*i/12,13);
         QTest::mouseRelease(window,Qt::LeftButton,Qt::NoModifier,q);
-        QTest::qWait(650);image("03-select");
+        QTest::qWait(650);frameAt(15);image("03-select");
         qInfo()<<"QA selected"<<timeline->property("markA")<<timeline->property("markB")<<eval("rangePlan.error");
         click("applyRange");length(25);
         expect(eval("tracks[0].clips[1].source_in===15 && tracks[1].clips[1].source_in===15 && tracks[1].clips[1].timeline_start===10").toBool(),"linked edit 10..15");
-        click("reviewJoin");QTest::qWait(1700);image("04-join");QTest::qWait(1240);image("04-after");
+        click("reviewJoin");QTest::qWait(1700);image("04-join");QTest::qWait(1820);
+        frameAt(timeline->property("cursor").toDouble()+5);image("04-after");
         expect(timeline->property("cursor").toDouble()>10,"play through join");
         click("undoEdit");length(30);click("redoEdit");length(25);
         QString project=data.filePath("case.clipper.json");
@@ -131,7 +191,7 @@ struct EditorFlow {
         click("saveVideo");image("05-export");
         click("startRender");
         expect(until([&]{return !timeline->property("exportJob").toString().isEmpty();},12000),"export submitted");
-        image("06-progress");
+        QTest::qWait(2500);image("06-progress");
         expect(until([&]{return timeline->property("exportToken").toString().isEmpty();},78000),"export finished");
         expect(!timeline->property("finishedJob").toString().isEmpty(),"job completed");
         length(25);image("07-ready");
@@ -155,11 +215,11 @@ struct EditorFlow {
         key(Qt::Key_I);key(Qt::Key_Escape);
         expect(!timeline->property("marking").toBool(),"Esc");
         window->resize(960,640);
-        click("switchTheme");QTest::mouseMove(window,QPoint(210,315));image("08-small");
+        click("switchTheme");QTest::mouseMove(window,QPoint(210,315));frameAt(15);image("08-small");
         eval("startMedia('file:///__clipper_missing_test__.mp4')");
         expect(until([&]{return !timeline->property("readingFile").toBool();}),"opening error received");
         length(25);image("09-error");
-                // One independent audio bed must keep both its original in point and position.
+        // One independent audio bed must keep both its original in point and position.
         eval("(function(){let ts=clone(tracks);ts.push({id:'music',name:'Music',type:'audio',clips:[{id:'bed',source_id:ts[0].clips[0].source_id,source_in:0,source_out:3,timeline_start:20,audio_enabled:true}]});tracks=ts;focusProject();markPoint(true,3);markPoint(false,5);applyRange()})()");
         expect(eval("tracks[3].clips[0].timeline_start===20 && tracks[1].clips[1].timeline_start===3 && tracks[0].clips[1].source_in===5").toBool(),"unrelated track stays put");
         eval("undo();tracks=tracks.map((t,i)=>Object.assign({},t,{locked:i===1}));focusProject();markPoint(true,3);markPoint(false,5)");
@@ -176,7 +236,7 @@ struct EditorFlow {
         expect(eval("censorRanges.length===1").toBool(),"mute command");
         eval("undo()");
         expect(eval("censorRanges.length===0").toBool(),"undo mute");
-                // Timed layers on a single programme must follow continuous edits.
+        // Timed layers on a single programme must follow continuous edits.
         eval("tracks=tracks.filter(t=>t.id!=='music');focusProject();subtitles={cues:[{start:7,end:8,text:'test'}]};textOverlays=[{id:'one',start:1,end:8,text:'title'}];censorRanges=[{start:6,end:6.25}];captionAnchor=timingSignature();censorAnchor=timingSignature();markPoint(true,3);markPoint(false,5);applyRange()");
         expect(eval("subtitles.cues[0].start===5 && textOverlays[0].end===6 && censorRanges[0].start===4 && !sidecarsStale").toBool(),"ripple captions, title and mute");
         eval("undo()");
@@ -187,7 +247,7 @@ struct EditorFlow {
         QTest::qWait(280);
         expect(eval("!!selection && contextOpen").toBool(),"click on picture selects the video");
         eval("focusProject();closeGap=true;markPoint(true,3);markPoint(false,5)");
-        image("10-range-small");
+        frameAt(5);image("10-range-small");
         qInfo()<<"QA COMPLETE";
     }
 };

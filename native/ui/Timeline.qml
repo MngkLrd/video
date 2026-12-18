@@ -116,7 +116,8 @@ Rectangle {
         else if(edge==="right")right=sourceFrame(c,Math.min(src.duration,Math.max(left+1/fpsValue,right+delta)))
         else pos=snapTime(pos+delta,c.id)
         gestureHint=(edge==="right"?"Конец  ":"Начало  ")+EditRange.stamp(edge==="right"?pos+right-left:pos)+"   ·   Длина "+(right-left).toFixed(3)+" с   ·   Esc — отменить"
-        watchSource(c.source_id,c.title,edge==="right"?Math.max(left,right-1/fpsValue):left)
+        let dt=(src.fps_den||1)/(src.fps_num||fpsValue)
+        watchSource(c.source_id,c.title,edge==="right"?Math.max(left,right-dt):left)
     }
     function endGesture(){gestureHint="";gestureStart=-1;showProject()}
     function outputName(id){
