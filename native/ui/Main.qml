@@ -39,7 +39,23 @@ ApplicationWindow {
     function restoreUi(){let p=backend.uiPreferences;mediaWidth=Number(p.media_width||220);inspectorWidth=Number(p.inspector_width||330);timelineRatio=Number(p.timeline_ratio||.36);editorMediaVisible=p.media_visible===true;editorInspectorVisible=p.inspector_visible===true;let collapsed={};for(let id of (p.collapsed_production||[]))collapsed[id]=true;collapsedProduction=collapsed;productionFilter=Number(p.production_filter||0);libraryFilter=Number(p.library_filter||0);exportFilter=Number(p.export_filter||0);uiReady=true}
     function storeUi(){backend.saveUiPreferences({media_width:mediaWidth,inspector_width:inspectorWidth,timeline_ratio:timelineRatio,media_visible:editorMediaVisible,inspector_visible:editorInspectorVisible,collapsed_production:Object.keys(collapsedProduction).filter(id=>collapsedProduction[id]).slice(-300),production_filter:productionFilter,library_filter:libraryFilter,export_filter:exportFilter})}
     function scheduleUi(){if(uiReady)uiSaveTimer.restart()}
-    Component.onCompleted:restoreUi()
+    Component.onCompleted:{restoreUi();Qt.callLater(focusVod)}
+    function focusVod(){if(win.page===0&&win.produceTab===0&&sourceMode.currentIndex===0&&vod.visible)vod.forceActiveFocus()}
+    readonly property bool profileReady:prefsReceived&&(defaultsApplied||Object.keys(backend.productionPreferences).length>0)
+    property string preferenceError:""
+    function loadProfile(){
+        preferenceError=""
+        backend.loadProductionPreferences()
+        backend.refreshSettings()
+    }
+    function runFromUrl(){
+        if(!launchProduction.enabled){
+            validation.text=backend.busy?"Запрос уже выполняется.":!backend.connected?"Подключение к движку…":"Загрузка сохранённых настроек…"
+            return
+        }
+        launchProduction.clicked()
+    }
+    onProfileReadyChanged:if(profileReady&&validation.text==="Загрузка сохранённых настроек…")validation.text=""
     onMediaWidthChanged:scheduleUi()
     onInspectorWidthChanged:scheduleUi()
     onTimelineRatioChanged:scheduleUi()
@@ -51,8 +67,8 @@ ApplicationWindow {
     onExportFilterChanged:scheduleUi()
     onClosing:if(uiSaveTimer.running)storeUi()
     Timer{id:uiSaveTimer;interval:500;onTriggered:win.storeUi()}
-    property int page: 2
-    property var navHistory:[2]
+    property int page: 0
+    property var navHistory:[0]
     readonly property bool welcome:editorTimeline.emptyProject&&!batchMode&&!previewId&&!editorTimeline.undoStack.length&&!editorTimeline.recoveryPending
     function openLocal(url) {
         navigate(2);batchMode=false
@@ -107,6 +123,7 @@ ApplicationWindow {
     property int libraryMode:0
     function showProduceStep(index){
         produceTab=index
+        if(index===0)Qt.callLater(focusVod)
         Qt.callLater(()=>productionScroll.contentItem.contentY=0)
     }
     function isProductionJob(j){return ["remote_auto","local_auto","batch","compilation"].includes(j.kind)&&!jobOptions(j).discovery_only}
@@ -173,7 +190,7 @@ ApplicationWindow {
     }
     function openTwitch() {
         let url=vod.text.trim()
-        if (!/^https:\/\/(www\.)?twitch\.tv\/videos\/\d+\/?(\?.*)?$/.test(url)) {validation.text="Введите ссылку Twitch VOD.";return}
+        if (!/^https:\/\/(?:(?:www|m)\.)?twitch\.tv\/(?:videos\/|[a-z0-9_]+\/v\/)\d+\/*(?:\?[^#]*)?$/i.test(url)) {validation.text="Введите ссылку Twitch VOD.";return}
         Qt.openUrlExternally(url)
     }
     property bool initialPrefs: false
@@ -225,6 +242,17 @@ ApplicationWindow {
         refreshAnalysis.checked=false
         if(sourceMode.currentIndex===2){output.currentIndex=1;longMode.currentIndex=2}
         loadingPrefs=false
+    }
+    // Keep inactive controls in the editable preset. The launch payload still depends on output mode.
+    function profileOptions(){
+        let p=productionOptions()
+        p.long_mode=["highlights","digest","conversation"][longMode.currentIndex]
+        p.short_subtitles=captions.checked
+        p.short_pacing=pacing.checked
+        p.webcam_split_screen=split.checked
+        p.webcam_mode=webcam.checked?["auto","top-left","top-right","bottom-left","bottom-right","middle-left","middle-right","top-center","bottom-center"][webcamPosition.currentIndex]:"off"
+        p.editorial_brief=brief.text
+        return p
     }
     function productionOptions(){
         let p={output:["shorts","long","both"][output.currentIndex],
@@ -391,9 +419,16 @@ ApplicationWindow {
         let h=Math.floor(s/3600),m=Math.floor(s/60)%60
         return (h?h+":"+String(m).padStart(2,"0"):String(Math.floor(s/60)))+":"+String(s%60).padStart(2,"0")
     }
+    function framingThumbnail(){
+        if(sourceMode.currentIndex===2)return ""
+        const key=cameraKey()
+        const match=backend.sources.find(s=>sourceMode.currentIndex===1?s.id===sourceSelect.currentValue:
+              key&&s.kind==="vod"&&String(s.original||"").replace(/\/+$/,"").endsWith("/videos/"+key.slice(4)))
+        return match&&match.local_path&&match.width>0&&Math.abs(match.width/match.height-16/9)<.02?backend.thumbnailUrl(match.id):""
+    }
     function cameraKey() {
         if (sourceMode.currentIndex === 0) {
-            let match = vod.text.trim().match(/twitch\.tv\/videos\/(\d+)/i)
+            let match = vod.text.trim().match(/twitch\.tv\/(?:videos\/|[a-z0-9_]+\/v\/)(\d+)/i)
             return match ? "vod:" + match[1] : ""
         }
         if (sourceMode.currentIndex === 1) {
@@ -516,10 +551,17 @@ ApplicationWindow {
         target: backend
         function onStateChanged(){
             if(backend.connected){let available=new Set(backend.exports.filter(e=>e.kind==="short"&&!backend.savedIds.includes(e.id)).map(e=>e.id));win.selectedShorts=win.selectedShorts.filter(id=>available.has(id))}
-            if(backend.connected&&!win.initialPrefs){win.initialPrefs=true;backend.loadProductionPreferences();backend.refreshSettings()}
+            if(backend.connected&&!win.initialPrefs){win.initialPrefs=true;win.loadProfile()}
         }
         function onProductionPreferencesChanged(){win.prefsReceived=true;win.applyPreferences(backend.productionPreferences);win.applyDefaultsIfNeeded()}
         function onSettingsChanged(){win.applyDefaultsIfNeeded()}
+        function onPreferencesUnavailable(reason){if(!win.profileReady)win.preferenceError=reason}
+        function onProductionSubmitted(error){
+            if(error){validation.text=error;return}
+            validation.text=""
+            win.productionFilter=0
+            productionList.positionViewAtBeginning()
+        }
         function onComponentsChanged(){if(win.preferredQwen){let n=qwen.find(win.preferredQwen);if(n>=0)qwen.currentIndex=n}}
         function onShortsSaved(ids) { win.selectedShorts = win.selectedShorts.filter(x => ids.indexOf(x) < 0) }
         function onBatchSourceReady(token,source,error){if(token!==win.batchRequestToken)return;win.batchRequestToken="";if(!error&&source.id)win.openBatchSource(source.id)}
@@ -553,7 +595,8 @@ ApplicationWindow {
         timelineExpanded=false;cinema=!cinema;editorTimeline.forceActiveFocus()
     }
     function selectPage(k){
-        if(k===2&&page===2)batchMode=false
+        if(k===2)batchMode=false
+        if(k===0)showProduceStep(0)
         if(k===7)analysisTool=0
         navigate(k)
     }
@@ -615,7 +658,7 @@ ApplicationWindow {
         ToolShelf{
             id:places;prefix:"page";current:win.page;divideAt:3
             anchors.fill:parent;anchors.leftMargin:5;anchors.rightMargin:6;anchors.topMargin:10;anchors.bottomMargin:65
-            entries:[{k:2,t:"Монтаж",i:"film"},{k:0,t:"Нарезка",i:"wand",h:"Создать Shorts и длинные видео"},{k:1,t:"Медиа",i:"media",h:"Медиатека и экспортированные видео"},
+            entries:[{k:0,t:"Нарезка",i:"wand",h:"Создать Shorts и длинные видео"},{k:2,t:"Монтаж",i:"film"},{k:1,t:"Медиа",i:"media",h:"Медиатека и экспортированные видео"},
                 {k:3,t:"Очередь",i:"list"},{k:7,t:"Анализ",i:"activity",h:"Найти моменты и монологи"},{k:8,t:"SRT",i:"text",h:"Субтитры готовых видео"},
                 {k:5,t:"Эфир",i:"radio",h:"Live Scout"},{k:4,t:"AI",i:"cpu",h:"Компоненты AI"}]
             onInvoked:key=>win.selectPage(key)
@@ -625,7 +668,7 @@ ApplicationWindow {
     }
 
     Timer {id:pageFadeTimer;interval:12;onTriggered:win.pageOpacity=1}
-    Connections{target:win;function onPageChanged(){win.pageOpacity=.84;pageFadeTimer.restart()}}
+    Connections{target:win;function onPageChanged(){win.pageOpacity=.84;pageFadeTimer.restart();if(win.page===0)Qt.callLater(win.focusVod)}}
 
     StackLayout {
         opacity: win.pageOpacity
@@ -684,20 +727,56 @@ ApplicationWindow {
                                         currentIndex=0
                                     }
                                 }
-                                ActionButton{text:"Сохранить";help:"Сохраняет текущие параметры нарезки как пресет.";enabled:backend.connected&&!backend.busy;onClicked:backend.saveProductionPreferences(win.productionOptions())}
+                                ActionButton{objectName:"saveProfile";text:"Сохранить";help:"Запомнить настройки нарезки для следующего запуска";enabled:backend.connected&&!backend.busy&&win.profileReady;onClicked:backend.saveProductionPreferences(win.profileOptions())}
                             }
-                            StudioCombo {id:sourceMode;visible:false;model:["Twitch VOD","Медиатека","Папка записей"];onCurrentIndexChanged:if(currentIndex===2){output.currentIndex=1;longMode.currentIndex=2}}
+                            StudioCombo {
+                                id:sourceMode;visible:false;model:["Twitch VOD","Медиатека","Папка записей"]
+                                property var beforeFolder:null
+                                onCurrentIndexChanged:{
+                                    if(currentIndex===2){
+                                        beforeFolder=[output.currentIndex,longMode.currentIndex]
+                                        output.currentIndex=1;longMode.currentIndex=2
+                                    }else if(beforeFolder){
+                                        output.currentIndex=beforeFolder[0];longMode.currentIndex=beforeFolder[1];beforeFolder=null
+                                    }
+                                    if(win.uiReady&&currentIndex===0)Qt.callLater(win.focusVod)
+                                }
+                            }
                             RowLayout {
                                 Layout.fillWidth:true;spacing:6
-                                Repeater{model:["Twitch VOD","Медиатека","Папка"];delegate:ChoiceButton{required property int index;required property string modelData;text:modelData;selected:sourceMode.currentIndex===index;onClicked:sourceMode.currentIndex=index}}
+                                Repeater{model:["Twitch VOD","Медиатека","Папка"];delegate:ChoiceButton{required property int index;required property string modelData;objectName:"inputMode"+index;text:modelData;selected:sourceMode.currentIndex===index;onClicked:{validation.text="";sourceMode.currentIndex=index}}}
                             }
                             Hint{visible:sourceMode.currentIndex===0;text:"Ссылка на запись Twitch"}
                             RowLayout {
                                 Layout.fillWidth:true;visible:sourceMode.currentIndex===0
-                                StudioField {id:vod;Layout.fillWidth:true;placeholderText:"https://www.twitch.tv/videos/…";selectByMouse:true}
-                                ActionButton{text:"Play";help:"Открывает ссылку на Twitch в браузере, чтобы проверить запись.";onClicked:win.openTwitch()}
+                                StudioField {
+                                    id:vod;objectName:"productionUrl";Layout.fillWidth:true;Layout.minimumWidth:90;implicitHeight:38
+                                    placeholderText:"https://www.twitch.tv/videos/…";selectByMouse:true
+                                    Accessible.name:"Ссылка Twitch VOD. Enter запускает нарезку"
+                                    onTextEdited:validation.text=""
+                                    onAccepted:win.runFromUrl()
+                                }
+                                ActionButton{text:"В браузере";glyph:"";help:"Проверить запись в браузере";enabled:!!vod.text.trim();onClicked:win.openTwitch()}
                             }
-                            Hint{Layout.fillWidth:true;visible:sourceMode.currentIndex===0;text:"Весь VOD не нужно скачивать вручную."}
+                            Hint{Layout.fillWidth:true;visible:sourceMode.currentIndex===0;text:"Вставьте ссылку и нажмите Enter, чтобы запустить нарезку."}
+                            Rectangle {
+                                Layout.fillWidth:true;implicitHeight:90;visible:sourceMode.currentIndex===0
+                                color:Theme.color("raised",backend.lightTheme);radius:8
+                                ColumnLayout{
+                                    anchors.fill:parent;anchors.margins:10;spacing:4
+                                    RowLayout{Layout.fillWidth:true
+                                        StudioLabel{Layout.fillWidth:true;font.bold:true;text:win.profileReady?"Параметры нарезки":"Загружаем настройки…";elide:Text.ElideRight}
+                                        ActionButton{objectName:"quickFormat";text:"Формат";onClicked:win.showProduceStep(1)}
+                                        ActionButton{objectName:"quickProcess";text:"Обработка";onClicked:win.showProduceStep(2)}
+                                    }
+                                    StudioLabel{
+                                        objectName:"summaryProfile";Layout.fillWidth:true;wrapMode:Text.WordWrap;maximumLineCount:2;elide:Text.ElideRight
+                                        text:!win.profileReady?"":(output.currentIndex!==1?count.value+" Shorts по "+minShort.value+"–"+maxShort.value+" с":"")+
+                                            (output.currentIndex===2?" + ":"")+(output.currentIndex!==0?"Видео до "+minutes.value+" мин":"")+"  ·  "+resolution.currentText+"  ·  "+analysis.currentText+
+                                            (output.currentIndex!==1?(shortFraming.currentIndex?"  ·  Весь кадр":"  ·  Обрезать края"):"")+(output.currentIndex!==1&&captions.checked?"  ·  Субтитры":"")+(output.currentIndex!==1&&webcam.checked?"  ·  Камера":"")+(censor.checked?"  ·  Приглушение":"")
+                                    }
+                                }
+                            }
                             ActionButton {
                                 visible: sourceMode.currentIndex === 1
                                 Layout.fillWidth: true
@@ -731,7 +810,7 @@ ApplicationWindow {
                                     color:"#090a10";clip:true;radius:8
                                     Image{anchors.fill:parent;fillMode:Image.PreserveAspectFit;asynchronous:true;source:parent.visible?backend.thumbnailUrlAt(sourceSelect.currentValue,1):""}
                                 }
-                                Hint{Layout.fillWidth:true;text:"Дальше выберите длительность, формат и количество роликов."}
+                                Hint{Layout.fillWidth:true;text:"Готовые видео появятся справа. Формат и обработку можно изменить перед запуском."}
                             }
                             ColumnLayout{
                                 Layout.fillWidth:true;spacing:8;visible:win.produceTab===1
@@ -769,8 +848,11 @@ ApplicationWindow {
                             }
                             Hint{text:"Кадрирование длинного видео";visible:output.currentIndex!==0}
                             StudioCombo {id:longFraming;Layout.fillWidth:true;visible:output.currentIndex!==0;model:["Вписать (размытый фон)","Заполнить"]}
-                            Hint{text:"Кадрирование Shorts";visible:output.currentIndex!==1}
-                            StudioCombo {id:shortFraming;Layout.fillWidth:true;visible:output.currentIndex!==1;model:["Заполнить","Вписать (размытый фон)"];currentIndex:1;help:"Вписать сохраняет весь исходный кадр и заполняет свободные области размытым фоном. Заполнить обрезает края."}
+                            StudioLabel {text:"Как поместить видео в Shorts · 9:16";visible:output.currentIndex!==1;font.bold:true}
+                            ShortsFraming {
+                                id:shortFraming;Layout.fillWidth:true;visible:output.currentIndex!==1
+                                thumbnail:win.framingThumbnail()
+                            }
                             RowLayout{Layout.fillWidth:true;StudioCheckBox{id:mirror;text:"Отзеркалить"}StudioCheckBox{id:gray;text:"Серый эффект"}StudioSpinBox{id:grayStrength;from:1;to:100;value:20;editable:true;visible:gray.checked}Hint{visible:gray.checked;text:"×0,1%"}}
                             }
                             ColumnLayout{
@@ -840,7 +922,12 @@ ApplicationWindow {
                     }
                     ColumnLayout{
                         id:stepFooter;anchors.bottom:parent.bottom;anchors.left:parent.left;anchors.right:parent.right;anchors.margins:12
-                        Hint{id:validation;Layout.fillWidth:true;visible:text.length>0;color:Theme.color("warning",backend.lightTheme);text:"";maximumLineCount:3;elide:Text.ElideRight}
+                        RowLayout{
+                            visible:!!win.preferenceError&&!win.profileReady;Layout.fillWidth:true
+                            Hint{Layout.fillWidth:true;text:"Не удалось загрузить параметры. "+win.preferenceError;maximumLineCount:2;elide:Text.ElideRight}
+                            ActionButton{text:"Повторить";onClicked:win.loadProfile()}
+                        }
+                        Hint{id:validation;objectName:"productionError";Layout.fillWidth:true;visible:text.length>0;color:Theme.color("warning",backend.lightTheme);text:"";maximumLineCount:3;elide:Text.ElideRight}
                         RowLayout{
                             Layout.fillWidth:true
                             ActionButton{visible:win.produceTab>0;text:"Назад";glyph:"back";onClicked:win.showProduceStep(win.produceTab-1)}
@@ -852,7 +939,7 @@ ApplicationWindow {
                                 id:launchProduction
                                 primary: true
                                 text: backend.busy ? "Выполняется запрос…" : "Собрать нарезку"
-                                enabled: backend.connected && !backend.busy
+                                enabled: backend.connected && !backend.busy && win.profileReady
                                 onClicked: {
                                     validation.text = ""
                                     let a = sourceMode.currentIndex === 2 ? null : win.rangeValue(startTime.text), b = sourceMode.currentIndex === 2 ? null : win.rangeValue(endTime.text)
@@ -870,7 +957,11 @@ ApplicationWindow {
                                     if (b !== null) p.range_end_seconds = b
                                     if (sourceMode.currentIndex === 0) {
                                         if (!vod.text.trim()) { validation.text = "Добавьте ссылку Twitch."; return }
-                                        p.url = vod.text.trim()
+                                    if (!/^https:\/\/(?:(?:www|m)\.)?twitch\.tv\/(?:videos\/|[a-z0-9_]+\/v\/)\d+\/*(?:\?[^#]*)?$/i.test(vod.text.trim())) {
+                                        validation.text="Нужна ссылка на запись Twitch вида https://www.twitch.tv/videos/123456789."
+                                        return
+                                    }
+                                    p.url = vod.text.trim()
                                     } else if (sourceMode.currentIndex === 2) {
                                         if (!win.folderPath) { validation.text = "Выберите папку."; return }
                                         p.folder_path = win.folderPath
@@ -878,7 +969,7 @@ ApplicationWindow {
                                         if (!sourceSelect.currentValue) { validation.text = "Выберите видео из медиатеки."; return }
                                         p.source_id = sourceSelect.currentValue
                                     }
-                                    backend.produce(p)
+                                    backend.produce(p,win.profileOptions())
                                 }
                             }
                         }
@@ -898,13 +989,13 @@ ApplicationWindow {
                         Rectangle {
                             Layout.fillWidth:true;implicitHeight:65;radius:8;color:Theme.color("selected",backend.lightTheme);border.color:win.borderColor
                             RowLayout{anchors.fill:parent;anchors.margins:12;ColumnLayout{Layout.fillWidth:true;Hint{text:"Будет создано";color:win.muted}StudioLabel{Layout.fillWidth:true;wrapMode:Text.WordWrap;font.bold:true;text:(output.currentIndex!==0?"Видео до "+minutes.value+" мин":"")+(output.currentIndex===2?" + ":"")+(output.currentIndex!==1?count.value+" Shorts":"")+" · "+resolution.currentText}}
-                                ActionButton{text:"Собрать нарезку";glyph:"wand";primary:true;enabled:launchProduction.enabled;onClicked:launchProduction.clicked()}}
+                                ActionButton{objectName:"quickProduce";text:backend.busy?"Запрос…":"Собрать нарезку";glyph:"wand";primary:true;enabled:launchProduction.enabled;help:"Запустить с текущими параметрами · Enter в поле ссылки";onClicked:launchProduction.clicked()}}
                         }
                         Hint{Layout.fillWidth:true;text:backend.connected?"Анализ и экспорт выполняются автоматически.":"Движок недоступен. "+backend.notice;color:backend.connected?win.muted:(Theme.color("warning",backend.lightTheme))}
                         RowLayout{Layout.fillWidth:true;Repeater{model:["Все","В работе","Готово"];delegate:ChoiceButton{required property int index;required property string modelData;selected:win.productionFilter===index;text:modelData+" "+(index===0?win.productionJobs.length:win.productionJobs.filter(j=>index===1?["running","queued"].includes(j.status):j.status==="completed").length);onClicked:win.productionFilter=index}}}
                         Rectangle{Layout.fillWidth:true;implicitHeight:145;visible:win.visibleJobs.length===0;color:backend.lightTheme?"#e8edf4":"#232833";border.color:win.borderColor;radius:6
                             ColumnLayout{anchors.centerIn:parent;width:parent.width-24;StudioLabel{Layout.alignment:Qt.AlignHCenter;text:"▶";font.pixelSize:24;color:win.accent}StudioLabel{Layout.alignment:Qt.AlignHCenter;text:win.productionFilter===1?"Нет активных задач":win.productionFilter===2?"Пока нет готовых видео":"Здесь будут готовые видео";font.bold:true}Hint{Layout.fillWidth:true;horizontalAlignment:Text.AlignHCenter;text:"Запустите новую нарезку или откройте медиатеку."}}}
-                        ListView{Layout.fillWidth:true;Layout.fillHeight:true;clip:true;spacing:6;ScrollBar.vertical:ScrollBar{policy:ScrollBar.AlwaysOn}model:win.visibleJobs;visible:win.visibleJobs.length>0;delegate:ProductionJobCard{width:ListView.view.width-13}}
+                        ListView{id:productionList;objectName:"productionResults";Layout.fillWidth:true;Layout.fillHeight:true;clip:true;spacing:6;ScrollBar.vertical:ScrollBar{policy:ScrollBar.AlwaysOn;interactive:true}model:win.visibleJobs;visible:win.visibleJobs.length>0;delegate:ProductionJobCard{width:ListView.view.width-13}}
                         RowLayout{
                             Layout.fillWidth:true
                             ActionButton{Layout.fillWidth:true;text:parent.width>530?"Все экспортированные файлы в медиатеке":"Результаты";glyph:"folder";onClicked:win.navigate(1)}
@@ -1400,6 +1491,6 @@ ApplicationWindow {
     footer: Rectangle {
         height:win.enlarged?0:21;clip:true;color:Theme.color("surface",backend.lightTheme)
         Hint { anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 18; text:!editorTimeline.exportToken&&editorTimeline.finishedJob&&backend.notice==="Экспорт поставлен в очередь."?"Видео готово":backend.notice; width: parent.width - 160; elide: Text.ElideRight; wrapMode: Text.NoWrap }
-        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"1.0.11 · Studio R3"}
+        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"1.0.11 · Studio R4"}
     }
 }

@@ -435,6 +435,63 @@ struct EditorFlow {
             qInfo()<<"QA CAMERA EXPORT COMPLETE";
         }
     }
+    void tapVisual(const QString &name){
+        auto it=visual(window->contentItem(),name);
+        expect(it&&it->isEnabled(),name+" is available");
+        QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,it->mapToScene(it->boundingRect().center()).toPoint());
+        QTest::qWait(240);
+    }
+    void checkProduction(){
+        const auto sources=backend->property("sources").toList();
+        const auto vodUrl=QStringLiteral("https://www.twitch.tv/videos/9876543210");
+        expect(QFileInfo::exists(data.filePath("quick-test-only.flag"))&&sources.size()==1
+            &&sources.first().toMap().value("kind")=="vod"&&sources.first().toMap().value("original")==vodUrl
+            &&QFileInfo(sources.first().toMap().value("local_path").toString())==QFileInfo(fixture),"isolated cached VOD");
+        expect(until([&]{return window->property("profileReady").toBool();}),"saved profile loaded");
+        auto input=item("productionUrl");
+        expect(input->hasActiveFocus(),"Twitch field focused on launch");
+        auto opts=[&](){
+            QVariant value;
+            QMetaObject::invokeMethod(window,"productionOptions",Q_RETURN_ARG(QVariant,value));
+            return value.value<QJSValue>().isObject()?value.value<QJSValue>().toVariant().toMap():value.toMap();
+        };
+        auto p=opts();
+        expect(p.value("short_min_seconds")==8&&p.value("short_max_seconds")==16&&p.value("short_count")==1
+               &&p.value("resolution")==720&&p.value("encoder")=="cpu"&&p.value("output")=="shorts"
+               &&p.value("webcam_size")==67&&p.value("analysis")=="auto"
+               &&p.value("caption_design").toMap().value("position")=="top","restored format, length, style, analysis, camera and encoder");
+        input->setProperty("text","invalid");
+        key(Qt::Key_Return);
+        expect(!item("productionError")->property("text").toString().isEmpty()&&backend->property("jobs").toList().isEmpty(),"bad URL stops before job");
+        tapVisual("inputMode2");tapVisual("inputMode0");
+        expect(opts()==p,"folder round trip restores Twitch settings");
+        input->setProperty("text",vodUrl);input->forceActiveFocus();
+        QTest::mouseMove(window,QPoint(580,14));QTest::qWait(320);image("02-link");
+        click("quickFormat");QTest::qWait(480);
+        auto contain=visual(window->contentItem(),"shortsContain");
+        expect(contain&&contain->property("checked").toBool(),"horizontal video on blurred background");
+        image("02a-contain");
+        tapVisual("shortsCrop");
+        expect(opts().value("short_framing")=="crop","portrait crop choice");
+        image("02b-crop");
+        tapVisual("shortsContain");expect(opts()==p,"return to whole frame without changing other options");
+        tapVisual("stage0");QTest::qWait(320);
+        expect(input->hasActiveFocus(),"focus URL after format review");
+        key(Qt::Key_Return);
+        expect(until([&]{return !backend->property("jobs").toList().isEmpty();},25000),"Enter creates job");
+        auto results=item("productionResults");
+        expect(results->mapToScene(QPointF()).x()>input->mapToScene(QPointF()).x()+input->width(),"production results to right of URL");
+        image("03-running");
+        auto status=[&](){auto jobs=backend->property("jobs").toList();return jobs.isEmpty()?QString():jobs.first().toMap().value("status").toString();};
+        expect(until([&]{return QStringList{"failed","completed","cancelled"}.contains(status());},105000)&&status()=="completed","auto cut finished");
+        expect(until([&]{return !backend->property("exports").toList().isEmpty();}),"export registered");
+        expect(backend->property("jobs").toList().size()==1&&results->property("count").toInt()==1,"one job shown on right");
+        expect(opts()==p&&window->property("page").toInt()==0,"no navigation or parameter reset");
+        QTest::qWait(1200);image("04-result");
+        window->resize(960,640);QTest::qWait(650);
+        expect(results->isVisible()&&results->width()>350&&input->isVisible(),"both columns at 960");
+        image("05-small");qInfo()<<"QA PRODUCTION COMPLETE";
+    }
     void run(){
         if(qEnvironmentVariableIsSet("CLIPPER_SCREEN_AUDIT"))window->resize(1360,820);
         else window->resize(1200,780);
@@ -444,7 +501,13 @@ struct EditorFlow {
         expect(backend&&until([&]{return backend->property("connected").toBool();},15000),"loopback");
         expect(QFileInfo::exists(fixture)&&!QFileInfo::exists(data.filePath("case.clipper.json")),"fresh fixture");
 
-        window->requestActivate();QTest::mouseMove(window,QPoint(590,89));if(qEnvironmentVariableIsSet("CLIPPER_SCREEN_AUDIT"))QTest::qWait(1800);image("01-start");
+        window->requestActivate();QTest::mouseMove(window,QPoint(590,89));if(qEnvironmentVariableIsSet("CLIPPER_SCREEN_AUDIT")||qEnvironmentVariableIsSet("CLIPPER_TEST_PRODUCTION"))QTest::qWait(1800);image("01-start");
+        expect(window->property("page").toInt()==0,"start on production");
+        if(qEnvironmentVariableIsSet("CLIPPER_TEST_PRODUCTION")){checkProduction();return;}
+        auto editLink=visual(window->contentItem(),"page2");
+        expect(editLink,"editing from production");
+        QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,editLink->mapToScene(editLink->boundingRect().center()).toPoint());
+        QTest::qWait(350);
         dialog("openFirst","mediaDialog",fixture);
         expect(until([&]{return duration()>0;},12000),"import");
         QTest::qWait(1800);length(30);

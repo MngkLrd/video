@@ -209,7 +209,7 @@ public:
     Q_INVOKABLE void refreshSettings(){
         if(base_.isEmpty()||settingsBusy_)return;
         settingsBusy_=true;request("/api/state",{},false,[this](const QJsonObject&o,const QString&e){
-            settingsBusy_=false;if(!e.isEmpty()){setNotice(e);return;}
+            settingsBusy_=false;if(!e.isEmpty()){setNotice(e);emit preferencesUnavailable(e);return;}
             settings_=o.value("settings").toObject().toVariantMap();emit settingsChanged();
         });
     }
@@ -227,7 +227,7 @@ public:
     Q_INVOKABLE void loadProductionPreferences(){
         if(base_.isEmpty()||prefsLoading_)return;
         prefsLoading_=true;request("/api/production/preferences",{},false,[this](const QJsonObject&o,const QString&e){
-            prefsLoading_=false;if(!e.isEmpty())return;
+            prefsLoading_=false;if(!e.isEmpty()){setNotice(e);emit preferencesUnavailable(e);return;}
             productionPreferences_=o.value("preferences").toObject().toVariantMap();emit productionPreferencesChanged();
         });
     }
@@ -716,8 +716,8 @@ public:
         return QString::fromUtf8(data);
     }
     Q_INVOKABLE void segmentBatch(const QVariantMap &options){mutate("/api/jobs/segment-batch",QJsonObject::fromVariantMap(options));}
-    Q_INVOKABLE void produce(const QVariantMap &options) {
-        mutate("/api/production/start", QJsonObject::fromVariantMap(options));
+    Q_INVOKABLE void produce(const QVariantMap &options, const QVariantMap &profile) {
+        mutate("/api/production/start", QJsonObject::fromVariantMap(options),false,profile);
     }
     Q_INVOKABLE void cancel(const QString &id) { mutate("/api/jobs/cancel", {{"job_id",id}}); }
     Q_INVOKABLE void retry(const QString &id) { mutate("/api/jobs/retry", {{"job_id",id}}); }
@@ -770,6 +770,8 @@ signals:
     void cleanupReply(bool applying, QVariantMap result, QString error);
     void settingsChanged();
     void productionPreferencesChanged();
+    void preferencesUnavailable(const QString &reason);
+    void productionSubmitted(const QString &error);
     void uiPreferencesChanged();
     void liveChanged();
     void liveRecoveryPreview(QString token,QVariantMap result,QString error);
@@ -841,10 +843,10 @@ private:
     }
     using Done = std::function<void(const QJsonObject&,const QString&)>;
     void setNotice(const QString &s) { if (notice_ != s) { notice_=s; emit noticeChanged(); } }
-    void mutate(const QString &path, const QJsonObject &body, bool importing = false) {
+    void mutate(const QString &path, const QJsonObject &body, bool importing = false, const QVariantMap &profile = {}) {
         if (busy_ || !connected_) return;
         busy_ = true; emit busyChanged(); setNotice("Выполняется запрос…");
-        request(path, body, true, [this, importing, path, body](const QJsonObject &o, const QString &error) {
+        request(path, body, true, [this, importing, path, body, profile](const QJsonObject &o, const QString &error) {
             busy_ = false; emit busyChanged();
             setNotice(error.isEmpty() ? QStringLiteral("Готово. Данные обновлены.") : error);
             if (error.isEmpty() && importing) { const auto source = o.value("source").toObject(); emit imported(source.value("id").toString()); if (path != "/api/sources/local" && path != "/api/sources/vod") emit editorImported(source.toVariantMap(), o.toVariantMap()); }
@@ -857,7 +859,10 @@ private:
             if (path == "/api/components/install") {if(error.isEmpty()&&o.value("components").isObject()){components_=o.value("components").toObject().toVariantMap();emit componentsChanged();}refreshComponents();}
             if(path=="/api/review/decision"&&error.isEmpty())refreshReview(body.value("source_id").toString());
             if(path.startsWith("/api/export-presets")&&error.isEmpty())refreshExportPresets(presetSource_);
-            if (error.isEmpty() && path == "/api/production/start") saveProductionPreferences(body.toVariantMap());
+            if (path == "/api/production/start") {
+                emit productionSubmitted(error);
+                if (error.isEmpty()) saveProductionPreferences(profile);
+            }
             refresh();
         });
     }

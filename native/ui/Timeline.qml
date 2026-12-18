@@ -331,11 +331,12 @@ Rectangle {
     property bool draftLoaded:false
     property string savedDraft:""
     property bool recoveryPending:false
+    onVisualActiveChanged:if(visualActive&&recoveryPending&&!recoverDialog.visible)recoverDialog.open()
     function initDraft(){
         if(draftLoaded||!backend.connected)return
         draftLoaded=true;savedDraft=backend.readNativeDraft()
         if(savedDraft&&tracks.every(t=>!t.clips.length)){
-            try{let s=JSON.parse(JSON.parse(savedDraft).snapshot);if((s.tracks||[]).some(t=>(t.clips||[]).length)||(s.subtitles?.cues||[]).length||(s.text_overlays||[]).length||(s.censor_ranges||[]).length){recoveryPending=true;recoverDialog.open()}}catch(e){message="Черновик повреждён."}
+            try{let s=JSON.parse(JSON.parse(savedDraft).snapshot);if((s.tracks||[]).some(t=>(t.clips||[]).length)||(s.subtitles?.cues||[]).length||(s.text_overlays||[]).length||(s.censor_ranges||[]).length){recoveryPending=true;if(visualActive)recoverDialog.open()}}catch(e){message="Черновик повреждён."}
         }
     }
     function persistDraft(){
@@ -346,7 +347,7 @@ Rectangle {
         else message="Не удалось сохранить черновик."
     }
     StudioDialog {
-        id:recoverDialog;title:"Восстановить предыдущий монтаж?";modal:true;standardButtons:Dialog.Yes|Dialog.No
+        id:recoverDialog;objectName:"restoreDraft";title:"Восстановить предыдущий монтаж?";modal:true;standardButtons:Dialog.Yes|Dialog.No
         StudioLabel{text:"Сохранён локальный черновик нативного редактора.";wrapMode:Text.WordWrap;width:330}
         onAccepted:{
             try{
