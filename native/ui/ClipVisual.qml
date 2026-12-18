@@ -50,7 +50,7 @@ Item{
             let bins=root.waveData.bins||[],duration=Number(root.waveData.duration||0)
             if(!bins.length||!duration||width<=0||height<=0)return
             let count=Math.min(900,Math.max(1,Math.floor(width/2))),step=width/count
-            ctx.fillStyle=Theme.trackColor(root.video?"video":"audio",0,backend.lightTheme)
+            ctx.fillStyle=Qt.lighter(Theme.trackColor(root.video?"video":"audio",0,backend.lightTheme),backend.lightTheme?1.85:1.55)
             for(let i=0;i<count;i++){
                 let a=Math.floor((root.fromSeconds+(root.toSeconds-root.fromSeconds)*(x+i*step)/Math.max(1,root.width))/duration*bins.length)
                 let b=Math.ceil((root.fromSeconds+(root.toSeconds-root.fromSeconds)*(x+(i+1)*step)/Math.max(1,root.width))/duration*bins.length)

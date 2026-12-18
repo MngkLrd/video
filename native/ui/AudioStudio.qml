@@ -9,7 +9,16 @@ ScrollView {
     property bool monitorPlaying:false
     signal toggleMonitor()
     readonly property var masterLevels: {let l=0,r=0;for(let v of Object.values(timeline.audioLevels)){l+=v[0];r+=v[1]}return [l,r]}
-    readonly property var selection:timeline.selection
+    readonly property var selection:{
+        let s=timeline.selection
+        if(s&&s.track.type==="video"&&s.clip.link_id){
+            for(let tr of timeline.tracks)if(tr.type==="audio"){
+                let audio=tr.clips.find(c=>c.link_id===s.clip.link_id)
+                if(audio)return {track:tr,clip:audio}
+            }
+        }
+        return s
+    }
     readonly property var clipData:selection?selection.clip:({})
     readonly property bool editable:!!selection&&selection.track.type!=="effects"&&!selection.track.locked
     readonly property var fx:clipData.audio_fx||({})

@@ -188,6 +188,9 @@ def validate_project(raw: dict, sources: dict[str, dict], default_source_id: str
     if fps_step.denominator != 1:
         raise ValueError('Внутренняя временная шкала не может точно представить выбранный FPS.')
     snap_enabled = bool(raw.get('snap', True))
+    resolution=raw.get('resolution',720)
+    if type(resolution) is not int or resolution not in (720,1080):
+        raise ValueError('Выберите разрешение 720p или 1080p.')
     aspect = str(raw.get('aspect', '9:16'))
     if aspect not in {'9:16', '16:9', '1:1'}:
         raise ValueError('Недопустимый формат кадра.')
@@ -373,6 +376,7 @@ def validate_project(raw: dict, sources: dict[str, dict], default_source_id: str
                 'scale': scale, 'position_x': px, 'position_y': py,
                 'mirror': bool(clip.get('mirror', False)), 'opacity': opacity,
                 'volume': volume, 'audio_fx':audio_fx,'audio_envelope':audio_envelope, 'audio_enabled': bool(clip.get('audio_enabled', kind in ('video', 'audio'))),
+                'link_id': str(clip.get('link_id') or '')[:128],
                 'muted': bool(clip.get('muted', False)),
                 'framing': clip_framing, 'transition':transition, 'transition_seconds':transition_seconds,
                 'transition_auto':kind=='video' and (clip.get('transition_auto') is True or ('transition_auto' not in clip and clip.get('transition','cut')=='cut')),
@@ -394,7 +398,7 @@ def validate_project(raw: dict, sources: dict[str, dict], default_source_id: str
         raise ValueError('Пустой проект.')
     if ticks_to_seconds(max_end) > 14_400:
         raise ValueError('Проект ограничен четырьмя часами.')
-    solo_types = {t['type'] for t in tracks if t['solo']}
+    solo_types = {t['type'] for t in tracks if t['solo'] and not t['muted']}
     if solo_types:
         for track in tracks:
             if track['type'] in solo_types:
@@ -431,7 +435,7 @@ def validate_project(raw: dict, sources: dict[str, dict], default_source_id: str
         'version': PROJECT_VERSION,
         'timebase': TIMEBASE,
         'fps': {'num': fps[0], 'den': fps[1], 'label': fps_label(fps)},
-        'aspect': aspect, 'framing': framing, 'quality': quality, 'snap': snap_enabled,
+        'aspect': aspect, 'resolution': resolution, 'framing': framing, 'quality': quality, 'snap': snap_enabled,
         'duration_ticks': max_end, 'duration': ticks_to_seconds(max_end),
         'duration_frames': ticks_to_frame(max_end, fps),
         'tracks': tracks,

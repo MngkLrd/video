@@ -16,6 +16,7 @@
 #include <QJsonObject>
 #include <QJsonArray>
 #include <QTimer>
+#include <QDesktopServices>
 #include <QUrl>
 #include <QRegularExpression>
 #include <QVariantMap>
@@ -394,6 +395,25 @@ public:
         if(!QRegularExpression("^[a-f0-9]{12}$").match(id).hasMatch())return;
         request("/api/jobs/"+id+"/timeline-subtitles",{},false,[this,token](const QJsonObject&o,const QString&e){if(!e.isEmpty())emit speechFailed(token,e);else emit speechReady(token,o.value("result").toObject().toVariantMap());});
     }
+    Q_INVOKABLE QString projectOutputPath(const QString &folder,QString name) const {
+        name=name.trimmed();
+        if(name.endsWith(".mp4",Qt::CaseInsensitive))name.chop(4);
+        name.replace(QRegularExpression("[<>:\"/\\\\|?*\\x00-\\x1f]"),"_");
+        name.remove(QRegularExpression("^[ .]+|[ .]+$"));
+        if(name.isEmpty())name=QStringLiteral("Монтаж");
+        if(name.contains(QRegularExpression("^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\\.|$)",QRegularExpression::CaseInsensitiveOption)))name.prepend("_");
+        return QDir::toNativeSeparators(QDir(folder).filePath(name+".mp4"));
+    }
+    Q_INVOKABLE bool openRenderedMovie(const QString &id) {
+        auto url=exportFileUrl(id);
+        QString path=QDir::fromNativeSeparators(url.toLocalFile());
+        if(path.startsWith("//?/UNC/"))path="//"+path.mid(8);
+        else if(path.startsWith("//?/"))path=path.mid(4);
+        url=QUrl::fromLocalFile(path);
+        if(!url.isLocalFile()||QFileInfo(url.toLocalFile()).suffix().compare("mp4",Qt::CaseInsensitive)!=0)
+            return false;
+        return QDesktopServices::openUrl(url);
+    }
     Q_INVOKABLE void exportProjectWithId(const QVariantMap &project,const QString &sourceId,const QString &name,const QString &token){
         if(busy_||!connected_){emit exportQueued(token,QString(),"Движок занят или отключён.");return;}
         busy_=true;emit busyChanged();request("/api/jobs/timeline",{{"source_id",sourceId},{"project",QJsonObject::fromVariantMap(project)},{"export_name",name}},true,[this,token](const QJsonObject&o,const QString&e){
@@ -507,6 +527,17 @@ public:
     QString notice() const { return notice_; }
     Q_INVOKABLE QUrl mediaUrl(const QString &id, bool output = false) const {
         if (!QRegularExpression(QStringLiteral("^[a-f0-9]{12}$")).match(id).hasMatch()) return {};
+        // Use the canonical local media catalog when available. Starting and
+        // seeking independent layers must not contend with thumbnail requests.
+        const auto &catalog=output?exports_:sources_;
+        for(const auto &row:catalog){
+            const auto m=row.toMap();
+            if(m.value("id").toString()!=id)continue;
+            const auto path=m.value(output?"path":"local_path").toString();
+            if(!path.isEmpty()&&QDir::isAbsolutePath(path)&&!path.startsWith("//")&&!path.startsWith("\\\\"))
+                return QUrl::fromLocalFile(path);
+            break;
+        }
         return base_.resolved(QUrl(QStringLiteral("/api/") + (output ? "exports/" : "sources/") + id + "/video"));
     }
     Q_INVOKABLE void refresh() {
@@ -629,6 +660,14 @@ public:
     }
     Q_INVOKABLE bool writeProject(const QUrl &url, const QString &json) {
         if (!url.isLocalFile() || json.size() > 5000000 || !QJsonDocument::fromJson(json.toUtf8()).isObject()) { setNotice("Некорректный файл проекта."); return false; }
+        if(!url.toLocalFile().endsWith(".clipper.json",Qt::CaseInsensitive)){
+            setNotice("Сохраните проект с расширением .clipper.json.");return false;
+        }
+        const auto dest=QFileInfo(url.toLocalFile());
+        for(const auto &item:sources_){
+            const auto path=item.toMap().value("local_path").toString();
+            if(!path.isEmpty()&&dest==QFileInfo(path)){setNotice("Выберите другое имя. Это исходный файл.");return false;}
+        }
         QSaveFile file(url.toLocalFile());
         const auto data = json.toUtf8();
         if (!file.open(QIODevice::WriteOnly) || file.write(data) != data.size() || !file.commit()) { setNotice("Не удалось сохранить проект: " + file.errorString()); return false; }
@@ -725,8 +764,8 @@ private:
     QVariantMap checkedUiPreferences(const QVariantMap&raw)const{
         QVariantMap p; p["theme"]=raw.value("theme").toString()=="light"?QStringLiteral("light"):QStringLiteral("dark");
         auto bounded=[&](const QString&key,double fallback,double low,double high){bool ok=false;double v=raw.value(key).toDouble(&ok);return ok&&std::isfinite(v)?std::clamp(v,low,high):fallback;};
-        p["media_width"]=bounded("media_width",220,170,700);p["inspector_width"]=bounded("inspector_width",330,230,800);p["timeline_ratio"]=bounded("timeline_ratio",.30,.22,.62);
-        p["media_visible"]=raw.value("media_visible",true).toBool();p["inspector_visible"]=raw.value("inspector_visible",true).toBool();
+        p["media_width"]=bounded("media_width",220,170,700);p["inspector_width"]=bounded("inspector_width",330,230,800);p["timeline_ratio"]=bounded("timeline_ratio",.36,.22,.62);
+        p["media_visible"]=raw.value("media_visible",false).toBool();p["inspector_visible"]=raw.value("inspector_visible",false).toBool();
         QVariantList collapsed;for(const auto &item:raw.value("collapsed_production").toList()){auto id=item.toString();if(validId(id)&&!collapsed.contains(id))collapsed.append(id);if(collapsed.size()>=300)break;}p["collapsed_production"]=collapsed;
         p["production_filter"]=int(bounded("production_filter",0,0,2));p["library_filter"]=int(bounded("library_filter",0,0,2));p["export_filter"]=int(bounded("export_filter",0,0,3));return p;
     }
@@ -883,7 +922,11 @@ int main(int argc, char **argv) {
     } else if (smoke) QTimer::singleShot(500, &app,[&app,&engine]{QVariant result;bool ok=QMetaObject::invokeMethod(engine.rootObjects().first(),"uiSmoke",Q_RETURN_ARG(QVariant,result));app.exit(ok&&result.toBool()?0:6);});
     if(parser.isSet("connected-smoke")) {
         QTimer::singleShot(2500,&app,[&backend]{backend.refreshAi();});
-        QTimer::singleShot(9000,&app,[&app,&backend,fontId]{app.exit(backend.connected()&&fontId>=0&&backend.dependencies().value("ffmpeg").toBool()?0:5);});
+        QTimer::singleShot(9000,&app,[&app,&backend,fontId]{
+            bool ok=backend.connected()&&fontId>=0&&backend.dependencies().value("ffmpeg").toBool();
+            if(!ok)qWarning()<<"Startup check failed. Backend"<<backend.connected()<<"font"<<fontId<<"FFmpeg"<<backend.dependencies().value("ffmpeg");
+            app.exit(ok?0:5);
+        });
     }
     return app.exec();
 }

@@ -32,10 +32,11 @@ Item {
     function collectAudio() {
         let entries=[],t=timeline.cursor,tracks=timeline.tracks,soloVideoLinks={}
         let soloVideo=tracks.some(x=>x.type==="video"&&x.solo&&!x.muted),soloAudio=tracks.some(x=>x.type==="audio"&&x.solo&&!x.muted)
-        if(soloVideo)for(let tr of tracks)if(tr.type==="video"&&tr.solo&&!tr.muted)for(let c of tr.clips)if(c.link_id)soloVideoLinks[c.link_id]=true
+        if(soloVideo)for(let tr of tracks)if(tr.type==="video"&&tr.solo&&!tr.muted)for(let c of tr.clips)if(c.link_id&&!c.muted)soloVideoLinks[c.link_id]=true
         for(let tr of tracks){
-            if(tr.type!=="audio"||tr.muted||((soloVideo||soloAudio)&&!tr.solo&&!tr.clips.some(c=>c.link_id&&soloVideoLinks[c.link_id])))continue
+            if(tr.type!=="audio"||tr.muted)continue
             for(let c of tr.clips){
+                if((soloVideo||soloAudio)&&!tr.solo&&!(c.link_id&&soloVideoLinks[c.link_id]))continue
                 let meta=timeline.source(c.source_id)
                 if(!c.muted&&c.audio_enabled!==false&&meta&&meta.audio&&t>=c.timeline_start&&t<timeline.endOf(c))entries.push({clip:c,trackId:tr.id,gain:tr.gain_db||0})
             }
@@ -47,8 +48,14 @@ Item {
             if(!linked&&c.audio_enabled!==false&&!c.muted&&meta&&meta.audio&&t>=c.timeline_start&&t<timeline.endOf(c))entries.push({clip:c,trackId:tr.id,gain:tr.gain_db||0})
         }
         audioCount=entries.length
-        let keep=entries.slice(0,8),keys=keep.map(x=>x.clip.id),data={}
-        for(let e of keep)data[e.clip.id]=e
+        let keep=entries.slice(0,8),keys=[],data={}
+        // Keep the decoder when a hard cut changes the clip on the same source.
+        // Overlapping transition layers still receive independent players.
+        for(let e of keep){
+            let base=e.trackId+"/"+e.clip.source_id,key=base,n=0
+            while(data[key])key=base+"/"+(++n)
+            keys.push(key);data[key]=e
+        }
         if(JSON.stringify(data)!==JSON.stringify(audioData))audioData=data
         if(JSON.stringify(keys)!==JSON.stringify(audioKeys))audioKeys=keys
     }
@@ -61,7 +68,7 @@ Item {
             let clips=track.clips.filter(c=>!c.muted).slice().sort((a,b)=>a.timeline_start-b.timeline_start)
             for(let i=0;i<clips.length;i++){
                 let c=clips[i],length=Math.max(1,Math.round((c.source_out-c.source_in)*timeline.fpsValue))/timeline.fpsValue,end=c.timeline_start+length,hold=transitions.hold[c.id]||0
-                if(t>=c.timeline_start&&t<end+hold)entries.push({clip:c,held:t>=end,length:length,incoming:transitions.incoming[c.id]||null,outgoing:transitions.outgoing[c.id]||null})
+                if(t>=c.timeline_start&&t<end+hold)entries.push({clip:c,trackId:track.id,held:t>=end,length:length,incoming:transitions.incoming[c.id]||null,outgoing:transitions.outgoing[c.id]||null})
             }
         }
         let se=tracks.some(x=>x.type==="effects"&&x.solo&&!x.muted),masks=[]
@@ -69,8 +76,14 @@ Item {
         if(JSON.stringify(masks)!==JSON.stringify(globalMasks))globalMasks=masks
         collectAudio()
         activeCount=entries.length
-        let keep=entries.slice(-4),keys=keep.map(x=>x.clip.id),data={}
-        for(let e of keep)data[e.clip.id]=e
+        let keep=entries.slice(-4),keys=[],data={}
+        // Keep the decoder when a hard cut changes the clip on the same source.
+        // Overlapping transition layers still receive independent players.
+        for(let e of keep){
+            let base=e.trackId+"/"+e.clip.source_id,key=base,n=0
+            while(data[key])key=base+"/"+(++n)
+            keys.push(key);data[key]=e
+        }
         if(JSON.stringify(data)!==JSON.stringify(layerData))layerData=data
         if(JSON.stringify(keys)!==JSON.stringify(layerKeys))layerKeys=keys
     }
@@ -100,7 +113,7 @@ Item {
         }
     }
     Rectangle {
-        id:frame
+        id:frame;objectName:"monitorFrame"
         anchors.centerIn:parent
         width:Math.min(parent.width,parent.height*root.ratio)
         height:width/root.ratio
@@ -118,6 +131,13 @@ Item {
                 clock:root.timeline.cursor
                 projectFps:root.timeline.fpsValue
                 running:root.playing
+                onPicked:{
+                    if(!entry)return
+                    root.stop()
+                    let t=root.timeline
+                    let tr=t.tracks.find(track=>track.clips.some(c=>c.id===entry.clip.id))
+                    if(tr){t.selectOnly(entry.clip.id);t.activeTrack=tr.id;t.contextOpen=true;t.forceActiveFocus()}
+                }
             }
         }
         }

@@ -3073,7 +3073,8 @@ class JobManager:
                 from .caption_design import normalize_design,font_directory,write_sidecar
                 design=normalize_design(caption_opts.get('design'))
                 cues=caption_opts.get('cues',[])
-                width,height={'9:16':(720,1280),'16:9':(1280,720),'1:1':(720,720)}[project['aspect']]
+                from .core import output_dimensions
+                width,height=output_dimensions(project['aspect'],project.get('resolution',720))
                 if caption_opts.get('censor_text'):
                     from .profanity import mask_cues
                     cues=mask_cues(cues)
@@ -3106,7 +3107,7 @@ class JobManager:
                 audit=verify_mp4(temp,project['duration'],project['aspect'],has_audio,
                                  duration_tolerance=max(.12,2/project['fps']['num']*project['fps']['den']),
                                  sample_decode=True,expected_fps=(project['fps']['num'],project['fps']['den']),
-                                 expected_audio_range=audio_range)
+                                 expected_audio_range=audio_range,resolution=project.get('resolution',720))
                 if event.is_set():raise Cancelled()
                 output=reserve_output(folder,name)
                 try:temp.replace(output)

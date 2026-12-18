@@ -7,6 +7,7 @@ import "StudioTheme.js" as Theme
 
 Item {
     id:root
+    signal picked()
     property var entry:null
     property var metadata:null
     property real clock:0
@@ -32,29 +33,33 @@ Item {
     function sync(force){
         if(!entry||!player.seekable)return
         let drift=Math.abs(player.position-targetMs)
-        if(force||(!moving&&Math.abs(lastSeek-targetMs)>Math.max(1,450/projectFps))||moving&&drift>Math.max(120,4000/projectFps)){
-            lastSeek=targetMs;player.position=targetMs
+        if(force||(!moving&&Math.abs(lastSeek-targetMs)>Math.max(1,450/projectFps))||moving&&drift>Math.max(150,4500/projectFps)&&Math.abs(lastSeek-targetMs)>250){
+            lastSeek=targetMs;player.position=Math.round(targetMs+Math.min(5,150/projectFps))
             if(!moving&&player.playbackState===MediaPlayer.StoppedState){awaitingFrame=true;player.play()}
         }
         if(moving&&player.playbackState!==MediaPlayer.PlayingState){awaitingFrame=false;player.play()}
         else if(!moving&&!awaitingFrame&&player.playbackState===MediaPlayer.PlayingState)player.pause()
     }
-    onClockChanged:sync(false)
-    onMovingChanged:sync(true)
+    // Coalesce pointer moves. Reading the target after all bindings
+    // have settled also avoids chasing the previous clip at a cut.
+    Timer{id:seekDelay;interval:28;onTriggered:root.sync(true)}
+    onClockChanged:if(moving)Qt.callLater(sync,false);else seekDelay.restart()
+    onEntryChanged:if(entry)Qt.callLater(sync,true)
+    onMovingChanged:{seekDelay.stop();Qt.callLater(sync,true)}
     MediaPlayer {
-        id:player
-        source:root.entry?backend.mediaUrl(root.clipData.source_id,false):""
+        id:player;objectName:"monitorPlayer"
+        source:root.entry&&root.metadata?backend.mediaUrl(root.clipData.source_id,false):""
         videoOutput:rawVideo
         audioOutput:AudioOutput{muted:true}
         onSourceChanged:{root.primed=false;root.awaitingFrame=false;root.lastSeek=-10000}
-        onSeekableChanged:if(seekable)root.sync(true)
+        onSeekableChanged:if(player.seekable)root.sync(true)
         onMediaStatusChanged:if(mediaStatus===MediaPlayer.LoadedMedia||mediaStatus===MediaPlayer.BufferedMedia)root.sync(false)
     }
     Connections {
         target:rawVideo.videoSink
         function onVideoFrameChanged(){
             root.primed=true
-            if(root.awaitingFrame&&!root.moving){root.awaitingFrame=false;player.pause()}
+            if(root.awaitingFrame&&!root.moving){root.awaitingFrame=false;player.pause();seekDelay.restart()}
         }
     }
     Item {
@@ -93,6 +98,7 @@ Item {
                     }
                     Item {
                         id:foreground
+                        TapHandler {onTapped:root.picked()}
                         property bool fill:root.clipData.framing==="crop"
                         property real baseWidth:fill?Math.max(picture.width,picture.height*root.sourceRatio):Math.min(picture.width,picture.height*root.sourceRatio)
                         width:baseWidth*(root.clipData.scale||1)
@@ -100,7 +106,7 @@ Item {
                         x:(picture.width-width)/2+(root.clipData.position_x||0)*picture.width
                         y:(picture.height-height)/2+(root.clipData.position_y||0)*picture.height
                         transform:Scale{xScale:root.clipData.mirror?-1:1;origin.x:foreground.width/2}
-                        VideoOutput {id:rawVideo;anchors.fill:parent;fillMode:VideoOutput.Stretch}
+                        VideoOutput {id:rawVideo;objectName:"monitorOutput";anchors.fill:parent;fillMode:VideoOutput.Stretch}
                         ShaderEffectSource {
                             id:patch;visible:false;sourceItem:rawVideo;live:true
                             sourceRect:Qt.rect(root.crop.x*rawVideo.width,root.crop.y*rawVideo.height,root.crop.w*rawVideo.width,root.crop.h*rawVideo.height)
@@ -115,6 +121,7 @@ Item {
                     }
                     ShaderEffectSource {
                         id:camera
+                        TapHandler {onTapped:root.picked()}
                         sourceItem:rawVideo; live:true
                         visible:!!root.webcam.enabled&&root.primed
                         property real camRatio:root.sourceRatio*root.crop.w/Math.max(.01,root.crop.h)

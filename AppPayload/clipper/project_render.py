@@ -110,39 +110,10 @@ def _append_mask(filters: list[str], current: str, mask: dict, width: int, heigh
 
 def project_audio_range(project: dict, source_meta: dict[str, dict]) -> tuple[float, float] | None:
     """Return the expected audible interval after mute/solo rules are applied."""
-    tracks=project.get('tracks',[])
-    solo_video=any(t.get('type')=='video' and t.get('solo') and not t.get('muted') for t in tracks)
-    solo_audio=any(t.get('type')=='audio' and t.get('solo') and not t.get('muted') for t in tracks)
-    intervals=[]
-    for track in tracks:
-        if track.get('muted'):
-            continue
-        kind=track.get('type')
-        if kind=='video':
-            allowed=not (solo_video or solo_audio) or (solo_video and track.get('solo'))
-            if not allowed:
-                continue
-            for clip in track.get('clips',[]):
-                if clip.get('muted') or not clip.get('audio_enabled'):
-                    continue
-                if not source_meta.get(clip.get('source_id'),{}).get('audio'):
-                    continue
-                start=float(clip.get('timeline_start',0));end=start+float(clip.get('duration',0))
-                intervals.append((start,end))
-        elif kind=='audio':
-            allowed=not (solo_video or solo_audio) or (solo_audio and track.get('solo'))
-            if not allowed:
-                continue
-            for clip in track.get('clips',[]):
-                if clip.get('muted') or clip.get('audio_enabled', True) is False:
-                    continue
-                if not source_meta.get(clip.get('source_id'),{}).get('audio'):
-                    continue
-                start=float(clip.get('timeline_start',0));end=start+float(clip.get('duration',0))
-                intervals.append((start,end))
-    if not intervals:
-        return None
-    return min(a for a,_ in intervals),max(b for _,b in intervals)
+    audible=audible_project_clips(project,source_meta)
+    if not audible:return None
+    return (min(float(c['timeline_start']) for c in audible),
+            max(float(c['timeline_start'])+float(c['duration']) for c in audible))
 
 def build_project_command(project: dict, source_paths: dict[str, Path], output: Path,
                           source_meta: dict[str, dict], *, ffmpeg: str = 'ffmpeg', subtitles_file: Path | None = None, text_overlay_files: list[dict] | None = None, censor_file: Path | None = None, font_directory: Path | None = None) -> list[str]:
@@ -153,7 +124,8 @@ def build_project_command(project: dict, source_paths: dict[str, Path], output: 
     transform, opacity, masks and gain.
     """
     fps = _fps_text(project)
-    width, height = {'9:16': (720, 1280), '16:9': (1280, 720), '1:1': (720, 720)}[project['aspect']]
+    from .core import output_dimensions
+    width,height=output_dimensions(project['aspect'],project.get('resolution',720))
     duration = ticks_to_seconds(project['duration_ticks'])
     fps_num=int(project['fps']['num']);fps_den=int(project['fps']['den'])
     frame_duration=fps_den/fps_num
@@ -163,7 +135,7 @@ def build_project_command(project: dict, source_paths: dict[str, Path], output: 
     audio_entries = []
     effect_entries = []
     solo_video = any(track['type'] == 'video' and track.get('solo') and not track.get('muted') for track in tracks)
-    solo_audio = any(track['type'] == 'audio' and track.get('solo') and not track.get('muted') for track in tracks)
+    audible_ids={c['id'] for c in audible_project_clips(project,source_meta)}
     solo_effects = any(track['type'] == 'effects' and track.get('solo') and not track.get('muted') for track in tracks)
     for track_index, track in enumerate(tracks):
         if track.get('muted'):
@@ -176,13 +148,10 @@ def build_project_command(project: dict, source_paths: dict[str, Path], output: 
             if track['type'] == 'video' and not clip.get('muted'):
                 if not solo_video or track.get('solo'):
                     video_entries.append((track_index, track, clip))
-                video_audio_allowed = (not (solo_video or solo_audio) or (solo_video and track.get('solo')))
-                if clip.get('audio_enabled') and video_audio_allowed:
+                if clip['id'] in audible_ids:
                     audio_entries.append((track_index, track, clip))
-            elif track['type'] == 'audio' and not clip.get('muted'):
-                audio_allowed = not (solo_video or solo_audio) or (solo_audio and track.get('solo'))
-                if audio_allowed and clip.get('audio_enabled', True):
-                    audio_entries.append((track_index, track, clip))
+            elif track['type']=='audio' and clip['id'] in audible_ids:
+                audio_entries.append((track_index, track, clip))
             elif track['type'] == 'effects' and not clip.get('muted'):
                 if not solo_effects or track.get('solo'):
                     effect_entries.append((track_index, track, clip))
@@ -419,12 +388,23 @@ def build_project_command(project: dict, source_paths: dict[str, Path], output: 
     return command
 
 def audible_project_clips(project: dict, source_meta: dict[str, dict]) -> list[dict]:
+    """Use one selection for the render graph, ASR and output verification."""
     tracks=project['tracks']
-    solo={t['type'] for t in tracks if t.get('solo') and not t.get('muted') and t['type'] in {'video','audio'}}
-    return [{**c,'_track_gain_db':t.get('gain_db',0)} for t in tracks if t['type'] in {'video','audio'} and not t.get('muted')
-            and (not solo or (t['type'] in solo and t.get('solo')))
-            for c in t['clips'] if c.get('audio_enabled',True) and not c.get('muted')
-            and float(c.get('volume',1))>0 and source_meta.get(c.get('source_id'),{}).get('audio')]
+    active=[t for t in tracks if not t.get('muted') and t['type'] in ('video','audio')]
+    solo=any(t.get('solo') for t in active)
+    paired={c['link_id'] for t in tracks if t['type']=='audio' for c in t['clips'] if c.get('link_id')}
+    links={c['link_id'] for t in active if t['type']=='video' and t.get('solo')
+           for c in t['clips'] if c.get('link_id') and not c.get('muted')}
+    audible=[]
+    for track in active:
+        video=track['type']=='video'
+        for c in track['clips']:
+            if c.get('muted') or not c.get('audio_enabled',True) or float(c.get('volume',1))<=0:continue
+            if video and c.get('link_id') in paired:continue
+            if solo and not track.get('solo') and (video or c.get('link_id') not in links):continue
+            if source_meta.get(c.get('source_id'),{}).get('audio'):
+                audible.append({**c,'_track_gain_db':track.get('gain_db',0)})
+    return audible
 
 def build_project_audio_command(project: dict, source_paths: dict[str, Path], output: Path,
                                 source_meta: dict[str, dict], *, ffmpeg='ffmpeg') -> list[str]:

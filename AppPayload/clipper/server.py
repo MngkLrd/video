@@ -617,6 +617,10 @@ def make_handler(app: Application):
                                             if old != target:old.unlink(missing_ok=True)
                                     except OSError:pass
                 return self._send_bytes(target.read_bytes(),'image/jpeg',cache_control='private, max-age=300')
+            except (ConnectionAbortedError,ConnectionResetError,BrokenPipeError):
+                # Scrolling, undo or closing a clip cancels pending frame requests.
+                self.close_connection=True
+                return
             except (ValueError,OSError,RuntimeError,subprocess.SubprocessError):
                 return self._error('Миниатюра готового видео недоступна.',404)
 
@@ -651,6 +655,10 @@ def make_handler(app: Application):
                                             if old != target:old.unlink(missing_ok=True)
                                     except OSError:pass
                 return self._send_bytes(target.read_bytes(),'image/jpeg',cache_control='private, max-age=300')
+            except (ConnectionAbortedError,ConnectionResetError,BrokenPipeError):
+                # Scrolling, undo or closing a clip cancels pending frame requests.
+                self.close_connection=True
+                return
             except (ValueError,OSError,RuntimeError,subprocess.SubprocessError):
                 return self._error('Миниатюра недоступна.',404)
 
