@@ -33,6 +33,47 @@ from .creator_tools import parse_srt, serialize_srt, locate_subtitle_sidecar
 
 APP_ROOT = Path(__file__).resolve().parent.parent
 
+def _mp4_seconds(path: Path, size: int) -> float:
+    """Movie header for Clipper MP4s. Skip media payloads, never start a second decoder."""
+    with path.open('rb') as source:
+        def find_box(begin, end, kind):
+            pos = begin
+            for _ in range(128):
+                if pos + 8 > end:
+                    break
+                source.seek(pos)
+                header = source.read(8)
+                if len(header) != 8:
+                    break
+                length = int.from_bytes(header[:4], 'big')
+                if length == 1:
+                    large = source.read(8)
+                    if len(large) != 8:
+                        break
+                    length = int.from_bytes(large, 'big')
+                elif length == 0:
+                    length = end - pos
+                if pos + length < source.tell() or pos + length > end:
+                    break
+                if header[4:] == kind:
+                    return source.tell(), pos + length
+                pos += length
+            return 0, 0
+
+        start, stop = find_box(*find_box(0, size, b'moov'), b'mvhd')
+        source.seek(start)
+        header = source.read(min(stop - start, 32))
+        if not header or header[0] not in (0, 1):
+            return 0
+        width = 8 if header[0] else 4
+        offset = 4 + 2 * width
+        if len(header) < offset + 4 + width:
+            return 0
+        scale = int.from_bytes(header[offset:offset+4], 'big')
+        ticks = int.from_bytes(header[offset+4:offset+4+width], 'big')
+        return ticks / scale if scale and ticks < (1 << (width * 8)) - 1 else 0
+
+
 class Application:
     def __init__(self, data_dir: Path | None = None):
         self.repo = Repository(data_dir or APP_ROOT / 'user_data')
@@ -47,6 +88,7 @@ class Application:
         self._thumbnail_lock = threading.BoundedSemaphore(2)
         self._thumbnail_cache_lock = threading.Lock()
         self._thumbnail_writes = 0
+        self._export_times: dict[str, tuple[str, float]] = {}
         self.components = ComponentManager(self.repo.root)
         self._component_revision = 0
 
@@ -134,7 +176,11 @@ class Application:
         for source in sources:
             local=source.get('local_path')
             source['has_subtitles']=bool(local and Path(local).with_suffix('.srt').is_file())
-        return {'sources':sources,'jobs':jobs,'exports':self.repo.exports(),'saved_export_ids':[s['original'][6:] for s in sources if s['kind']=='saved_short' and s.get('original','').startswith('saved:')]}
+        exports = self.repo.exports()
+        with self._thumbnail_cache_lock:
+            times = {row['id']: self._export_times[row['id']][1] for row in exports
+                     if row['id'] in self._export_times}
+        return {'sources':sources,'jobs':jobs,'exports':exports,'export_durations':times,'saved_export_ids':[s['original'][6:] for s in sources if s['kind']=='saved_short' and s.get('original','').startswith('saved:')]}
 
     def project_source_catalog(self, project: dict, default_source_id: str = '') -> dict:
         """Refresh exact source FPS/audio metadata for all media referenced by a project."""
@@ -600,6 +646,18 @@ def make_handler(app: Application):
             try:
                 st=video.stat()
                 key=hashlib.sha256(f'{ident}:{st.st_mtime_ns}:{st.st_size}:0.5'.encode()).hexdigest()[:24]
+                # Populate only on demand from the existing thumbnail worker, never on a UI poll.
+                with app._thumbnail_cache_lock:
+                    known = app._export_times.get(ident)
+                if not known or known[0] != key:
+                    try:
+                        seconds = _mp4_seconds(video, st.st_size)
+                    except (OSError, ValueError, OverflowError):
+                        seconds = 0
+                    with app._thumbnail_cache_lock:
+                        if ident not in app._export_times and len(app._export_times) >= 512:
+                            app._export_times.pop(next(iter(app._export_times)))
+                        app._export_times[ident] = (key, seconds)
                 cache=app.repo.root/'export_thumbnails';cache.mkdir(exist_ok=True)
                 target=cache/(key+'.jpg')
                 if not target.is_file():

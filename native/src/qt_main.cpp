@@ -107,6 +107,7 @@ class Backend final : public QObject {
     Q_PROPERTY(QVariantList jobs READ jobs NOTIFY stateChanged)
     Q_PROPERTY(QVariantList exports READ exports NOTIFY exportsChanged)
     Q_PROPERTY(QVariantList savedIds READ savedIds NOTIFY savedIdsChanged)
+    Q_PROPERTY(QVariantMap exportDurations READ exportDurations NOTIFY exportDurationsChanged)
     Q_PROPERTY(QVariantMap components READ components NOTIFY componentsChanged)
     Q_PROPERTY(QVariantMap dependencies READ dependencies NOTIFY componentsChanged)
     Q_PROPERTY(QVariantMap browserStatus READ browserStatus NOTIFY componentsChanged)
@@ -426,6 +427,7 @@ public:
     QVariantList jobs() const { return jobs_; }
     QVariantList exports() const { return exports_; }
     QVariantList savedIds() const { return savedIds_; }
+    QVariantMap exportDurations() const { return exportDurations_; }
     QVariantMap components() const { return components_; }
     Q_INVOKABLE void copyDiagnosticText(const QString &text){if(text.size()<=32768)QGuiApplication::clipboard()->setText(text);}
     QVariantMap dependencies() const { return dependencies_; }
@@ -581,6 +583,8 @@ public:
             const bool changed = !connected_ || s != sources_ || j != jobs_ || newExports || newPins;
             if(!connected_&&!busy_)setNotice("Движок подключён.");
             connected_ = true; sources_ = s; jobs_ = j; exports_ = e; savedIds_ = pinned;
+            const auto times = o.value("export_durations").toObject().toVariantMap();
+            if(times != exportDurations_) { exportDurations_ = times; emit exportDurationsChanged(); }
             if(newExports)emit exportsChanged();
             if(newPins)emit savedIdsChanged();
             if (changed) emit stateChanged();
@@ -762,6 +766,7 @@ signals:
     void stateChanged();
     void exportsChanged();
     void savedIdsChanged();
+    void exportDurationsChanged();
     void cleanupReply(bool applying, QVariantMap result, QString error);
     void settingsChanged();
     void productionPreferencesChanged();
@@ -885,6 +890,7 @@ private:
     QNetworkAccessManager net_;
     QTimer poll_, componentPoll_, livePoll_;
     QVariantList sources_, jobs_, exports_, savedIds_;
+    QVariantMap exportDurations_;
     QVariantMap components_,dependencies_,browserStatus_;
     QVariantList exportPresets_;QString presetSource_;quint64 presetGeneration_=0;
     QVariantMap waveforms_;QStringList waveformQueue_;QString waveformActive_;
