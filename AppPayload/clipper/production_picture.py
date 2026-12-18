@@ -54,14 +54,14 @@ def picture_graph(w,h,framing,opts,*,source_size=None,prefix=''):
         graph.extend([f'{base}split=2[picture_bg][picture_fg]',
             f'[picture_bg]{blur_background_filter(w,h)}[picture_blur]',
             f'[picture_fg]scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1{gray}[picture_main]',
-            f'[picture_blur][picture_main]overlay=(W-w)/2:(H-h)/2:shortest=1{mirror},setsar=1,format=yuv420p[v]'])
+            f'[picture_blur][picture_main]overlay=(W-w)/2:(H-h)/2:shortest=1{mirror},setsar=1,scale=iw:ih:out_range=tv,format=yuv420p[v]'])
     elif framing=='contain':
         # Same aspect: no extra background generation; no meaningful bands.
         graph.append(f'{base}scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2{gray},'
-                     f'pad={w}:{h}:(ow-iw)/2:(oh-ih)/2{mirror},setsar=1,format=yuv420p[v]')
+                     f'pad={w}:{h}:(ow-iw)/2:(oh-ih)/2{mirror},setsar=1,scale=iw:ih:out_range=tv,format=yuv420p[v]')
     elif framing=='crop':
         graph.append(f'{base}scale={w}:{h}:force_original_aspect_ratio=increase:force_divisible_by=2,'
-                     f'crop={w}:{h}{gray}{mirror},setsar=1,format=yuv420p[v]')
+                     f'crop={w}:{h}{gray}{mirror},setsar=1,scale=iw:ih:out_range=tv,format=yuv420p[v]')
     else:raise ValueError('Неизвестное кадрирование.')
     return ';'.join(graph)
 

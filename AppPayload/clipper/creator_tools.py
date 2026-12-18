@@ -385,6 +385,10 @@ def build_creator_render_command(input_file: str | Path, output_file: str | Path
         )
         current = "graytint"
 
+    if production_picture:
+        graph.append(f"[{current}]scale=iw:ih:out_range=tv,format=yuv420p[studio_range]")
+        current = "studio_range"
+
     if opts["subtitle_mode"] == "burn" and subtitles_file:
         filt=subtitle_filter(subtitles_file,width,height,opts["subtitle_style"],opts.get("subtitle_position","bottom"))
         graph.append(f"[{current}]{filt},setsar=1[v]")
