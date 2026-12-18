@@ -49,8 +49,13 @@ def scan_frames(video: Path, is_cancelled, interval_s: float = 3, progress=None,
            '-an','-vf',filters,*(['-fps_mode','passthrough'] if keyframes else []),
            '-f','rawvideo','-pix_fmt','gray','pipe:1']
     samples=[];previous=None;index=0;guard=None
-    try:import numpy as np
-    except ImportError:np=None
+    # Small (96 x 54) luma planes do not require starting a native math
+    # runtime on the scan thread. Reuse an already loaded NumPy, if ready.
+    import sys
+    np = sys.modules.get("numpy")
+    if np is not None and not all(hasattr(np, name) for name in
+                                  ("abs","frombuffer","uint8","int16","count_nonzero")):
+        np = None
     try:
         guard=launch(lambda:subprocess.Popen(cmd,stdout=subprocess.PIPE,
                       stderr=trace if trace is not None else subprocess.DEVNULL,

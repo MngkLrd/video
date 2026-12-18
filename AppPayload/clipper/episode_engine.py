@@ -407,4 +407,8 @@ def group_story_shorts(candidates, count, min_s, max_s, min_score, duration, tra
         if any(_overlap(p,q)>.05 or same_story(p,q) for p in parts for q in used):continue
         chosen.append(r);used.extend(parts)
         if len(chosen)>=count:break
+    # Prefer the ranked reels when they meet the request. A reel must not
+    # consume several independent, approved Shorts and leave the batch short.
+    if len(chosen) < min(count, len(singles)):
+        return singles[:count]
     return chosen
