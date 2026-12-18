@@ -128,6 +128,6 @@ ScrollView {
                 StudioButton {text:"×";enabled:root.editable;onClicked:root.removeKey(index)}
             }
         }
-        StudioButton {text:"Добавить приглушение 0,2 с";enabled:root.timeline.duration>.025;onClicked:root.timeline.addCensor()}
+        StudioButton {text:"Добавить приглушение 0,4 с";enabled:root.timeline.duration>.025;onClicked:root.timeline.addCensor()}
     }
 }

@@ -1134,6 +1134,13 @@ def make_handler(app: Application):
                     source=app.repo.get('sources',str(obj.get('source_id','')))
                     if not source:raise ValueError('Выберите исходное видео.')
                     return self._json({'ok':True,**preflight(obj,source,app.repo.settings['output_dir'])})
+                if path == '/api/history/preview':
+                    return self._json({'ok':True, **app.jobs.clean_history(obj.get('media'))})
+                if path == '/api/history/clear':
+                    digest = obj.get('fingerprint')
+                    if obj.get('confirmed') is not True or not isinstance(digest, str) or not digest:
+                        raise ValueError('Проверьте список и подтвердите очистку.')
+                    return self._json({'ok':True, **app.jobs.clean_history(obj.get('media'), digest)})
                 if path == '/api/production/jobs/delete':
                     if obj.get('confirmed') is not True:raise ValueError('Подтвердите удаление файлов работы.')
                     return self._json({'ok':True,**app.jobs.delete_production(str(obj.get('job_id','')))})

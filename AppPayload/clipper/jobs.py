@@ -174,6 +174,17 @@ class JobManager:
             token=threading.Event();self.events[ident]=token
             self.tasks.put((ident,token))
 
+    def clean_history(self, remove_media, fingerprint=None):
+        from .history_cleanup import cleanup
+        with self._state_lock:
+            if self.active_id:
+                raise ValueError('Дождитесь окончания обработки видео.')
+            result = cleanup(self.repo, remove_media, fingerprint)
+            if fingerprint is not None:
+                self.events.clear()
+                self._user_cancelled.clear()
+            return result
+
     def delete_production(self,ident):
         from .job_cleanup import delete_job_outputs
         with self._state_lock:

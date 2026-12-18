@@ -223,7 +223,7 @@ assert.deepEqual(cancelled, ["job2"]);
         compact = "".join(timeline.split())
         self.assertIn("readonlypropertyboolcensorLaneVisible:true", compact)
         self.assertIn('text:"Приглушение·"+root.censorRanges.length', compact)
-        self.assertIn('help:"Приглушитьисходныйзвукна0,2с·Ctrl+B"', compact)
+        self.assertIn('help:"Приглушитьисходныйзвукна0,4с·Ctrl+B"', compact)
 
     def test_composition_preview_stop_resets_playback_and_dsp(self):
         composition = (UI / "CompositionPreview.qml").read_text(encoding="utf-8")

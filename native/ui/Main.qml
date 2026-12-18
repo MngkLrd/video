@@ -147,6 +147,9 @@ ApplicationWindow {
     property real timelineRatio:.30
     property bool editorInspectorVisible: false
     property bool timelineExpanded: false
+    // Keep a full-height transcript beside the monitor and tracks on wide windows.
+    readonly property bool tallCaptions: width>=1280&&editorInspectorVisible&&inspectorMode===2&&!timelineExpanded&&!batchMode&&!welcome
+    readonly property real captionMargin: tallCaptions?inspectorFrame.width+14:0
     property int editorTool: 0
     property string mediaSearch: ""
     property int mediaTab:0
@@ -157,7 +160,7 @@ ApplicationWindow {
     property bool toolsCompact:width<1250
     readonly property var visibleJobs: productionJobs.filter(j=>productionFilter===0 || (productionFilter===1 ? ["queued","running"].includes(j.status) : j.status==="completed"))
     function chooseTool(i) {
-        editorTool=i;editorInspectorVisible=true;if(width<=1110)editorMediaVisible=false
+        editorTimeline.forceActiveFocus();editorTool=i;editorInspectorVisible=true;if(width<=1110)editorMediaVisible=false
         inspectorMode=i===2?1:i===5?2:0
     }
     function openTwitch() {
@@ -262,8 +265,25 @@ ApplicationWindow {
         ColumnLayout {Layout.fillWidth:true;spacing:2;StudioLabel{text:sectionTitle.heading;font.pixelSize:16;font.bold:true} Hint{text:sectionTitle.description;Layout.fillWidth:true}}
     }
     function sourceDuration(s){let n=Number(s.duration||0);return n>0?win.timecode(n*1000):"Длительность неизвестна"}
-    function editorKeysAllowed(){let item=win.activeFocusItem;return win.page===2&&!win.batchMode&&(!item||!(item instanceof TextInput)&&!(item instanceof TextEdit)&&!(item instanceof ComboBox)&&!(item instanceof SpinBox)&&(!(item instanceof AbstractButton)||!item.visualFocus)&&!(item instanceof Slider))}
-    function stepMonitor(dir){if(win.compositionMode){composition.stop();editorTimeline.cursor=Math.min(editorTimeline.duration,editorTimeline.frame(Math.max(0,editorTimeline.cursor+dir/editorTimeline.fpsValue)))}else sourceStep(dir)}
+    function editorKeysAllowed(){
+        let item=win.activeFocusItem
+        for(let owner=item;owner;owner=owner.parent)if(owner===Overlay.overlay)return false
+        return win.page===2&&!win.batchMode&&(!item||!(item instanceof TextInput)&&!(item instanceof TextEdit)&&!(item instanceof ComboBox)&&!(item instanceof SpinBox)&&(!(item instanceof AbstractButton)||!item.visualFocus)&&!(item instanceof Slider))}
+    function stepMonitor(dir){
+        reviewStop.stop()
+        if(!compositionMode){sourceStep(dir);return}
+        let t=editorTimeline
+        if(!t.duration)return
+        composition.stop()
+        let last=Math.max(0,Math.ceil(t.duration*t.fpsValue-.00001)-1)
+        let at=Math.round(t.cursor*t.fpsValue)
+        t.cursor=Math.max(0,Math.min(last,at+dir))/t.fpsValue
+    }
+    function playMonitor(){
+        reviewStop.stop()
+        if(compositionMode){backend.stopDsp();composition.toggle()}
+        else if(previewId){if(player.playbackState===MediaPlayer.PlayingState)player.pause();else player.play()}
+    }
     function markSource(edge){if(win.compositionMode||!win.previewId||!player.seekable)return;if(edge==="in")win.sourceIn=player.position/1000;else win.sourceOut=player.position/1000}
     function sourceStep(dir){if(!player.seekable)return;player.pause();let s=editorTimeline.source(win.previewId),fps=s&&Number(s.fps_num)>0?Number(s.fps_num)/Math.max(1,Number(s.fps_den)||1):30;player.position=Math.round(Math.max(0,Math.min(player.duration,player.position+dir*1000/fps)))}
     component ChoiceButton: Button {
@@ -418,13 +438,33 @@ ApplicationWindow {
     StudioDialog{id:exportInfo;title:"Сведения о результате";modal:true;standardButtons:Dialog.Ok;ColumnLayout{width:420;StudioLabel{Layout.fillWidth:true;font.bold:true;wrapMode:Text.WordWrap;text:win.libraryMenuExport.title||win.libraryMenuExport.name||""}Hint{Layout.fillWidth:true;text:win.resultMeta(win.libraryMenuExport)}TextArea{Layout.fillWidth:true;readOnly:true;selectByMouse:true;wrapMode:TextEdit.WrapAnywhere;text:win.libraryMenuExport.path||"Путь недоступен"}}}
     FileDialog{id:exportFileDialog;title:"Сохранить готовое видео";fileMode:FileDialog.SaveFile;nameFilters:["Видео MP4 (*.mp4)","Все файлы (*)"];defaultSuffix:"mp4";onAccepted:{if(win.exportTargetId)backend.copyExport(win.exportTargetId,selectedFile);win.exportTargetId=""}onRejected:win.exportTargetId=""}
     ProductionPlan {id:planDialog}
-    StudioDialog{id:keysDialog;title:"Горячие клавиши";modal:true;standardButtons:Dialog.Ok;StudioLabel{width:350;wrapMode:Text.WordWrap;text:"Ctrl+O — открыть видео\nCtrl+G — перейти ко времени\nI и O — начало и конец\nShift+Delete — убрать выделенный фрагмент\nCtrl+K — разделить клип\nCtrl+E — сохранить видео\nCtrl+S — сохранить проект\nCtrl+Z / Ctrl+Y — отмена / повтор\nCtrl+D — дублировать выделение\nCtrl+C / Ctrl+X / Ctrl+V — копировать / вырезать / вставить клипы\nCtrl+A — выделить все клипы\nCtrl+клик — добавить / снять выделение\nShift+клик — диапазон на дорожке\nDelete — удалить выделение\nCtrl+B — добавить цензуру 0,2 с\nEsc — снять выделение\nAlt+Left / Alt+Right — навигация\n← / → — кадр\nI / O — границы исходника\nПробел — воспроизведение\nCtrl+колесо — масштаб шкалы"}}
+    StudioDialog{id:keysDialog;title:"Горячие клавиши";modal:true;standardButtons:Dialog.Ok;StudioLabel{width:350;wrapMode:Text.WordWrap;text:"Ctrl+O — открыть видео\nCtrl+G — перейти ко времени\nI и O — начало и конец\nShift+Delete — убрать выделенный фрагмент\nCtrl+K — разделить клип\nCtrl+E — сохранить видео\nCtrl+S — сохранить проект\nCtrl+Z / Ctrl+Y — отмена / повтор\nCtrl+D — дублировать выделение\nCtrl+C / Ctrl+X / Ctrl+V — копировать / вырезать / вставить клипы\nCtrl+A — выделить все клипы\nCtrl+клик — добавить / снять выделение\nShift+клик — диапазон на дорожке\nDelete — удалить выделение\nCtrl+B — приглушить 0,4 с\nEsc — снять выделение\nAlt+Left / Alt+Right — навигация\n← / → или J / L — кадр\nI / O — границы исходника\nПробел или K — воспроизведение и пауза\nCtrl+колесо — масштаб шкалы"}}
     Shortcut{sequence:"Ctrl+O";enabled:backend.connected&&!backend.busy;onActivated:win.page===2?editorTimeline.openImport():fileDialog.open()}
-    Shortcut{sequence:"Left";enabled:win.editorKeysAllowed();onActivated:win.stepMonitor(-1)}
-    Shortcut{sequence:"Right";enabled:win.editorKeysAllowed();onActivated:win.stepMonitor(1)}
+    Shortcut{sequences:["Left","J"];enabled:win.editorKeysAllowed();onActivated:win.stepMonitor(-1)}
+    Shortcut{sequences:["Right","L"];enabled:win.editorKeysAllowed();onActivated:win.stepMonitor(1)}
     Shortcut{sequence:"I";enabled:win.editorKeysAllowed();onActivated:win.compositionMode?editorTimeline.markPoint(true,editorTimeline.cursor):win.markSource("in")}
     Shortcut{sequence:"O";enabled:win.editorKeysAllowed();onActivated:win.compositionMode?editorTimeline.markPoint(false,editorTimeline.cursor):win.markSource("out")}
-    Shortcut{sequence:"Space";enabled:win.editorKeysAllowed();onActivated:{if(win.compositionMode){reviewStop.stop();backend.stopDsp();composition.toggle()}else if(win.previewId){if(player.playbackState===MediaPlayer.PlayingState)player.pause();else player.play()}}}
+    Shortcut{sequences:["Space","K"];autoRepeat:false;enabled:win.editorKeysAllowed();onActivated:win.playMonitor()}
+    component CleanupButton: StudioButton {
+        text:"Очистить всё…";glyph:""
+        help:"Проверить старые задачи, видео и журналы перед удалением"
+        enabled:backend.connected&&!backend.busy&&!backend.recording&&!editorTimeline.exportToken&&!editorTimeline.speechToken
+        onClicked:historyDialog.start()
+    }
+    HistoryDialog{
+        id:historyDialog
+        onCleaned:{
+            win.queueJobId=""
+            win.collapsedProduction={}
+            win.deleteJobId=""
+            win.libraryMenuExport={}
+            editorTimeline.finishedJob=""
+            if(media){
+                win.selectedShorts=[]
+                if(win.previewExport){player.stop();win.previewId="";win.previewExport=false}
+            }
+        }
+    }
     StudioDialog{id:deleteJobDialog;title:"Удалить работу и её файлы?";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel;onAccepted:backend.deleteProduction(win.deleteJobId);StudioLabel{width:350;wrapMode:Text.WordWrap;text:"Будут удалены результаты этой работы. Закреплённые Shorts сохраняются в общей медиатеке."}}
     StudioDialog {
         id:productionStyle;title:"Оформление Shorts";modal:true;standardButtons:Dialog.Ok|Dialog.Cancel
@@ -796,7 +836,11 @@ ApplicationWindow {
                         Rectangle{Layout.fillWidth:true;implicitHeight:145;visible:win.visibleJobs.length===0;color:backend.lightTheme?"#e8edf4":"#232833";border.color:win.borderColor;radius:6
                             ColumnLayout{anchors.centerIn:parent;width:parent.width-24;StudioLabel{Layout.alignment:Qt.AlignHCenter;text:"▶";font.pixelSize:24;color:win.accent}StudioLabel{Layout.alignment:Qt.AlignHCenter;text:win.productionFilter===1?"Нет активных задач":win.productionFilter===2?"Пока нет готовых видео":"Здесь будут готовые видео";font.bold:true}Hint{Layout.fillWidth:true;horizontalAlignment:Text.AlignHCenter;text:"Запустите новую нарезку или откройте медиатеку."}}}
                         ListView{Layout.fillWidth:true;Layout.fillHeight:true;clip:true;spacing:8;model:win.visibleJobs;visible:win.visibleJobs.length>0;delegate:ProductionJobCard{width:ListView.view.width}}
-                        ActionButton{Layout.fillWidth:true;text:"Все экспортированные файлы в медиатеке";glyph:"folder";onClicked:win.navigate(1)}
+                        RowLayout{
+                            Layout.fillWidth:true
+                            ActionButton{Layout.fillWidth:true;text:parent.width>530?"Все экспортированные файлы в медиатеке":"Результаты";glyph:"folder";onClicked:win.navigate(1)}
+                            CleanupButton{objectName:"clearProduction"}
+                        }
                         Item{Layout.fillHeight:true;visible:win.visibleJobs.length===0}
                     }
                 }
@@ -810,6 +854,7 @@ ApplicationWindow {
                 RowLayout {
                     Heading { text: "Медиатека" }
                     Item { Layout.fillWidth: true }
+                    CleanupButton{objectName:"clearLibrary"}
                     ActionButton{text:"Добавить Twitch VOD";onClicked:{win.analysisTool=0;win.navigate(7)}}
                     ActionButton { text: "Импорт видео"; primary: true; enabled: backend.connected && !backend.busy; onClicked: fileDialog.open() }
                 }
@@ -860,10 +905,12 @@ ApplicationWindow {
                             }
                             RowLayout{Layout.fillWidth:true;StudioField{Layout.fillWidth:true;placeholderText:"Найти результат";text:win.exportSearch;onTextEdited:win.exportSearch=text}StudioCombo{model:["Все","Shorts","Видео","Сохранённые"];currentIndex:win.exportFilter;onActivated:win.exportFilter=currentIndex}}
                             Hint{Layout.fillWidth:true;visible:win.filteredExports.length===0;text:backend.exports.length?"Нет результатов по фильтру":"Экспортированные видео появятся здесь."}
-                            ListView {
-                                Layout.fillWidth: true; Layout.fillHeight: true
-                                model: win.filteredExports; clip: true; spacing: 6
-                                delegate:ExportCard{width:ListView.view.width}
+                            StableList {
+                                id:exportList;objectName:"exportList"
+                                Layout.fillWidth:true;Layout.fillHeight:true
+                                rows:win.filteredExports;query:win.exportFilter+"|"+win.exportSearch.trim()
+                                rowHeight:136;spacing:6
+                                delegate:ExportCard{width:exportList.cardWidth}
                             }
                         }
                     }
@@ -933,6 +980,7 @@ ApplicationWindow {
                     ActionButton{visible:win.width>1040;text:win.timelineExpanded?"Свернуть шкалу":"Развернуть шкалу";glyph:"maximize";onClicked:win.timelineExpanded=!win.timelineExpanded}
                 }
                 RowLayout {
+                    id:monitorBar
                     Layout.fillWidth:true; Layout.fillHeight:true; Layout.minimumHeight:95;visible:!win.timelineExpanded&&!win.batchMode
                     spacing:8
                     Rectangle {
@@ -991,41 +1039,50 @@ ApplicationWindow {
                         visible:win.editorInspectorVisible;Layout.preferredWidth:5;Layout.fillHeight:true;color:resizeRight.containsMouse?(Theme.color("accent",backend.lightTheme)):(Theme.color("border",backend.lightTheme));radius:2
                         MouseArea{id:resizeRight;anchors.fill:parent;hoverEnabled:true;cursorShape:Qt.SplitHCursor;property real origin:0;property real initial:0;onPressed:mouse=>{origin=mapToItem(win.contentItem,mouse.x,mouse.y).x;initial=win.inspectorWidth}onPositionChanged:mouse=>{if(pressed)win.inspectorWidth=Math.max(230,Math.min(win.width*.35,initial+origin-mapToItem(win.contentItem,mouse.x,mouse.y).x))}}
                     }
-                    Rectangle {
-                        visible:win.editorInspectorVisible;Layout.preferredWidth:Math.min(win.inspectorWidth,win.width*.35);Layout.minimumWidth:230; Layout.fillHeight:true
-                        color:win.panel;radius:10;border.color:win.borderColor
-                        ColumnLayout {
-                            anchors.fill:parent;anchors.margins:4;spacing:4
-                            RowLayout {
-                                Layout.fillWidth:true
-                                StudioLabel{text:win.inspectorMode===1?"Аудиомикшер":win.inspectorMode===2?"Субтитры":"Параметры клипа";font.bold:true;Layout.fillWidth:true}
-                            }
-                            StackLayout {
-                                Layout.fillWidth:true;Layout.fillHeight:true;currentIndex:win.inspectorMode
-                                ColumnLayout{
-                                    spacing:7
-                                    ColumnLayout{visible:win.editorTool===0&&!win.compositionMode;Layout.fillWidth:true;spacing:5
-                                        Hint{text:"Границы фрагмента";Layout.fillWidth:true}
-                                        RowLayout{Layout.fillWidth:true;ActionButton{text:"Начало по курсору";Layout.fillWidth:true;enabled:!!win.previewId;onClicked:win.sourceIn=player.position/1000}ActionButton{text:"Конец";enabled:!!win.previewId;onClicked:win.sourceOut=player.position/1000}}
-                                        RowLayout{Layout.fillWidth:true;StudioField {id:trimIn;Layout.fillWidth:true;text:win.sourceIn.toFixed(2);validator:DoubleValidator{bottom:0;top:14400;decimals:3;locale:"C"}
- onEditingFinished:if(acceptableInput)win.sourceIn=Number(text)}StudioField {id:trimOut;Layout.fillWidth:true;text:win.sourceOut.toFixed(2);validator:DoubleValidator{bottom:0;top:14400;decimals:3;locale:"C"}
- onEditingFinished:if(acceptableInput)win.sourceOut=Number(text)}}
-                                        ActionButton{Layout.fillWidth:true;primary:true;text:"Добавить отрезок";enabled:!!win.previewId&&!win.previewExport&&win.sourceOut>win.sourceIn;onClicked:editorTimeline.addSegment(editorTimeline.source(win.previewId),win.sourceIn,win.sourceOut)}
-                                    }
-                                    ClipInspector {Layout.fillWidth:true;Layout.fillHeight:true;timeline:editorTimeline;section:win.editorTool===3?2:win.editorTool===4?1:0}
+                    Item {
+                        id:inspectorFrame
+                        visible:win.editorInspectorVisible
+                        Layout.preferredWidth:Math.min(win.inspectorWidth,win.tallCaptions?win.width-980:win.width*.35)
+                        Layout.minimumWidth:230;Layout.fillHeight:true
+                        Rectangle {
+                            width:parent.width
+                            height:win.tallCaptions?editorTimeline.y+editorTimeline.height-monitorBar.y:parent.height
+                            color:win.panel;radius:10;border.color:win.borderColor
+                            ColumnLayout {
+                                anchors.fill:parent;anchors.margins:4;spacing:4
+                                RowLayout {
+                                    Layout.fillWidth:true
+                                    visible:win.inspectorMode!==2
+                                    StudioLabel{text:win.inspectorMode===1?"Аудиомикшер":win.inspectorMode===2?"Субтитры":"Параметры клипа";font.bold:true;Layout.fillWidth:true}
                                 }
-                                AudioStudio {timeline:editorTimeline;monitorPlaying:win.compositionMode&&composition.playing;onToggleMonitor:{player.pause();backend.stopDsp();win.compositionMode=true;composition.toggle()}}
-                                CaptionStudio {timeline:editorTimeline}
+                                StackLayout {
+                                    Layout.fillWidth:true;Layout.fillHeight:true;currentIndex:win.inspectorMode
+                                    ColumnLayout{
+                                        spacing:7
+                                        ColumnLayout{visible:win.editorTool===0&&!win.compositionMode;Layout.fillWidth:true;spacing:5
+                                            Hint{text:"Границы фрагмента";Layout.fillWidth:true}
+                                            RowLayout{Layout.fillWidth:true;ActionButton{text:"Начало по курсору";Layout.fillWidth:true;enabled:!!win.previewId;onClicked:win.sourceIn=player.position/1000}ActionButton{text:"Конец";enabled:!!win.previewId;onClicked:win.sourceOut=player.position/1000}}
+                                            RowLayout{Layout.fillWidth:true;StudioField {id:trimIn;Layout.fillWidth:true;text:win.sourceIn.toFixed(2);validator:DoubleValidator{bottom:0;top:14400;decimals:3;locale:"C"}
+     onEditingFinished:if(acceptableInput)win.sourceIn=Number(text)}StudioField {id:trimOut;Layout.fillWidth:true;text:win.sourceOut.toFixed(2);validator:DoubleValidator{bottom:0;top:14400;decimals:3;locale:"C"}
+     onEditingFinished:if(acceptableInput)win.sourceOut=Number(text)}}
+                                            ActionButton{Layout.fillWidth:true;primary:true;text:"Добавить отрезок";enabled:!!win.previewId&&!win.previewExport&&win.sourceOut>win.sourceIn;onClicked:editorTimeline.addSegment(editorTimeline.source(win.previewId),win.sourceIn,win.sourceOut)}
+                                        }
+                                        ClipInspector {Layout.fillWidth:true;Layout.fillHeight:true;timeline:editorTimeline;section:win.editorTool===3?2:win.editorTool===4?1:0}
+                                    }
+                                    AudioStudio {timeline:editorTimeline;monitorPlaying:win.compositionMode&&composition.playing;onToggleMonitor:{player.pause();backend.stopDsp();win.compositionMode=true;composition.toggle()}}
+                                    CaptionStudio {id:captionPanel;timeline:editorTimeline}
+                                }
                             }
                         }
                     }
                 }
                 RowLayout {
+                    Layout.rightMargin:win.captionMargin
                     visible:!win.compositionMode&&!win.batchMode
                     ActionButton { text: player.playbackState === MediaPlayer.PlayingState ? "Пауза" : "Воспроизвести"; enabled: !!win.previewId; onClicked: player.playbackState === MediaPlayer.PlayingState ? player.pause() : player.play() }
                     ActionButton{text:"−1 кадр";help:"Предыдущий кадр (приблизительный seek)";enabled:player.seekable;onClicked:win.sourceStep(-1)}
                     StudioLabel { text: win.timecode(player.position) }
-                    Slider { Layout.fillWidth: true; from: 0; to: Math.max(1, player.duration); value: player.position; enabled: player.seekable; onMoved: player.position = value }
+                    Slider { focusPolicy:Qt.TabFocus;Layout.fillWidth: true; from: 0; to: Math.max(1, player.duration); value: player.position; enabled: player.seekable; onMoved: player.position = value }
                     StudioLabel { text: win.timecode(player.duration) }
                     ActionButton{text:"+1 кадр";help:"Следующий кадр (приблизительный seek)";enabled:player.seekable;onClicked:win.sourceStep(1)}
                     StudioCombo{model:["0.5×","1×","1.5×","2×"];currentIndex:1;onActivated:player.playbackRate=[.5,1,1.5,2][currentIndex]}
@@ -1033,9 +1090,10 @@ ApplicationWindow {
                     Slider { Layout.preferredWidth: 80; from: 0; to: 1; value: audio.volume; onMoved: audio.volume = value }
                 }
                 RowLayout {
+                    Layout.rightMargin:win.captionMargin
                     visible:win.compositionMode&&!win.batchMode; Layout.fillWidth:true
-                    ActionButton { objectName:"playProject"; text:composition.playing?"Пауза":"Воспроизвести"; enabled:editorTimeline.duration>0; onClicked:{reviewStop.stop();backend.stopDsp();composition.toggle()} }
-                    ActionButton{text:"−1 кадр";enabled:editorTimeline.duration>0;onClicked:{composition.stop();editorTimeline.cursor=editorTimeline.frame(Math.max(0,editorTimeline.cursor-1/editorTimeline.fpsValue))}}
+                    ActionButton { objectName:"playProject"; text:composition.playing?"Пауза  [Пробел]":"Воспроизвести  [Пробел]";help:"Воспроизведение и пауза · Пробел или K";enabled:editorTimeline.duration>0;onClicked:{editorTimeline.forceActiveFocus();win.playMonitor()} }
+                    ActionButton{text:"← 1 кадр";help:"Предыдущий кадр · ← или J";enabled:editorTimeline.duration>0;onClicked:{editorTimeline.forceActiveFocus();win.stepMonitor(-1)}}
                     StudioField{
                         id:positionField;objectName:"goTime";Layout.preferredWidth:108;selectByMouse:true;font.family:"Consolas"
                         Accessible.name:"Перейти ко времени, Ctrl+G"
@@ -1048,17 +1106,19 @@ ApplicationWindow {
                         Keys.onEscapePressed:editorTimeline.forceActiveFocus()
                         Shortcut{sequence:"Ctrl+G";enabled:win.page===2&&win.compositionMode&&!win.batchMode&&positionField.visible;onActivated:{positionField.forceActiveFocus();positionField.selectAll()}}
                     }
-                    ActionButton{text:"+1 кадр";enabled:editorTimeline.duration>0;onClicked:{composition.stop();editorTimeline.cursor=Math.min(editorTimeline.duration,editorTimeline.frame(editorTimeline.cursor+1/editorTimeline.fpsValue))}}
-                    Slider { Layout.fillWidth:true; from:0; to:Math.max(1,editorTimeline.duration); value:editorTimeline.cursor; onMoved:{composition.stop();editorTimeline.cursor=editorTimeline.frame(value)} }
+                    ActionButton{text:"1 кадр →";help:"Следующий кадр · → или L";enabled:editorTimeline.duration>0;onClicked:{editorTimeline.forceActiveFocus();win.stepMonitor(1)}}
+                    Slider { objectName:"scrubProject";focusPolicy:Qt.TabFocus;onPressedChanged:if(!pressed&&visible)editorTimeline.forceActiveFocus();Layout.fillWidth:true; from:0; to:Math.max(1,editorTimeline.duration); value:editorTimeline.cursor; onMoved:{composition.stop();editorTimeline.cursor=editorTimeline.frame(value)} }
                     StudioLabel{text:EditRange.stamp(editorTimeline.duration);font.family:"Consolas"}
                     Hint{visible:win.width>1130;text:editorTimeline.projectFps+" FPS"}
                 }
-                Hint { Layout.fillWidth: true; color: (Theme.color("warning",backend.lightTheme)); visible: !win.batchMode && !win.compositionMode && player.error !== MediaPlayer.NoError; text: player.errorString }
+                Hint { Layout.fillWidth: true; Layout.rightMargin:win.captionMargin; color: (Theme.color("warning",backend.lightTheme)); visible: !win.batchMode && !win.compositionMode && player.error !== MediaPlayer.NoError; text: player.errorString }
                 Rectangle{
+                    Layout.rightMargin:win.captionMargin
                     visible:!win.batchMode&&!win.timelineExpanded;Layout.fillWidth:true;Layout.preferredHeight:6;color:resizeTimeline.containsMouse?(Theme.color("accent",backend.lightTheme)):(Theme.color("border",backend.lightTheme));radius:2
                     MouseArea{id:resizeTimeline;anchors.fill:parent;hoverEnabled:true;cursorShape:Qt.SplitVCursor;property real origin:0;property real initial:0;onPressed:mouse=>{origin=mapToItem(win.contentItem,mouse.x,mouse.y).y;initial=win.timelineRatio}onPositionChanged:mouse=>{if(pressed)win.timelineRatio=Math.max(.22,Math.min(.62,initial+(origin-mapToItem(win.contentItem,mouse.x,mouse.y).y)/win.height))}}
                 }
                 Timeline {
+                    Layout.rightMargin:win.captionMargin
                     keyboardAllowed:win.editorKeysAllowed()
                     id: editorTimeline
                     visualActive:win.page===2&&!win.batchMode
@@ -1107,6 +1167,7 @@ ApplicationWindow {
                 RowLayout {
                     Heading { text: "Очередь задач" }
                     Item { Layout.fillWidth: true }
+                    CleanupButton{objectName:"clearQueue"}
                     ActionButton { text: "Обновить"; onClicked: backend.refresh() }
                 }
                 ListView {
@@ -1236,7 +1297,7 @@ ApplicationWindow {
     }
     footer: Rectangle {
         height: 26; color: Theme.color("surface",backend.lightTheme)
-        Hint { anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 18; text:win.page===2&&!win.batchMode&&editorTimeline.finishedJob&&backend.notice==="Экспорт поставлен в очередь."?"Видео готово":backend.notice; width: parent.width - 160; elide: Text.ElideRight; wrapMode: Text.NoWrap }
-        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"1.0.11"}
+        Hint { anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 18; text:!editorTimeline.exportToken&&editorTimeline.finishedJob&&backend.notice==="Экспорт поставлен в очередь."?"Видео готово":backend.notice; width: parent.width - 160; elide: Text.ElideRight; wrapMode: Text.NoWrap }
+        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"1.0.11 · R2"}
     }
 }

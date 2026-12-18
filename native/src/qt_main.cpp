@@ -105,8 +105,8 @@ class Backend final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVariantList sources READ sources NOTIFY stateChanged)
     Q_PROPERTY(QVariantList jobs READ jobs NOTIFY stateChanged)
-    Q_PROPERTY(QVariantList exports READ exports NOTIFY stateChanged)
-    Q_PROPERTY(QVariantList savedIds READ savedIds NOTIFY stateChanged)
+    Q_PROPERTY(QVariantList exports READ exports NOTIFY exportsChanged)
+    Q_PROPERTY(QVariantList savedIds READ savedIds NOTIFY savedIdsChanged)
     Q_PROPERTY(QVariantMap components READ components NOTIFY componentsChanged)
     Q_PROPERTY(QVariantMap dependencies READ dependencies NOTIFY componentsChanged)
     Q_PROPERTY(QVariantMap browserStatus READ browserStatus NOTIFY componentsChanged)
@@ -523,6 +523,31 @@ public:
         if(!connected_||!validId(source))return;
         request("/api/highlights?source_id="+source,{},false,[this,source](const QJsonObject&o,const QString&e){if(source!=momentsSource_)return;if(!e.isEmpty()){setNotice(e);return;}moments_=o.value("highlights").toArray().toVariantList();emit momentsChanged();});
     }
+    Q_INVOKABLE void cleanupHistory(bool media, const QString &fingerprint) {
+        const bool applying = !fingerprint.isEmpty();
+        if (busy_ || !connected_) {
+            emit cleanupReply(applying, {}, "Дождитесь подключения к движку и повторите.");
+            return;
+        }
+        busy_ = true;
+        emit busyChanged();
+        QJsonObject body{{"media", media}};
+        if (applying) {
+            body.insert("confirmed", true);
+            body.insert("fingerprint", fingerprint);
+        }
+        request(applying ? "/api/history/clear" : "/api/history/preview", body, true,
+                [this, applying](const QJsonObject &o, const QString &error) {
+            busy_ = false;
+            emit busyChanged();
+            if (applying && error.isEmpty()) {
+                setNotice(QString("Очистка завершена. Работ удалено %1, файлов %2.")
+                          .arg(o.value("jobs").toInt()).arg(o.value("removed").toInt()));
+                refresh();
+            }
+            emit cleanupReply(applying, o.toVariantMap(), error);
+        });
+    }
     Q_INVOKABLE void deleteProduction(const QString &id){if(validId(id))mutate("/api/production/jobs/delete",{{"job_id",id},{"confirmed",true}});}
     bool connected() const { return connected_; }
     bool busy() const { return busy_; }
@@ -552,9 +577,12 @@ public:
             const auto j = o.value("jobs").toArray().toVariantList();
             const auto e = o.value("exports").toArray().toVariantList();
             const auto pinned = o.value("saved_export_ids").toArray().toVariantList();
-            const bool changed = !connected_ || s != sources_ || j != jobs_ || e != exports_ || pinned != savedIds_;
+            const bool newExports = e != exports_, newPins = pinned != savedIds_;
+            const bool changed = !connected_ || s != sources_ || j != jobs_ || newExports || newPins;
             if(!connected_&&!busy_)setNotice("Движок подключён.");
             connected_ = true; sources_ = s; jobs_ = j; exports_ = e; savedIds_ = pinned;
+            if(newExports)emit exportsChanged();
+            if(newPins)emit savedIdsChanged();
             if (changed) emit stateChanged();
         });
     }
@@ -732,6 +760,9 @@ public:
     Q_INVOKABLE QString localFolder(const QUrl &url) const { return url.isLocalFile() ? url.toLocalFile() : QString(); }
 signals:
     void stateChanged();
+    void exportsChanged();
+    void savedIdsChanged();
+    void cleanupReply(bool applying, QVariantMap result, QString error);
     void settingsChanged();
     void productionPreferencesChanged();
     void uiPreferencesChanged();

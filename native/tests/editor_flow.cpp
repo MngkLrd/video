@@ -152,6 +152,157 @@ struct EditorFlow {
         drag(3,3,true,"14-escape");
         expect(eval("tracks[0].clips[0].source_in===0 && tracks[1].clips[0].timeline_start===0").toBool(),"Esc aborted drag");
     }
+    QQuickItem *visual(QQuickItem *parent,const QString &name){
+        if(!parent->isVisible())return nullptr;
+        if(parent->objectName()==name)return parent;
+        for(auto *child:parent->childItems())if(auto *hit=visual(child,name))return hit;
+        return nullptr;
+    }
+    void checkPanels(){
+        expect(backend->property("exports").toList().size()==32,"isolated result list");
+        window->resize(1360,820);
+        window->setProperty("editorInspectorVisible",true);
+        window->setProperty("editorTool",5);
+        window->setProperty("inspectorMode",2);
+        window->setProperty("editorMediaVisible",false);
+        eval("subtitles={cues:Array.from({length:80},(_,i)=>({start:i*.35,end:i*.35+.3,text:'Реплика '+(i+1)+' про игру на стриме'}))};captionAnchor=timingSignature();forceActiveFocus()");
+        QTest::qWait(550);
+        auto cues=item("cueList");
+        expect(cues->height()>410,"full-height captions on wide window");
+        auto thumb=item("cueListScroll");
+        const auto top=thumb->mapToScene(QPointF(thumb->width()/2,10)).toPoint();
+        QTest::mousePress(window,Qt::LeftButton,Qt::NoModifier,top);
+        for(int i=1;i<=12;++i)QTest::mouseMove(window,top+QPoint(0,int(thumb->height()*.85*i/12)),18);
+        QTest::mouseRelease(window,Qt::LeftButton,Qt::NoModifier,top+QPoint(0,int(thumb->height()*.85)));
+        QTest::qWait(250);
+        expect(cues->property("contentY").toDouble()>1600,"draggable subtitle scrollbar");
+        cues->setProperty("contentY",60*52+9);
+        QTest::qWait(500);
+        const double y=cues->property("contentY").toDouble();
+        expect(y>3000,"scroll to end of cue list");
+        auto edit=visual(window->contentItem(),"editCue61");
+        expect(edit,"edit visible cue");
+        QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,edit->mapToScene(edit->boundingRect().center()).toPoint());
+        QTest::qWait(400);
+        auto text=item("cueText");
+        text->forceActiveFocus();
+        key(Qt::Key_End);
+        auto pos=timeline->property("cursor").toDouble();
+        key(Qt::Key_Space);key(Qt::Key_Left);key(Qt::Key_Right);
+        expect(timeline->property("cursor").toDouble()==pos&&text->property("text").toString().endsWith(" "),"typing does not seek or play");
+        text->setProperty("text",QString("Изменённая реплика 62"));
+        QMetaObject::invokeMethod(window->findChild<QObject*>("editCueDialog"),"accept");
+        QTest::qWait(520);
+        expect(eval("subtitles.cues[61].text==='Изменённая реплика 62'").toBool(),"cue text saved");
+        expect(qAbs(cues->property("contentY").toDouble()-y)<1,"cue offset after edit");
+        QTest::mouseMove(window,QPoint(190,290));QTest::qWait(450);
+        image("20-cues");
+        auto lower=visual(window->contentItem(),"editCue69");
+        expect(lower,"lower caption in extended panel");
+        QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,lower->mapToScene(lower->boundingRect().center()).toPoint());
+        QTest::qWait(300);
+        auto cueDialog=window->findChild<QObject*>("editCueDialog");
+        expect(cueDialog->property("visible").toBool(),"lower caption accepts clicks");
+        QMetaObject::invokeMethod(cueDialog,"reject");
+        QTest::qWait(280);
+        cues->setProperty("contentY",cues->property("contentHeight").toDouble()-cues->height());
+        QTest::qWait(320);
+        double bottom=cues->property("contentY").toDouble();
+        eval("setCue(79,{start:27.65,end:27.95,text:'Последняя реплика'})");
+        QTest::qWait(360);
+        expect(qAbs(cues->property("contentY").toDouble()-bottom)<1,"last cue stays visible");
+        window->resize(960,640);QTest::qWait(550);
+        click("switchTheme");QTest::mouseMove(window,QPoint(190,290));QTest::qWait(450);image("26-small");
+        item("captionStudio")->setProperty("section",1);image("27-speech");
+        item("captionStudio")->setProperty("section",2);image("28-style");
+        item("captionStudio")->setProperty("section",0);
+        click("switchTheme");window->resize(1360,820);QTest::qWait(500);
+        eval("forceActiveFocus()");
+        key(Qt::Key_Right);
+        expect(qAbs(timeline->property("cursor").toDouble()-pos-1./30)<.001,"right one frame");
+        key(Qt::Key_Left);
+        expect(qAbs(timeline->property("cursor").toDouble()-pos)<.001,"left one frame");
+        click("scrubProject");
+        key(Qt::Key_Space);QTest::qWait(540);
+        expect(item("playProject")->property("text").toString().startsWith("Пауза"),"space after scrub");
+        key(Qt::Key_Space);
+        expect(!item("playProject")->property("text").toString().startsWith("Пауза"),"space pauses");
+        key(Qt::Key_B,Qt::ControlModifier);
+        expect(eval("censorRanges.length===1&&Math.abs(censorRanges[0].end-censorRanges[0].start-.4)<.001").toBool(),"400 ms mute");
+        eval("censorRanges=Array.from({length:40},(_,i)=>({start:i*.6,end:i*.6+.4}));censorAnchor=timingSignature()");
+        item("captionStudio")->setProperty("section",3);
+        QTest::qWait(300);
+        auto ranges=item("muteList");
+        ranges->setProperty("contentY",28*52+7);
+        QTest::qWait(250);
+        eval("editCensor(33,{start:19.8,end:20.1})");
+        QTest::qWait(380);
+        expect(qAbs(ranges->property("contentY").toDouble()-(28*52+7))<1,"mute list remains at interval");
+        image("21-mutes");
+        eval("clearCaptions();clearCensor();focusProject()");
+        window->setProperty("page",1);
+        QTest::qWait(600);
+        auto results=item("exportList");
+        results->setProperty("contentY",20*142+13);
+        QTest::qWait(350);
+        double before=results->property("contentY").toDouble();
+        expect(before>2700,"scroll to older shorts");
+        image("22-results");
+        window->setProperty("page",2);
+        QTest::qWait(400);
+        click("saveVideo");click("startRender");
+        expect(until([&]{return !timeline->property("exportJob").toString().isEmpty();},12000),"render submitted");
+        expect(until([&]{return timeline->property("exportToken").toString().isEmpty();},82000),"render completed");
+        expect(backend->property("exports").toList().size()==33,"new export inserted");
+        window->setProperty("page",1);
+        QTest::qWait(800);
+        qInfo()<<"Scroll offsets"<<before<<results->property("contentY");
+        expect(qAbs(results->property("contentY").toDouble()-before-142)<1,"anchor preserved after export");
+        image("23-after");
+        window->setProperty("page",0);
+        QTest::qWait(500);
+        image("24-production");
+        click("clearProduction");
+        auto dialog=window->findChild<QObject*>("clearDialog");
+        expect(dialog&&until([&]{return !dialog->property("pending").toBool();},16000),"cleanup preview");
+        qInfo()<<"Preview error"<<dialog->property("problem");
+        image("25-preview");
+        expect(visual(window->contentItem(),"applyCleanup"),"explicit confirmation");
+        click("removeMedia");
+        expect(until([&]{return !dialog->property("pending").toBool();},16000)&&!dialog->property("media").toBool(),"history-only preview");
+        image("29-history");
+        click("cancelCleanup");
+        QTest::qWait(450);
+        expect(backend->property("exports").toList().size()==33,"cancel leaves all rows");
+        // Only the synthetic fixture, with an explicit marker, may be cleared.
+        if (QFileInfo::exists(data.filePath("panel-fixture-only.flag"))) {
+            click("clearProduction");
+            expect(until([&]{return !dialog->property("pending").toBool();},16000),"reopened preview");
+            auto previewPaths = dialog->property("paths");
+            if(previewPaths.metaType().id()==qMetaTypeId<QJSValue>())
+                previewPaths=previewPaths.value<QJSValue>().toVariant();
+            const auto paths = previewPaths.toList();
+            const auto base = data.canonicalPath()+"/";
+            bool isolated = !data.canonicalPath().isEmpty() && paths.size()==34;
+            for (const auto &path : paths){
+                const auto p=QFileInfo(path.toString()).canonicalFilePath();
+                if(!p.startsWith(base+"Export/")&&!p.startsWith(base+"logs/"))isolated=false;
+            }
+            expect(isolated,"only disposable fixture files");
+            click("applyCleanup");
+            expect(until([&]{return !dialog->property("pending").toBool();},20000)
+                   &&dialog->property("done").toBool(),"confirmed cleanup");
+            expect(until([&]{return backend->property("jobs").toList().isEmpty()
+                                    &&backend->property("exports").toList().isEmpty();}),"removed all obsolete records");
+            bool removed = true;
+            for(const auto &p:paths)if(QFileInfo::exists(p.toString()))removed=false;
+            expect(removed&&QFileInfo::exists(fixture)&&QFileInfo::exists(data.filePath("Export/keep.txt")),"preserved original and unrelated file");
+            image("30-done");
+            click("cancelCleanup");
+            image("31-empty");
+        }
+        qInfo()<<"QA PANELS COMPLETE";
+    }
     void run(){
         window->resize(1200,780);
         timeline=window->findChild<QObject*>("editorTimeline");
@@ -165,6 +316,7 @@ struct EditorFlow {
         expect(until([&]{return duration()>0;},12000),"import");
         QTest::qWait(1800);length(30);
         expect(window->property("compositionMode").toBool(),"automatic composition");
+        if(qEnvironmentVariableIsSet("CLIPPER_PANEL_CASE")){checkPanels();return;}
         image("02-import");
         qInfo()<<"QA render"<<eval("backend.sources[0].width")<<eval("backend.sources[0].local_path");
         for(auto c:window->findChildren<QObject*>())if(c->objectName()=="monitorOutput"||c->objectName()=="monitorPlayer")qInfo()<<"QA monitor"<<c->objectName()<<c->property("width")<<c->property("height")<<c->property("source")<<c->property("position");

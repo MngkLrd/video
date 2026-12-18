@@ -422,7 +422,7 @@ Rectangle {
     }
     function addCensor() {
         if(!censorEditable){message="Сначала обновите интервалы цензуры или добавьте видео.";return}
-        let row=PreviewMath.censorBounds(cursor,duration,.2)
+        let row=PreviewMath.censorBounds(cursor,duration,.4)
         if(row)editCensor(-1,row)
     }
     function removeCensor(i) {if(i<0||i>=censorRanges.length||recoveryPending)return;pauseRequested();checkpoint();let a=clone(censorRanges);a.splice(i,1);censorRanges=a;if(!a.length)censorAnchor=timingSignature()}
@@ -949,7 +949,7 @@ Rectangle {
                     MenuItem{text:"Параметры проекта и переходы";onTriggered:projectOptions.open()}
                     MenuItem{text:"Добавить материал…";onTriggered:addDialog.open()}
                     MenuItem{text:"Добавить надпись";enabled:root.duration>0;onTriggered:root.editTextOverlay(-1)}
-                    MenuItem{text:"Приглушить на 0,2 с   Ctrl+B";enabled:root.censorEditable;onTriggered:root.addCensor()}
+                    MenuItem{text:"Приглушить на 0,4 с   Ctrl+B";enabled:root.censorEditable;onTriggered:root.addCensor()}
                     MenuItem{text:"Обрезать по времени…";enabled:!!root.selection&&root.canGroupEdit;onTriggered:trimDialog.open()}
                     MenuItem{text:"Разрезать   Ctrl+K";enabled:!!root.selection&&root.canGroupEdit;onTriggered:root.splitSelected()}
                     MenuItem{text:"Извлечь звук";enabled:!!root.selection&&root.selection.track.type==="video"&&root.canGroupEdit;onTriggered:root.extractAudio()}
@@ -965,7 +965,7 @@ Rectangle {
             Item{Layout.fillWidth:true}
             StudioCombo {Layout.preferredWidth:86;model:["9:16","16:9","1:1"];currentIndex:model.indexOf(root.aspect);onActivated:{root.checkpoint();root.aspect=currentText}}
             StudioButton {text:"−";glyph:"";help:"Отдалить шкалу · Ctrl и колесо";onClicked:root.zoomAt(root.pixelsPerSecond/1.35,scroll.availableWidth/2)}
-            Slider{visible:root.width>1130;from:.02;to:160;value:root.pixelsPerSecond;Layout.preferredWidth:85;onMoved:root.zoomAt(value,scroll.availableWidth/2)}
+            Slider{focusPolicy:Qt.TabFocus;visible:root.width>1130;from:.02;to:160;value:root.pixelsPerSecond;Layout.preferredWidth:85;onMoved:root.zoomAt(value,scroll.availableWidth/2)}
             StudioButton {text:"+";glyph:"";help:"Приблизить шкалу · Ctrl и колесо";onClicked:root.zoomAt(root.pixelsPerSecond*1.35,scroll.availableWidth/2)}
             StudioButton {text:"Вписать";help:"Показать весь монтаж";onClicked:root.fitTime()}
         }
@@ -1004,7 +1004,7 @@ Rectangle {
                 StudioButton{objectName:"reviewJoin";visible:root.lastJoin>=0;text:"Посмотреть стык";primary:true;onClicked:root.playJoin(root.lastJoin)}
                 StudioButton{visible:!!root.selection&&!root.waitingSource;text:"Обрезать";help:"Точные границы исходного клипа";enabled:root.canGroupEdit;onClicked:trimDialog.open()}
                 StudioButton{visible:!!root.selection&&!root.waitingSource;text:"Звук";onClicked:root.inspectClip(2)}
-                StudioButton{visible:!!root.selection&&!root.waitingSource;text:"Приглушить";help:"Приглушить 0,2 с возле курсора · Ctrl+B";enabled:root.censorEditable;onClicked:root.addCensor()}
+                StudioButton{visible:!!root.selection&&!root.waitingSource;text:"Приглушить";help:"Приглушить 0,4 с возле курсора · Ctrl+B";enabled:root.censorEditable;onClicked:root.addCensor()}
                 StudioButton{visible:!!root.selection&&!root.waitingSource;text:"Удалить клип";enabled:root.canGroupEdit;onClicked:root.deleteSelection()}
                 StudioButton{visible:!root.waitingSource&&root.width>1110;text:"+ Текст";onClicked:root.editTextOverlay(-1)}
                 StudioButton{text:"×";glyph:"";help:"Закрыть панель · Esc";onClicked:{root.contextOpen=false;root.waitingSource=null;root.lastJoin=-1}}
@@ -1231,7 +1231,7 @@ Rectangle {
                     Rectangle{width:123;height:46;radius:4;color:Theme.trackColor("censor",0,backend.lightTheme)
                         Column{anchors.fill:parent;anchors.margins:4;spacing:0
                             StudioLabel{text:"Приглушение · "+root.censorRanges.length;font.pixelSize:11;font.bold:true}
-                            StudioButton{text:"0,2 с";glyph:"audio";height:23;width:105;enabled:root.censorEditable;help:"Приглушить исходный звук на 0,2 с · Ctrl+B";onClicked:root.addCensor()}
+                            StudioButton{text:"0,4 с";glyph:"audio";height:23;width:105;enabled:root.censorEditable;help:"Приглушить исходный звук на 0,4 с · Ctrl+B";onClicked:root.addCensor()}
                         }
                     }
                     Rectangle{id:censorBody;x:125;width:parent.width-125;height:46;radius:3;color:Theme.color("surface",backend.lightTheme);clip:true
