@@ -73,8 +73,14 @@ class AudioAndFaceRegression(unittest.TestCase):
     def test_packaged_face_detector_assets(self):
         # Package check: no installation/download needed. Native execution is
         # not a claim from this Linux regression.
-        vision=Path(__file__).resolve().parents[2]/'runtime'/'vision'
-        if not vision.parent.is_dir():self.skipTest('Package-only: Windows vendor runtime not present in source checkout')
+        runtime=Path(os.environ.get('CLIPPER_ROOT') or Path(__file__).resolve().parents[2])/'runtime'
+        if not runtime.is_dir():self.skipTest('Package-only: Windows vendor runtime not present in source checkout')
+        # Native installs cv2 beside the other bundled modules. Earlier
+        # Windows builds used a dedicated vision directory on the same path.
+        search=(runtime/'python313._pth').read_text().splitlines()
+        vision=next((runtime/name for name in search
+                     if name in ('site-packages','vision') and (runtime/name/'cv2').is_dir()),None)
+        self.assertIsNotNone(vision,'Bundled cv2 is missing from the Python module search path')
         self.assertTrue((vision/'cv2'/'cv2.pyd').is_file())
         self.assertTrue((vision/'cv2'/'data'/'haarcascade_frontalface_default.xml').is_file())
-        self.assertIn('vision', (vision.parent/'python313._pth').read_text().splitlines())
+        self.assertIn(vision.name,search)
