@@ -913,7 +913,13 @@ ApplicationWindow {
                                 StudioLabel { text: "Минимальный балл" }
                                 StudioSpinBox { id: score; from: 0; to: 100; value: 15; editable: true }
                                 StudioCheckBox { id: trimWebcam; text: "Убрать полосы вебки"; checked: true; Layout.columnSpan: 2; visible: output.currentIndex !== 1 && webcam.checked }
-                                StudioCheckBox { id: combine; text: "Объединять близкие моменты"; checked: true; Layout.columnSpan: 2; visible: output.currentIndex !== 1 }
+                                StudioCheckBox {
+                                    id: combine
+                                    text: "Объединять части одной истории"
+                                    checked: false
+                                    Layout.columnSpan: 2
+                                    visible: output.currentIndex !== 1
+                                }
                                 StudioCheckBox { id: textCensor; text: "Цензура текста субтитров"; checked: true; Layout.columnSpan: 2 }
                                 StudioCheckBox { id: refreshAnalysis; text: "Повторить анализ без кеша"; Layout.columnSpan: 2 }
                             }

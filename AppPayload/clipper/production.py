@@ -131,7 +131,7 @@ def production_options(obj, *, remote=False, audio=True, deps=None, text_availab
     if brief and analysis!='semantic':raise ValueError('Редакторское задание использует Qwen. Выберите смысловой анализ.')
     refresh_analysis=obj.get('refresh_analysis',False)
     if type(refresh_analysis) is not bool:raise ValueError('Некорректный запрос повторного анализа.')
-    combine=obj.get('combine_shorts',True)
+    combine=obj.get('combine_shorts',False)
     if type(combine) is not bool:raise ValueError('Некорректная настройка объединения Shorts.')
     webcam=obj.get('webcam_mode','off')
     if webcam not in {'off','auto','top-left','top-right','bottom-left','bottom-right','middle-left','middle-right','top-center','bottom-center'}:raise ValueError('Неизвестное положение вебки.')
