@@ -861,7 +861,7 @@ private:
             if(path.startsWith("/api/export-presets")&&error.isEmpty())refreshExportPresets(presetSource_);
             if (path == "/api/production/start") {
                 emit productionSubmitted(error);
-                if (error.isEmpty()) saveProductionPreferences(profile);
+                if (error.isEmpty() && !profile.isEmpty()) saveProductionPreferences(profile);
             }
             refresh();
         });

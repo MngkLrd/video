@@ -10,19 +10,19 @@ CAMERA = (UI / "CameraDialog.qml").read_text(encoding="utf-8")
 
 class MainScreenContracts(unittest.TestCase):
     def test_create_page_has_a_real_right_hand_production_column(self):
-        heading = MAIN.index('Heading{text:"Производство"')
+        heading = MAIN.index('Heading{text:"Результаты"')
         panel = MAIN.rfind("Rectangle {", 0, heading)
         panel_source = MAIN[panel:heading]
-        self.assertIn("Layout.preferredWidth: Math.max(420,Math.round((win.width-40)*.54))", panel_source)
+        self.assertIn("Layout.preferredWidth: Math.max(420, creation.workspaceWidth * .45)", panel_source)
         self.assertIn("Layout.minimumWidth: 420", panel_source)
         self.assertIn('model:["Все","В работе","Готово"]', MAIN)
         self.assertIn('text:"Папка видео"', MAIN)
 
     def test_left_create_form_keeps_its_compact_column(self):
         scroll = MAIN.index("id:productionScroll")
-        panel = MAIN.rfind("Rectangle {", 0, scroll)
+        panel = MAIN.index("id: creation")
         panel_source = MAIN[panel:scroll]
-        self.assertIn("Layout.preferredWidth: Math.max(420,Math.round((win.width-36)*.44))", panel_source)
+        self.assertIn("Layout.preferredWidth: Math.max(420, creation.workspaceWidth * .55)", panel_source)
         self.assertIn("Layout.minimumWidth:420", panel_source)
 
     def test_modal_dialogs_are_centered_and_do_not_close_on_outside_click(self):
@@ -140,8 +140,8 @@ assert.deepEqual(cancelled, ["job2"]);
         spinbox = (UI / "StudioSpinBox.qml").read_text(encoding="utf-8")
         dialog = (UI / "StudioDialog.qml").read_text(encoding="utf-8")
         cmake = (ROOT / "native" / "CMakeLists.txt").read_text(encoding="utf-8")
-        self.assertIn('window: "#0d0e13"', theme)
-        self.assertIn('window: "#e8ebef"', theme)
+        self.assertIn('window: "#101215"', theme)
+        self.assertIn('window: "#f5f7f8"', theme)
         self.assertIn('Theme.color("window",backend.lightTheme)', "".join(MAIN.split()))
         self.assertIn("Theme.color", button)
         self.assertIn("popup:Popup", "".join(combo.split()))
@@ -155,7 +155,7 @@ assert.deepEqual(cancelled, ["job2"]);
         theme = (UI / "StudioTheme.js").read_text(encoding="utf-8")
         timeline = (UI / "Timeline.qml").read_text(encoding="utf-8")
         visual = (UI / "ClipVisual.qml").read_text(encoding="utf-8")
-        self.assertIn('accent: "#ad9dff"', theme)
+        self.assertIn('accent: "#70ecc1"', theme)
         for token in ['audioTrack: "#47cbb6"', 'audioAlt: "#55d9c2"',
                       'effectsTrack: "#ff9d42"', 'subtitleTrack: "#ffe04b"',
                       'censorTrack: "#ff4e5e"']:
@@ -176,7 +176,8 @@ assert.deepEqual(cancelled, ["job2"]);
     def test_media_actions_insert_sources_and_moments_into_timeline(self):
         compact = "".join(MAIN.split())
         self.assertIn('ActionButton{text:"Вмонтаж";glyph:"play";enabled:backend.connected&&!backend.busy&&!!sourceCard.modelData.local_path&&(sourceCard.modelData.duration>0||sourceCard.modelData.kind==="editor_image");onClicked:win.openLibrarySource(sourceCard.modelData)}', compact)
-        self.assertIn('ActionButton{text:"Добавитьвмонтаж";glyph:"play";enabled:!!mediaTile.modelData.local_path&&mediaTile.modelData.duration>0;onClicked:editorTimeline.addSource(mediaTile.modelData,false)}', compact)
+        self.assertIn('HeaderIcon{text:"Добавитьвмонтаж";glyph:"plus";help:text;enabled:!!mediaTile.modelData.local_path&&mediaTile.modelData.duration>0;onClicked:editorTimeline.addSource(mediaTile.modelData,false)}', compact)
+        self.assertIn('onClicked:win.showPreview(mediaTile.modelData.id,text,false)', compact)
         self.assertIn('ActionButton{text:"Добавитьвмонтаж";glyph:"play";enabled:!!editorTimeline.source(win.momentSource)&&!!editorTimeline.source(win.momentSource).local_path;onClicked:editorTimeline.addSegment(editorTimeline.source(win.momentSource),modelData.start,modelData.end)}', compact)
         self.assertNotIn('ActionButton{text:"Play";enabled:mediaTile.modelData.kind!=="editor_image";onClicked:win.showPreview(mediaTile.modelData.id,mediaTile.modelData.name,false)}', compact)
         self.assertNotIn('text:"+нашкалу"', compact)
@@ -187,7 +188,9 @@ assert.deepEqual(cancelled, ["job2"]);
         server = (ROOT / "AppPayload" / "clipper" / "server.py").read_text(encoding="utf-8")
         qt_main = (ROOT / "native" / "src" / "qt_main.cpp").read_text(encoding="utf-8")
         self.assertIn('source:backend.exportThumbnailUrl(resultCard.modelData.id)', compact)
-        self.assertIn('resultCard.modelData.kind==="short"?44:136', compact)
+        self.assertIn('readonlypropertyboolportrait:modelData.kind==="short"', compact)
+        self.assertIn('Layout.preferredWidth:resultCard.portrait?68:resultCard.tight?98:150', compact)
+        self.assertIn('Layout.preferredHeight:resultCard.portrait?120:resultCard.tight?55:84', compact)
         self.assertIn("def _serve_export_thumbnail(self, ident: str):", server)
         self.assertIn("'/api/exports/([a-f0-9]{12})/thumbnail'", server)
         self.assertIn('Q_INVOKABLE QUrl exportThumbnailUrl(const QString&id)const', qt_main)
@@ -234,15 +237,18 @@ assert.deepEqual(cancelled, ["job2"]);
     def test_source_preview_advances_timeline_playhead(self):
         compact = "".join(MAIN.split())
         self.assertIn("functionsyncSourcePlayback(positionMs)", compact)
-        self.assertIn("onPositionChanged:win.syncSourcePlayback(position)", compact)
+        self.assertIn("onPositionChanged:win.syncSourcePlayback(player.position)", compact)
         self.assertIn("editorTimeline.cursor=next", compact)
 
     def test_export_button_saves_a_copy_of_the_rendered_mp4(self):
         compact = "".join(MAIN.split())
         qt = (ROOT / "native/src/qt_main.cpp").read_text(encoding="utf-8")
         qt_compact = "".join(qt.split())
-        self.assertNotIn("win.showPreview(resultCard.modelData.id", compact)
-        self.assertIn('ActionButton{text:"Экспортировать"', compact)
+        # The thumbnail now previews the video. Only the export action may start a copy.
+        button = compact.split('ActionButton{text:"Экспорт";glyph:"download"', 1)[1].split('}', 1)[0]
+        self.assertNotIn("win.showPreview", button)
+        self.assertIn("onClicked:win.exportResult(resultCard.modelData)", button)
+        self.assertIn("onClicked:win.showPreview(resultCard.modelData.id", compact)
         self.assertIn("leturl=backend.exportFileUrl(e.id)", compact)
         self.assertIn("backend.copyExport(win.exportTargetId,selectedFile)", compact)
         self.assertIn("Q_INVOKABLEQUrlexportFileUrl", qt_compact)

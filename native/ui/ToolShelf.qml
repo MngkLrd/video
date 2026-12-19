@@ -13,6 +13,7 @@ ColumnLayout {
     property string prefix: "rail"
     property int standardHeight: 54
     property int divideAt: -1
+    readonly property bool wide: width >= 136
     signal invoked(int key)
     spacing: 3
     Accessible.role: Accessible.ToolBar
@@ -34,7 +35,7 @@ ColumnLayout {
             focusPolicy:index===rail.tabIndex?Qt.TabFocus:Qt.NoFocus
             Layout.fillWidth:true
             Layout.preferredHeight:Math.max(28,Math.min(rail.standardHeight,Math.floor((rail.height-items.count*3-12)/items.count)))
-            Layout.topMargin:index===rail.divideAt?10:0
+            Layout.topMargin:index===rail.divideAt?(rail.wide?26:10):0
             Accessible.name:modelData.h||text
             ToolTip.visible:hovered
             ToolTip.delay:410
@@ -53,12 +54,13 @@ ColumnLayout {
                 color:Theme.color(tile.down?"hover":tile.chosen?"selected":tile.hovered?"raised":"surface",backend.lightTheme)
                 radius:8;border.width:tile.visualFocus?1:0;border.color:Theme.color("accent",backend.lightTheme)
                 Behavior on color{ColorAnimation{duration:100}}
-                Rectangle{visible:tile.chosen;x:-5;anchors.verticalCenter:parent.verticalCenter;width:3;height:19;radius:2;color:parent.border.color}
-                Rectangle{visible:tile.index===rail.divideAt;anchors.horizontalCenter:parent.horizontalCenter;width:26;y:-7;height:1;color:Theme.color("border",backend.lightTheme)}
+                Rectangle{visible:tile.chosen&&!rail.wide;x:-5;anchors.verticalCenter:parent.verticalCenter;width:3;height:19;radius:2;color:parent.border.color}
+                Rectangle{visible:tile.index===rail.divideAt;anchors.horizontalCenter:parent.horizontalCenter;width:rail.wide?tile.width-20:26;y:rail.wide?-15:-7;height:1;color:Theme.color("border",backend.lightTheme)}
             }
             contentItem:Item{
                 readonly property color ink:Theme.color(tile.chosen?"accent":tile.hovered?"text":"muted",backend.lightTheme)
                 Column{
+                    visible:!rail.wide
                     anchors.centerIn:parent;spacing:3
                     Image{
                         anchors.horizontalCenter:parent.horizontalCenter
@@ -68,6 +70,19 @@ ColumnLayout {
                         Behavior on scale{NumberAnimation{duration:90}}
                     }
                     Text{visible:tile.height>=38;anchors.horizontalCenter:parent.horizontalCenter;color:parent.parent.ink;text:tile.text;font.pixelSize:10;font.weight:tile.chosen?Font.DemiBold:Font.Medium}
+                }
+                Row {
+                    visible: rail.wide
+                    x: 8; anchors.verticalCenter: parent.verticalCenter; spacing: 11
+                    Image {
+                        width: 18; height: 18; anchors.verticalCenter: parent.verticalCenter
+                        sourceSize: Qt.size(36,36); source: Style.iconUrl(tile.modelData.i,parent.parent.ink)
+                    }
+                    Text {
+                        text: tile.text; anchors.verticalCenter: parent.verticalCenter
+                        color: parent.parent.ink; font.pixelSize: 13; font.family: "Segoe UI"
+                        font.weight: tile.chosen ? Font.DemiBold : Font.Medium
+                    }
                 }
             }
         }

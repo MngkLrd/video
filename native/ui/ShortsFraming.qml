@@ -39,20 +39,11 @@ RowLayout {
             height:parent.cropped?parent.height:parent.width*9/16
             width:parent.cropped?parent.height*16/9:parent.width
             clip:true
-            // A local illustration while no frame from the source is available.
-            Rectangle{
-                anchors.fill:parent
-                gradient: Gradient{
-                    GradientStop{position:0;color:"#4964b0"}
-                    GradientStop{position:.59;color:"#ffc196"}
-                    GradientStop{position:1;color:"#5178a6"}
-                }
-                Rectangle{x:parent.width*.14;y:parent.height*.14;width:parent.height*.23;height:width;radius:width;color:"#fff0ac"}
-                Rectangle{width:parent.width*.75;height:width;x:-width*.38;y:parent.height*.5;rotation:38;color:"#274663"}
-                Rectangle{width:parent.width*.78;height:width;x:parent.width*.62;y:parent.height*.37;rotation:44;color:"#344974"}
-                Rectangle{width:parent.width;height:parent.height*.32;anchors.bottom:parent.bottom;color:"#41859c"}
-                Rectangle{width:parent.width*.19;height:parent.height*.44;anchors.horizontalCenter:parent.horizontalCenter;y:parent.height*.67;radius:height*.25;color:"#ef6350"}
-                Rectangle{width:parent.height*.19;height:width;radius:width;anchors.horizontalCenter:parent.horizontalCenter;y:parent.height*.49;color:"#152643"}
+            Image {
+                anchors.fill: parent
+                source: "Horizon.svg"
+                sourceSize: Qt.size(480, 200)
+                fillMode: Image.PreserveAspectCrop
             }
             Image {
                 anchors.fill:parent;fillMode:Image.PreserveAspectFit;asynchronous:true
@@ -69,7 +60,7 @@ RowLayout {
             required property var modelData
             objectName:modelData.k===1?"shortsContain":"shortsCrop"
             Layout.fillWidth:true;Layout.preferredWidth:1;Layout.minimumWidth:0
-            Layout.preferredHeight:picker.compact?108:112
+            Layout.preferredHeight:picker.compact?122:148
             padding:picker.compact?6:9
             hoverEnabled:true
             text:modelData.title
@@ -90,7 +81,7 @@ RowLayout {
             }
             contentItem:RowLayout{
                 spacing:picker.compact?7:10
-                Shot{cropped:choice.modelData.k===0;Layout.preferredHeight:picker.compact?77:88;Layout.preferredWidth:picker.compact?43:49}
+                Shot{cropped:choice.modelData.k===0;Layout.preferredHeight:picker.compact?96:124;Layout.preferredWidth:picker.compact?54:70}
                 ColumnLayout{
                     Layout.fillWidth:true;spacing:4
                     StudioLabel{Layout.fillWidth:true;font.pixelSize:picker.compact?12:13;font.bold:true;wrapMode:Text.WordWrap;text:choice.text}
