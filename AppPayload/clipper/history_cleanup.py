@@ -8,7 +8,7 @@ import stat
 import uuid
 from pathlib import Path
 
-from .job_cleanup import TERMINAL, META, _link
+from .job_cleanup import TERMINAL, META, _link, retry_folder
 from .saved_media import library_root
 
 _ID = re.compile(r'[a-f0-9]{12}')
@@ -89,7 +89,8 @@ def _plan(repo, remove_media):
             skipped.add(path)
             return
         folder = path.parent
-        owned = folder.name in {prefix+ident for prefix in _FOLDERS} and folder.parent in roots
+        owned = folder.parent in roots and (folder.name in {prefix+ident for prefix in _FOLDERS}
+                                            or retry_folder(folder.name,ident))
         if folder not in roots and not owned and not (folder.parent in roots and folder.name in ('sections','timelines')):
             skipped.add(path)
             return

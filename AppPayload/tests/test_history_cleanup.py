@@ -10,6 +10,7 @@ from urllib.request import build_opener, ProxyHandler, Request
 from urllib.error import HTTPError
 
 from clipper.history_cleanup import cleanup
+from clipper.job_cleanup import delete_job_outputs, new_output_folder, retry_folder
 from clipper.storage import Repository
 
 
@@ -81,6 +82,44 @@ class HistoryTests(unittest.TestCase):
         cleanup(self.repo, True, preview['fingerprint'])
         self.assertTrue(master.is_file() and subtitles.is_file())
         self.assertFalse(clip.exists())
+
+    def test_partial_retry_keeps_edits_until_single_job_cleanup(self):
+        for i,kind in enumerate(('remote','batch'),55):
+            ident=f'{i:012x}'
+            job=dict(id=ident,source_id='source',kind='remote_auto' if kind=='remote' else 'local_auto',
+                     status='cancelled',options='{}')
+            self.repo.add_job(job)
+            first=new_output_folder(self.output,kind,ident)
+            first_clip=self.write(first/'short_01.mp4')
+            old_id=self.export(ident,first_clip)
+            edits=[self.write(first/'short_01.srt'),self.write(first/'.editor'/'short_01.captions.json')]
+            retry=new_output_folder(self.output,kind,ident)
+            self.assertTrue(retry_folder(retry.name,ident))
+            self.assertFalse(retry_folder(retry.name+'_other',ident))
+            new_clip=self.write(retry/'short_01.mp4')
+            self.assertNotEqual(old_id,self.export(ident,new_clip))
+            new_clip.with_suffix('.srt').write_text('new captions')
+            self.assertTrue(all(f.read_bytes()==b'editor' for f in edits))
+            unregistered=self.write(new_output_folder(self.output,kind,ident)/'short_01.mp4')
+            unrelated=self.write(retry/'keep.txt')
+            delete_job_outputs(self.repo,job)
+            self.assertFalse(any(f.exists() for f in [first_clip,new_clip,*edits]))
+            self.assertTrue(unregistered.exists() and unrelated.exists())
+
+    def test_retry_history_cleanup_protects_registered_source(self):
+        ident=self.job(56)
+        first=new_output_folder(self.output,'batch',ident)
+        second=new_output_folder(self.output,'batch',ident)
+        old=self.write(first/'short_01.mp4')
+        self.repo.add_source(dict(id='source',local_path=str(old),kind='file',original=str(old)))
+        retry=self.write(second/'short_01.mp4')
+        side=self.write(second/'.editor'/'short_01.srt')
+        unknown=self.write(second/'notes.txt')
+        for path in (old,retry):self.export(ident,path)
+        preview=cleanup(self.repo,True)
+        cleanup(self.repo,True,preview['fingerprint'])
+        self.assertTrue(old.exists() and unknown.exists())
+        self.assertFalse(retry.exists() or side.exists())
 
 
     def test_history_only_stale_records_and_pagination(self):

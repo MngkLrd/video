@@ -21,6 +21,7 @@ from . import process as subprocess
 
 from .core import make_sample_command, make_clip_command, new_id, probe_video, timestamp, atomic_write_json, GENRES
 from .storage import Repository
+from .job_cleanup import new_output_folder
 from .analysis import CANDIDATE_REVISION
 from .episode_engine import episode_candidates, build_episode_plan, select_shorts, group_story_shorts, MAX_SHORTS, REVISION as EPISODE_REVISION
 from .takes import speech_takes
@@ -2224,8 +2225,7 @@ class JobManager:
             if not plan['scenes'] and not shorts:
                 if opts.get('adaptive_storyboard'):return audio_fallback('По превью нет эпизодов заданной длины/качества.')
                 raise ValueError('Нет подходящих эпизодов. '+self._short_selection_message(short_metrics) if short_metrics else 'После проверки не осталось подходящих эпизодов.')
-            folder=Path(self.repo.settings['output_dir'])/f'remote_{job["id"]}'
-            folder.mkdir(parents=True,exist_ok=True)
+            folder=new_output_folder(Path(self.repo.settings['output_dir']),'remote',job['id'])
             render_began=time.monotonic()
             parts=[];audits=[];published=[]
             # Download each overlapping HQ source region once and reuse it for
@@ -3933,8 +3933,7 @@ class JobManager:
         if event.is_set():raise Cancelled()
         if plan['scenes']: self.repo.save_plan(source['id'],opts,plan)
         outdir=Path(self.repo.settings['output_dir'])
-        folder=outdir/f'batch_{job["id"]}'
-        folder.mkdir(parents=True,exist_ok=True)
+        folder=new_output_folder(outdir,'batch',job['id'])
         shorts=[];outputs=[]
         is_production=bool(opts.get('production'))
         short_from=70 if is_production else 0

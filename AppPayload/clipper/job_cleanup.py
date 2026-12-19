@@ -15,6 +15,23 @@ TERMINAL={'completed','failed','cancelled','interrupted'}
 MEDIA=re.compile(r'(?:short_\d{1,4}|compilation|long_compilation|conversation)\.(?:mp4|srt|report\.json|censor\.json)$',re.I)
 META={'QA_MANIFEST.json','batch.report.json','exports.json','production_result.json'}
 
+
+def new_output_folder(root,kind,ident):
+    """Reserve a fresh directory. Published clips may already have manual edits."""
+    if kind not in ('batch','remote') or not re.fullmatch(r'[a-zA-Z0-9_-]+',ident):
+        raise ValueError('Некорректный идентификатор нарезки.')
+    folder=root/f'{kind}_{ident}'
+    try:
+        folder.mkdir(parents=True,exist_ok=False)
+    except FileExistsError:
+        folder=root/f'{kind}_{ident}_retry_{uuid.uuid4().hex[:12]}'
+        folder.mkdir(exist_ok=False)
+    return folder
+
+
+def retry_folder(name,ident):
+    return bool(re.fullmatch(r'(?:batch|remote)_'+re.escape(ident)+r'_retry_[a-f0-9]{12}',name))
+
 def _resolved(value):
     if not value:return None
     try:return Path(value).expanduser().resolve()
@@ -48,6 +65,11 @@ def delete_job_outputs(repo,job):
         recorded=[Path(v) for v in [job.get('output_path'),*[e['path'] for e in exports]] if v]
         root=Path(repo.settings['output_dir']).resolve()
         folders={root/name for name in owned_names}
+        # Only known exports can establish ownership of a specific retry.
+        # Do not search for other folders with a similar prefix.
+        retries={p.parent for p in recorded if retry_folder(p.parent.name,ident)
+                 and p.is_absolute() and p.suffix.lower()=='.mp4'}
+        owned_names.update(p.name for p in retries)
         standalone=[]
         for item in recorded:
             if item.parent.name in owned_names:
