@@ -294,9 +294,15 @@ def build_creator_render_command(input_file: str | Path, output_file: str | Path
             # FFmpeg's chroma blur radius must stay below the crop's chroma plane
             # dimensions. Small webcam selections therefore use a smaller radius.
             mask_blur=max(1,min(18,min(cw,ch)//5))
+            blur=f"boxblur={mask_blur}:2"
+            if production_picture and opts['quality']=='balanced' and min(cw,ch)>=96:
+                # Downsample only the hidden patch. The visible camera uses
+                # the original source pixels with its original Lanczos scale.
+                blur=(f"scale={cw//8*2}:{ch//8*2}:flags=bilinear,boxblur=5:2,"
+                      f"scale={cw}:{ch}:flags=fast_bilinear")
             graph += [
                 "[0:v]split=3[base][patchsrc][camsrc]",
-                f"[patchsrc]crop={cw}:{ch}:{x}:{y},boxblur={mask_blur}:2[patch]",
+                f"[patchsrc]crop={cw}:{ch}:{x}:{y},{blur}[patch]",
                 f"[base][patch]overlay={x}:{y}[clean]",
             ]
         else:
@@ -324,8 +330,9 @@ def build_creator_render_command(input_file: str | Path, output_file: str | Path
         graph.append("[camtop][gamebottom]vstack=inputs=2:shortest=1[canvas]")
     elif webcam.get("enabled") and webcam.get("position")=="top-center" and opts["aspect"]=="9:16":
         top=_even(max(height*.12,cam_h+2*margin)); lower=height-top
+        scaler="flags=bilinear:" if production_picture and opts['quality']=='balanced' and width_src>width else ""
         game=(f"[fgsrc]scale={width}:{lower}:force_original_aspect_ratio=increase:force_divisible_by=2,crop={width}:{lower}{foreground_gray}[game]"
-              if opts["layout"]=="crop" else f"[fgsrc]scale={width}:{lower}:force_original_aspect_ratio=decrease:force_divisible_by=2{foreground_gray}[game]")
+              if opts["layout"]=="crop" else f"[fgsrc]scale={width}:{lower}:{scaler}force_original_aspect_ratio=decrease:force_divisible_by=2{foreground_gray}[game]")
         graph += ["[clean]split=2[bgsrc][fgsrc]",
                   f"[bgsrc]{blur_background_filter(width,height)}[bg]" if production_picture else f"[bgsrc]scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height},boxblur=24:3[bg]",
                   game,f"[bg][game]overlay=(W-w)/2:{top}+(H-{top}-h)/2:shortest=1[canvas]"]

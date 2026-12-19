@@ -24,7 +24,7 @@ def manifest_text(items:list[tuple[Path,float,float]]) -> str:
 
 
 def onepass_command(manifest:Path, dest:Path, aspect:str, framing:str, quality:str,
-                    has_audio:bool=True, *, resolution:int=720,picture=None,source_size=None)->list[str]:
+                    has_audio:bool=True, *, resolution:int=720,picture=None,source_size=None,duration=None)->list[str]:
     if aspect not in ASPECTS or framing not in {'contain','crop'} or quality not in {'fast','balanced','high'}:
         raise ValueError('Недопустимый профиль монтажа.')
     w,h=output_dimensions(aspect,resolution)
@@ -44,8 +44,13 @@ def onepass_command(manifest:Path, dest:Path, aspect:str, framing:str, quality:s
         i=cmd.index('-vf');cmd[i:i+2]=['-filter_complex_threads','2','-filter_complex',graph]
         cmd[cmd.index('0:v:0')]='[v]'
     if has_audio:
-        cmd+=['-map','0:a:0','-af','aselect=concatdec_select,asetpts=N/SR/TB,aresample=48000,loudnorm=I=-16:TP=-1.5:LRA=11',
+        # Some AAC decoders lose the concat segment metadata. Trim negative
+        # pre-roll and overlapping timestamps before flattening the clock.
+        cmd+=['-map','0:a:0','-af','aselect=concatdec_select,aresample=48000:async=1:first_pts=0:min_hard_comp=0.001,asetpts=N/SR/TB,loudnorm=I=-16:TP=-1.5:LRA=11',
               '-c:a','aac','-b:a','160k','-ar','48000']
     else:cmd+=['-an']
+    if duration is not None:
+        if not math.isfinite(duration) or duration<=0:raise ValueError('Некорректная длина сборки.')
+        cmd+=['-t',f'{duration:.6f}']
     cmd+=['-movflags','+faststart','-progress','pipe:1','-nostats',str(dest)]
     return cmd

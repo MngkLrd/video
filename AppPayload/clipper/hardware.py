@@ -161,6 +161,13 @@ def rewrite_encoder(cmd: list[str], encoder: str) -> list[str]:
                     result[preset]='ultrafast'
                     result[crf]='19'
                     result[result.index('-preset')+1]='ultrafast'
+                    # x264's automatic thread count is per output. Reserve
+                    # capacity for decoding and the shared filter graph.
+                    threads=max(1,(os.cpu_count() or 4)*3//8)
+                    for j in reversed([k for k,arg in enumerate(result) if arg=='-preset']):
+                        result[j:j]=['-threads:v',str(threads)]
+                    if '-filter_complex_threads' in result and threads<=3:
+                        result[result.index('-filter_complex_threads')+1]='1'
                     if '-i' in result and '-t' in result and result.count('-i')==1:
                         index=result.index('-i')
                         limit=float(result[result.index('-t')+1])

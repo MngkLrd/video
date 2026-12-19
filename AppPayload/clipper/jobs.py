@@ -1272,9 +1272,18 @@ class JobManager:
         finally:
             temp.unlink(missing_ok=True);command_file.unlink(missing_ok=True)
 
-    def _record_long_censor(self,path,opts,job,event):
+    def _record_long_censor(self,path,opts,job,event,*,alignment=None,scenes=None):
         if opts.get('censor_profanity'):
-            result=self._censor_rendered(path,opts,job,event)
+            rows=None
+            if opts.get('mixed_shorts') and alignment and scenes:
+                # Only trust the source clock for a verified one-pass assembly.
+                # Fall back to the actual mix if any word boundary is uncertain.
+                from .short_pacing import selected_alignment
+                expected=sum(c['end']-c['start'] for c in scenes)
+                if abs(probe_video(Path(path))['duration']-expected)<=.075:
+                    rows=selected_alignment(alignment,scenes)
+            result=self._censor_rendered(path,opts,job,event,rows=rows)
+            result['alignment']='source' if rows is not None else 'rendered'
             atomic_write_json(Path(path).with_suffix('.censor.json'),result)
 
     def _prepare_short_pacing(self,root,opts,job,event,scene,prepared,metrics):
@@ -2315,7 +2324,7 @@ class JobManager:
                     self.repo.update_job(job['id'],progress=round(long_base),message='Clip Factory: единый проход FFmpeg')
                     self._run(onepass_command(manifest,draft,long_aspect,
                         opts.get('framing','contain'),opts.get('quality','fast'),
-                        has_audio=hq_files[next(iter(hq_files))][1]['audio'],resolution=resolution,
+                        has_audio=hq_files[next(iter(hq_files))][1]['audio'],resolution=resolution,duration=long_seconds,
                         picture=opts if opts.get('production') else None,
                         source_size=(hq_files[next(iter(hq_files))][1]['width'],hq_files[next(iter(hq_files))][1]['height'])),
                         job['id'],event,lambda line:(None if self._time_progress(line,sum(c['seconds'] for c in plan['scenes'])) is None else long_base+22*len(plan['scenes'])/max(1,total)*min(100,self._time_progress(line,sum(c['seconds'] for c in plan['scenes'])))/100),'Сборка длинного видео')
@@ -2327,7 +2336,8 @@ class JobManager:
                     if cancelled():raise Cancelled()
                     draft.replace(long_file)
                     long_committed=True
-                    self._record_long_censor(long_file,opts,job,event)
+                    self._record_long_censor(long_file,opts,job,event,alignment=all_words if align_scan else None,
+                                             scenes=plan['scenes'])
                     if staged_long and opts.get('censor_profanity'):
                         verify_mp4(long_file,sum(a['duration'] for a in audits),long_aspect,audits[0]['audio'],resolution=resolution,strict_av=True)
                     export_id=self.repo.save_export(source['id'],job['id'],'long','Длинная подборка',long_file)
@@ -3827,7 +3837,7 @@ class JobManager:
                         manifest=wd/'factory.ffconcat'
                         manifest.write_text(manifest_text([(Path(source['local_path']),c['start'],c['end']) for c in scenes]),encoding='utf-8')
                         self._run(onepass_command(manifest,temp,fmt,opts.get('framing','contain'),
-                            opts.get('quality','fast'),has_audio=has_audio,resolution=resolution,picture=picture,source_size=source_size),job['id'],event,
+                            opts.get('quality','fast'),has_audio=has_audio,resolution=resolution,picture=picture,source_size=source_size,duration=total),job['id'],event,
                             lambda line:(None if self._time_progress(line,total) is None else phase_start+phase_range*.92*min(100,self._time_progress(line,total))/100),'Сборка одним проходом')
                         technical=verify_mp4(temp,total,fmt,has_audio,
                             duration_tolerance=max(.55,len(scenes)*.06),sample_decode=True,resolution=resolution,strict_av=optimize_long)
@@ -3968,8 +3978,9 @@ class JobManager:
             if not scene_choices and not plan['scenes']:raise ValueError('Нет подходящих эпизодов. '+self._short_selection_message(short_metrics) if short_metrics else 'Нет сцен нужного качества и длительности. Измените порог или параметры нарезки.')
             if opts.get('include_long',True) and plan['scenes']:
                 long_name='long_compilation.mp4'
-                self._render_compilation(job,event,source,opts,plan,folder/long_name,short_to,98-short_to if is_production else 35)
-                self._record_long_censor(folder/long_name,opts,job,event)
+                audit=self._render_compilation(job,event,source,opts,plan,folder/long_name,short_to,98-short_to if is_production else 35)
+                self._record_long_censor(folder/long_name,opts,job,event,scenes=plan['scenes'],
+                    alignment=analysis.get('alignment') if (audit or {}).get('assembly')=='onepass_concatdec_select' else None)
                 export_id=self.repo.save_export(source['id'],job['id'],'long','Длинная подборка',folder/long_name)
                 outputs.append({'id':export_id,'kind':'long','path':str(folder/long_name),'title':'Длинная подборка'})
             report={'type':'batch','source_id':source['id'],'plan_metrics':plan['metrics'],
