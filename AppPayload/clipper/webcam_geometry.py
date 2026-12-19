@@ -120,7 +120,29 @@ def cleanup_camera_crop(input_file, start, end, source_meta, crop, *, cancelled=
     length=max(0.,float(end)-float(start))
     samples=[];deadline=time.monotonic()+16
     times=sorted(set(round(float(start)+length*f,3) for f in (.10,.28,.50,.72,.90)))
-    for i,t in enumerate(times):
+    # One process, five input seeks. Stack the first grayscale frame from each
+    # position vertically, so a failed seek cannot silently shift the sample IDs.
+    # Avoid concurrent decoder buffers on very large sources.
+    if len(times)>1 and width*height<=1920*1080:
+        if cancelled():raise InterruptedError('Анализ вебки отменён.')
+        if status:status('Вебка · проверяю границы на пяти кадрах')
+        cmd=[ffmpeg,'-hide_banner','-loglevel','error','-nostdin','-filter_complex_threads','2']
+        filters=[]
+        for i,t in enumerate(times):
+            cmd+=['-ss',str(t),'-threads','1','-i',str(input_file)]
+            filters.append(f'[{i}:v:0]trim=end_frame=1,setpts=PTS-STARTPTS,crop={cw}:{ch}:{x}:{y},'
+                           f'scale={sw}:{sh}:flags=area,format=gray[s{i}]')
+        filters.append(''.join(f'[s{i}]' for i in range(len(times)))+f'vstack=inputs={len(times)}:shortest=1[out]')
+        cmd+=['-filter_complex',';'.join(filters),'-map','[out]','-frames:v','1','-threads','1',
+              '-f','rawvideo','-pix_fmt','gray','pipe:1']
+        try:
+            result=capture(cmd,timeout=6.,cancelled=cancelled)
+            size=sw*sh
+            if result.returncode==0 and len(result.stdout)==len(times)*size:
+                samples=[result.stdout[i:i+size] for i in range(0,len(result.stdout),size)]
+        except InterruptedError:raise
+        except (OSError,RuntimeError,subprocess.SubprocessError):pass
+    for i,t in enumerate([] if samples else times):
         if cancelled():raise InterruptedError('Анализ вебки отменён.')
         remaining=deadline-time.monotonic()
         if remaining<.8:break

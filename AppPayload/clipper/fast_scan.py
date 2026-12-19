@@ -151,8 +151,9 @@ def pcm_levels_bytes(raw: bytes, interval=1., sample_rate=SAMPLE_RATE) -> list[f
 
 
 def transcribe_pcm(audio: np.ndarray, model_name: str, language: str, cancelled: Callable[[],bool],
-                   *,fast:bool=True,status=None,progress=None) -> list[dict]:
-    rows,_=transcribe_input(audio,model_name,language,cancelled,progress=progress,fast=fast,status=status)
+                   *,fast:bool=True,status=None,progress=None,word_timestamps=False) -> list[dict]:
+    rows,_=transcribe_input(audio,model_name,language,cancelled,progress=progress,fast=fast,status=status,
+                            word_timestamps=word_timestamps)
     return rows
 
 
@@ -261,7 +262,7 @@ def scan_pcm_source(source: StreamSource, *, seconds_per_chunk: int=120,
                     refresh_source: Callable[[],StreamSource] | None=None,
                     prefetch_seconds: float=120., on_status=None, startup_timeout=None,
                     startup_chunk_seconds: int=15, transport='direct', temp_root=None,
-                    build_scenes=True, fast_asr=True, digest_audio=False) -> dict:
+                    build_scenes=True, fast_asr=True, digest_audio=False, word_timestamps=False) -> dict:
     """Stream PCM through bounded queue with restart at last committed checkpoint.
 
     Any incomplete chunk is discarded on retry. Checkpoint callback must commit
@@ -367,6 +368,7 @@ def scan_pcm_source(source: StreamSource, *, seconds_per_chunk: int=120,
                     def speech_pass(samples):
                         if transcriber is transcribe_pcm:
                             return transcriber(samples,model_name,language,cancelled,fast=fast_asr,
+                                word_timestamps=word_timestamps,
                                 status=(lambda msg:on_status('Whisper: '+msg)) if on_status else None,
                                 progress=(lambda sec:on_status(f'Whisper: блок {chunks_done+1} · распознано {sec:.0f} сек')) if on_status else None)
                         return transcriber(samples,model_name,language,cancelled)
@@ -397,12 +399,22 @@ def scan_pcm_source(source: StreamSource, *, seconds_per_chunk: int=120,
                     for row in raw_words:
                         a=float(row['start'])-context_len;b=float(row['end'])-context_len
                         if b<=.12 or a>=seconds:continue
-                        words.append({'start':round(max(0.,a),3),'end':round(min(seconds,b),3),
-                                      'text':row['text']})
+                        segment={'start':round(max(0.,a),3),'end':round(min(seconds,b),3),'text':row['text']}
+                        if word_timestamps and row.get('words'):
+                            aligned=[]
+                            for w in row['words']:
+                                x,y=w['start']-context_len,w['end']-context_len
+                                if (x+y)*.5<0 or (x+y)*.5>=seconds:continue
+                                aligned.append({**w,'start':round(max(0.,x),3),'end':round(min(seconds,y),3)})
+                            if not aligned:continue
+                            segment['words']=aligned
+                            if len(aligned)!=len(row['words']):
+                                segment['text']=' '.join(w['word'].strip() for w in aligned)
+                        words.append(segment)
                 else:words=[]
                 scenes=create_candidates(seconds,levels,words,genre,min_seconds,max_seconds,20) if build_scenes else []
-                absolute_words=[{'start':round(offset+w['start'],3),'end':round(offset+w['end'],3),'text':w['text']}
-                                for w in words]
+                from .remote import absolute_rows
+                absolute_words=absolute_rows(words,offset)
                 absolute_scenes=[{**s,'start':round(offset+s['start'],3),
                                   'end':round(offset+s['end'],3)} for s in scenes]
                 end_offset=offset+seconds

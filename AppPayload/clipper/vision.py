@@ -99,6 +99,36 @@ def scan_frames(video: Path, is_cancelled, interval_s: float = 3, progress=None,
     return samples
 
 
+def refine_sparse_frames(video,cancelled,samples,levels,start,duration,status=None):
+    """Spend a bounded number of short seeks where the keyframes missed audio peaks."""
+    from bisect import bisect_left
+    from .analysis import _audio_events
+    stamps=sorted(r['time'] for r in samples)
+    if not stamps or not levels:return samples
+    peaks=[]
+    for t,strength in _audio_events(levels):
+        i=bisect_left(stamps,t)
+        prev=stamps[i-1] if i else 0.
+        following=stamps[i] if i<len(stamps) else duration
+        if strength>=.45 and following-prev>=5 and min(t-prev,following-t)>=1.5:
+            peaks.append((strength,t))
+    selected=[]
+    for _,t in sorted(peaks,reverse=True):
+        if all(abs(t-other)>=8 for other in selected):selected.append(t)
+        if len(selected)>=min(10,1+int(duration/600)):break
+    extra=[]
+    for i,t in enumerate(sorted(selected)):
+        if cancelled():raise InterruptedError('Анализ остановлен.')
+        if status:status(f'Проверяю кадры у звуковых пиков · {i+1}/{len(selected)}')
+        a,b=max(0.,t-3),min(duration,t+3)
+        try:
+            finer=scan_frames(video,cancelled,1,start=start+a,end=start+b)
+        except InterruptedError:raise
+        except (OSError,RuntimeError):continue
+        extra.extend({**r,'time':round(a+r['time'],3)} for r in finer[1:])
+    return sorted([*samples,*extra],key=lambda r:r['time'])
+
+
 def visual_window(samples: list[dict], start: float, end: float) -> dict:
     """Summarize motion of an interval without asserting any game-specific event."""
     seq = [x for x in samples if start <= x['time'] < end]

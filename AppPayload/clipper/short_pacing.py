@@ -99,6 +99,25 @@ def plan_pacing(rows,duration,*,gameplay=False,fps=30):
             'keep':keep,'removed':removed}
 
 
+def selected_alignment(rows,parts):
+    """Reuse only complete word alignments belonging to this exact set of cuts."""
+    if not rows:return None
+    result=[]
+    cursor=0.
+    for part in parts:
+        a,b=float(part['start']),float(part['end'])
+        nearby=[r for r in rows if r['end']>a and r['start']<b]
+        if not nearby or not _timed_words(nearby,max(b,max(r['end'] for r in nearby))):return None
+        if any(w['start']+.001<t<w['end']-.001 for r in nearby for w in r['words'] for t in (a,b)):
+            return None
+        selected=remap_words(nearby,[{'start':a,'end':b}])
+        if not selected:return None
+        from .remote import absolute_rows
+        result.extend(absolute_rows(selected,cursor))
+        cursor+=b-a
+    return result
+
+
 def remap_words(rows,keep):
     """Preserve recognized words and original utterance grouping, on new timeline."""
     result=[];cursor=0.

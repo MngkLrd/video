@@ -148,6 +148,12 @@ def is_cpu_render(cmd: list[str]) -> bool:
 def rewrite_encoder(cmd: list[str], encoder: str) -> list[str]:
     if not is_cpu_render(cmd) or encoder == "libx264":
         return cmd[:]
+    # Each MP4 has its own output-scoped preset, quality and pixel format.
+    if cmd.count('-c:v')==2:
+        first=cmd.index('-c:v')
+        second=cmd.index('-c:v',first+1)
+        split=next(i+1 for i in range(first,second) if str(cmd[i]).lower().endswith('.mp4'))
+        return rewrite_encoder(cmd[:split],encoder)+rewrite_encoder([cmd[0],*cmd[split:]],encoder)[1:]
     idx = cmd.index("-c:v")
     if cmd[idx + 1] != "libx264":
         return cmd[:]
