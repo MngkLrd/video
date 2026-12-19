@@ -36,6 +36,8 @@ class BrowserCaptureManager:
         self._result: dict[str, Any] = {"running": False, "status": "not_started"}
         self._launch_error = ""
         self._install_status: dict[str, bool] | None = None
+        self._probe_generation=0
+        self._probing=False
         self._commands: queue.Queue = queue.Queue()
 
     def _load_token(self) -> str:
@@ -91,14 +93,34 @@ class BrowserCaptureManager:
     def invalidate_installation_status(self) -> None:
         with self._lock:
             self._install_status = None
+            self._probe_generation+=1
 
-    def status(self) -> dict[str, Any]:
+    def _probe_installation(self,generation):
+        try:
+            result=self.installation_status()
+            with self._lock:
+                if self._probe_generation==generation:self._install_status=result
+        finally:
+            with self._lock:self._probing=False
+
+    def status(self, *, background=False) -> dict[str, Any]:
+        # /api/state also supplies FFmpeg and editor readiness. Never wait for
+        # Playwright under the state lock or block startup on a browser probe.
+        with self._lock:
+            generation=self._probe_generation
+            probe=self._install_status is None and not background
+            if background and self._install_status is None and not self._probing:
+                self._probing=True
+                threading.Thread(target=self._probe_installation,args=(generation,),daemon=True).start()
+        if probe:
+            result=self.installation_status()
+            with self._lock:
+                if generation==self._probe_generation:self._install_status=result
         with self._lock:
             alive = bool(self._thread and self._thread.is_alive() and self._result.get("running"))
-            if self._install_status is None:
-                self._install_status = self.installation_status()
             return {**self._result, "running": alive,
-                    **self._install_status,
+                    **(self._install_status or {"playwright_available":None,"chromium_installed":None}),
+                    "checking_installation":self._install_status is None,
                     "profile_dir": str(self.profile_dir),
                     "extension_id": EXTENSION_ID}
 

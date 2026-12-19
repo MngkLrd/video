@@ -152,7 +152,7 @@ class Application:
                 self.browser_capture.invalidate_installation_status()
         return {'version':'0.41.3','iteration':73,**self.job_state(),
                 'live_scout_sessions':self.live_scout.sessions(),
-                'browser_capture':self.browser_capture.status(),
+                'browser_capture':self.browser_capture.status(background=True),
                 'settings':self.repo.settings.copy(), 'dependencies':dependency_status(),
                 'components':components}
 
