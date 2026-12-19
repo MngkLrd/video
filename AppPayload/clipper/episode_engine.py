@@ -20,7 +20,7 @@ from .voice_activity import reaction_points
 from .short_review import (Neighbourhood,action_answer,cues,different_subjects,
                            diverse,move_points,subject_change)
 
-REVISION = 8
+REVISION = 9
 MAX_SHORTS = 200
 
 
@@ -36,6 +36,26 @@ def _bounds(row, duration):
 
 _NEW_OPENING=re.compile(r'^(?:представляете|прикиньте|вдруг|кстати|смотрите|сейчас|imagine|anyway)\b',re.I)
 _GREETING=re.compile(r'^(?:всем привет|привет всем|добрый (?:день|вечер)|здравствуйте|hey everyone)\b',re.I)
+_SWITCH=re.compile(
+    r'\b(?:сменим тему|другая тема|новая тема|следующий вопрос|(?:а )?теперь (?:про|о)|'
+    r'кстати[, ]+(?:про|насч[её]т|о)|переходим к|верн[её]мся к|moving on(?: to)?|next question)\b',re.I)
+
+
+def _switches(text):
+    """Return explicit handovers within a turn, excluding common continuations."""
+    for match in _SWITCH.finditer(text):
+        left=text[:match.start()].rstrip()
+        if not left:continue
+        right=text[match.end():].lstrip(' ,:—-')
+        if not right:continue
+        # A step in a recipe or a walkthrough can start with "переходим к".
+        explicit=match[0].casefold() in ('сменим тему','следующий вопрос','next question')
+        if explicit or different_subjects(left,right) or (
+                left.endswith((',',':',';','—','.','!','?','…')) and
+                not match[0].casefold().startswith(('переходим','верн','moving')) and
+                len(meaningful_tokens(left))>=2 and len(meaningful_tokens(right))>=2 and
+                _topic_terms(left).isdisjoint(_topic_terms(right))):
+            yield match.start()
 
 
 def _words(rows, duration):
@@ -50,16 +70,24 @@ def _words(rows, duration):
         tokens=[str(w.get('word') or w.get('text') or '').strip() for w in timed]
         if (timed and all(_bounds(w,duration) for w in timed) and
             re.sub(r'\W','',text.casefold())==re.sub(r'\W','',''.join(tokens).casefold())):
-            first=0
+            # Use word boundaries only. In particular do not timestamp a topic
+            # switch by dividing a coarse subtitle proportionally by word count.
+            changes=set(_switches(' '.join(tokens)))
+            first=0;offset=0
             for i,token in enumerate(tokens):
+                offset+=len(token)+1
                 if (i==len(tokens)-1 or token.endswith(('.','!','?','…')) or
+                    offset in changes or
                     timed[i+1]['start']-timed[i]['end']>=1.2 or
                     (token.endswith((',',':',';','—')) and _NEW_OPENING.match(tokens[i+1]) and
                      story_profile(' '.join(tokens[first:i+1]))['ad_hint'])):
                     result.append({'start':timed[first]['start'],'end':timed[i]['end'],
                                    'text':' '.join(tokens[first:i+1])})
                     first=i+1
-        else:result.append({"start":bounds[0],"end":bounds[1],"text":text})
+        else:
+            row={"start":bounds[0],"end":bounds[1],"text":text}
+            if any(_switches(text)):row['mixed_turn']=True
+            result.append(row)
     return sorted(result,key=lambda r:(r["start"],r["end"]))
 
 
@@ -73,7 +101,7 @@ def _duplicates(a,b):
 
 _TOPIC_CHANGE=re.compile(
     r"^(?:так[, ]+|ладно[, ]+|ну[, ]+)?(?:другая тема|новая тема|сменим тему|теперь (?:про|о)\b|"
-    r"следующий вопрос|а теперь (?:про|о)\b|переходим к|отдельная история|верн[её]мся к|"
+    r"следующий вопрос\b|а теперь (?:про|о)\b|переходим к\b|отдельная история|верн[её]мся к\b|"
     r"кстати[, ]+(?:про|насч[её]т|о)\b|ладно[, ]+забыли|moving on\b|next question\b)",re.I)
 
 
@@ -119,7 +147,7 @@ def _story_regions(speech,levels,duration):
     terms=[_topic_terms(row['text']) for row in speech]
     for i,row in enumerate(speech):
         profile=story_profile(row['text'])
-        if profile['ad_hint'] or profile['technical_hint']:
+        if row.get('mixed_turn') or profile['ad_hint'] or profile['technical_hint']:
             # A decoder timestamp may lag the first consonant. Leave room
             # for it in the gap without trimming the previous speaker.
             lead=max(0.,row['start']-previous['end']) if previous else 0.
@@ -301,6 +329,13 @@ def episode_candidates(duration, levels, words, genre="mixed", minimum=3, maximu
                  "visual_available":bool(visual),
                  "activity_persistence":round(persistence,3),
                  "visual_persistence":round(min(1.,sum(e[2]>=.14 for e in around)/3.),3)}
+        # Whisper can omit a short closing remark before a sustained pause.
+        # Keep the existing end inside the story, never extend into a new one.
+        if included and abs(b-hi)<.001 and .6<=b-included[-1]['end']<=2.8:
+            stop=round(b)
+            if (abs(stop-b)<.001 and 0<stop<=len(levels)-2 and
+                    levels[stop-1]>-45 and max(levels[stop:stop+2])<=-50):
+                signals['audio_before_pause']=True
         candidate=attach({"start":round(a,3),"end":round(b,3),"score":round(100*min(1,score),1),
                         "title":title+" · "+seconds_label(anchor),
                         "reason":", ".join(evidence) or "изменение активности",
@@ -597,6 +632,10 @@ def _review_cut(c,base,transcripts,duration,min_s,max_s,metrics):
         if (item is not base and c.get('transcript') and
             _overlap(item,c)<min(2.,(c['end']-c['start'])*.45)):continue
         value=item['score']+detail['delta']
+        if (base and (c.get('signals') or {}).get('audio_before_pause') and
+                abs(base['end']-c['end'])<.001 and base['end']-item['end']>.45):
+            # Do not let a small density gain erase audible final syllables.
+            value-=2.
         if value<=priority:continue
         priority=value
         detail['alternatives']=len(options)

@@ -26,7 +26,7 @@ from .short_review import frame_layout
 
 
 
-def scan_frames(video: Path, is_cancelled, interval_s: float = 3, progress=None, *, start=0., end=None, keyframes=False, on_sample=None) -> list[dict]:
+def scan_frames(video: Path, is_cancelled, interval_s: float = 3, progress=None, *, start=0., end=None, keyframes=False, on_sample=None, background=False) -> list[dict]:
     """Sample video stream sequentially; constant memory independent of VOD length.
 
     Each signal is a normalized frame-to-frame luminance difference in [0, 1].
@@ -46,8 +46,10 @@ def scan_frames(video: Path, is_cancelled, interval_s: float = 3, progress=None,
         filters=f'fps=1/{interval_s},scale={FRAME_W}:{FRAME_H},format=gray'
     trace=tempfile.TemporaryFile(mode='w+b') if keyframes else None
     cmd = ['ffmpeg', '-hide_banner', '-nostdin', '-loglevel', 'info' if keyframes else 'error',
+           *(['-threads','2','-filter_threads','1'] if background else []),
            *seek,*(['-skip_frame','nokey'] if keyframes else []),'-i',str(video),*length,
            '-an','-vf',filters,*(['-fps_mode','passthrough'] if keyframes else []),
+           *(['-threads','1'] if background else []),
            '-f','rawvideo','-pix_fmt','gray','pipe:1']
     samples=[];previous=None;index=0;guard=None
     # Small (96 x 54) luma planes do not require starting a native math
