@@ -112,6 +112,20 @@ def normalize_mute_ranges(ranges, duration: float) -> list[dict]:
     return [{'start':round(r['start'],3),'end':round(r['end'],3)} for r in merged]
 
 
+def _padded_hit(words,i,j):
+    a,b=_times(words[i])[0],_times(words[j])[1]
+    center=(a+b)*.5
+    # Tiny may align the vowel and miss the initial consonants by 150 ms.
+    # Extend into the gap, never over a neighbouring aligned word.
+    exclamation=_BLYA.search(''.join(_word_text(w) for w in words[i:j+1]))
+    left=min(a-(.19 if exclamation else .05),center-.20)
+    right=max(b+(.12 if exclamation else .08),center+.20)
+    if b>a:
+        if i:left=min(a-.012,max(left,_times(words[i-1])[1]))
+        if j+1<len(words):right=max(b+.012,min(right,_times(words[j+1])[0]))
+    return left,right
+
+
 def _recover_hits(reference,parts,words,spans):
     """A second ASR pass can skip a short exclamation found during discovery.
 
@@ -133,8 +147,9 @@ def _recover_hits(reference,parts,words,spans):
                     x,y=_times(timed[i])[0],_times(timed[j])[1]
                     if x>=end or y<=start:continue
                     if any(s['end']>cursor+x-start and s['start']<cursor+y-start for s in spans):continue
-                    spans.append({'start':cursor+max(start,x-.04)-start,
-                                  'end':cursor+min(end,y+.06)-start})
+                    left,right=_padded_hit(timed,i,j)
+                    spans.append({'start':cursor+max(start,left)-start,
+                                  'end':cursor+min(end,right)-start})
                 continue
             if a<start-.01 or b>end+.01:continue
             left,right=cursor+a-start,cursor+b-start
@@ -193,13 +208,7 @@ def detect_mute_ranges(rows, duration: float, *, reference=(), parts=()) -> list
     words.sort(key=lambda w:_times(w)[0])
     spans=[]
     for i,j in _hits(words):
-        a,b=_times(words[i])[0],_times(words[j])[1]
-        center=(a+b)*.5
-        left=min(a-.05,center-.20)
-        right=max(b+.08,center+.20)
-        if b>a:
-            if i:left=min(a-.012,max(left,_times(words[i-1])[1]))
-            if j+1<len(words):right=max(b+.012,min(right,_times(words[j+1])[0]))
+        left,right=_padded_hit(words,i,j)
         spans.append({'start':left,'end':right})
     if reference and parts:_recover_hits(reference,parts,words,spans)
     return normalize_mute_ranges(spans,duration)

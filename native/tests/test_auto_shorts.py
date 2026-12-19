@@ -89,6 +89,17 @@ class Censorship(unittest.TestCase):
         self.assertGreaterEqual(mute['end'],1.8)
         self.assertLessEqual(mute['end'],1.84)
 
+    def test_delayed_consonants_in_blya_use_the_gap_and_survive_recut(self):
+        words=[cue(3.76,4.62,'секунд.'),cue(5.48,5.80,'Бля.'),cue(6.6,6.82,'Я')]
+        rows=[{**cue(3.76,6.82,'секунд. Бля. Я'),'words':words}]
+        mute,=detect_mute_ranges(rows,7)
+        self.assertLessEqual(mute['start'],5.31)
+        self.assertGreaterEqual(mute['start'],4.62)
+        self.assertLessEqual(mute['end'],6.6)
+        recovered,=detect_mute_ranges([],2,reference=rows,parts=[{'start':5.,'length':2.}])
+        self.assertAlmostEqual(recovered['start'],mute['start']-5.)
+        self.assertAlmostEqual(recovered['end'],mute['end']-5.)
+
     def test_split_across_cue_boundary(self):
         cues=[{**cue(0,.15,'бл'),'words':[cue(0,.15,'бл')]},
               {**cue(.16,.36,'я!'),'words':[cue(.16,.36,'я!')]}]
