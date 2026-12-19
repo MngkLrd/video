@@ -10,8 +10,8 @@ _STOP=set("""это этот эта эти того тут там здесь т�
 мне твой свой с вами вас они такой такой же так ну вот как блин ребят ребята
 this that these those with from there about just really gonna kinda then have been
 what when were where your they them some like would could should will yeah okay""".split())
-_AD=re.compile(r'промокод|рекламная интеграц|по моей ссылке|спонсор (?:ролика|стрима)|партн[её]рск\w+ ссылк|sponsored by|promo code|affiliate link',re.I)
-_PAUSE=re.compile(r'стрим (?:сейчас|скоро) начн|техническ\w+ перерыв|проверка микрофона|сейчас (?:перезапущу|перезагружу) стрим|be right back|stream starting soon|technical difficulties',re.I)
+_AD=re.compile(r'\bпромо[\s-]*ко[дт]\b|промокод[ауеом]|рекламная интеграц|по моей ссылке|спонсор (?:ролика|стрима)|партн[её]рск\w+ ссылк|sponsored by|promo code|affiliate link',re.I)
+_PAUSE=re.compile(r'стрим (?:сейчас|скоро) начн|техническ\w+ перерыв|провер(?:ка|яем|ю) (?:микрофона?|звука?)|сейчас (?:перезапущу|перезагружу) стрим|be right back|stream starting soon|technical difficulties',re.I)
 _HOOK=re.compile(r'представля|прикин|вдруг|впервые|вот что|неожидан|guess what|imagine|suddenly|never expected',re.I)
 _PAYOFF=re.compile(r'в итоге|в результате|оказал[ао]сь|выяснил|побед|выиграл|поэтому|в конце концов|turned out|in the end|finally|won|that is why',re.I)
 

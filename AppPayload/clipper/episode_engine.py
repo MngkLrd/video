@@ -7,8 +7,9 @@ from __future__ import annotations
 
 import math
 import re
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
 from collections import defaultdict
+from functools import lru_cache
 from .analysis import _audio_events, _visual_events, _interesting_text, seconds_label
 
 from .story_quality import story_profile, same_story, meaningful_tokens, model_topic, approved_story
@@ -16,7 +17,7 @@ from .story_quality import story_profile, same_story, meaningful_tokens, model_t
 from .editorial_signals import attach, ranked, score_for, related_speech, evidence as editorial_evidence
 from .conversation_semantics import classify_heuristic, LABELS as CONVERSATION_LABELS
 
-REVISION = 5
+REVISION = 6
 MAX_SHORTS = 200
 
 
@@ -35,8 +36,21 @@ def _words(rows, duration):
     for r in rows:
         bounds=_bounds(r,duration)
         text=str(r.get("text") or "").strip()
-        if bounds and text:
-            result.append({"start":bounds[0],"end":bounds[1],"text":text})
+        if not bounds or not text:continue
+        # A Whisper segment can contain the sponsor read and the first line
+        # of the story. Only split it if the alignment accounts for all words.
+        timed=r.get('words') or ()
+        tokens=[str(w.get('word') or w.get('text') or '').strip() for w in timed]
+        if (timed and all(_bounds(w,duration) for w in timed) and
+            re.sub(r'\W','',text.casefold())==re.sub(r'\W','',''.join(tokens).casefold())):
+            first=0
+            for i,token in enumerate(tokens):
+                if (i==len(tokens)-1 or token.endswith(('.','!','?','…')) or
+                    timed[i+1]['start']-timed[i]['end']>=1.2):
+                    result.append({'start':timed[first]['start'],'end':timed[i]['end'],
+                                   'text':' '.join(tokens[first:i+1])})
+                    first=i+1
+        else:result.append({"start":bounds[0],"end":bounds[1],"text":text})
     return sorted(result,key=lambda r:(r["start"],r["end"]))
 
 
@@ -46,6 +60,89 @@ def _overlap(a,b):
 
 def _duplicates(a,b):
     return _overlap(a,b)/max(.01,min(a["end"]-a["start"],b["end"]-b["start"])) >= .60
+
+
+_TOPIC_CHANGE=re.compile(
+    r"^(?:так[, ]+|ладно[, ]+|ну[, ]+)?(?:другая тема|новая тема|сменим тему|теперь (?:про|о)\b|"
+    r"следующий вопрос|а теперь (?:про|о)\b|переходим к|moving on\b|next question\b)",re.I)
+
+
+@lru_cache(maxsize=2048)
+def _topic_terms(text):
+    # Filler, reactions and swearing recur across unrelated conversations.
+    from .profanity import is_profanity
+    return frozenset(t for t in meaningful_tokens(str(text or ''))
+            if t not in {'сегодня','вообще','смотрите','говорю','говорит','привет','спасибо',
+                         'давайте','давай','конечно','блин','жесть','кстати','прямо',
+                         'слушай','серьезно','ничего','вопрос','почему','очень','хорошо'}
+            and not is_profanity(t))
+
+
+def _topic_pivot(rows,terms,i):
+    """Look for two independently sustained subjects over continuous background audio."""
+    if i<2 or i+1>=len(rows) or not rows[i-1]['text'].endswith(('.','!','…')):return False
+    if rows[i-1]['start']-rows[i-2]['end']>3 or rows[i+1]['start']-rows[i]['end']>3:return False
+    a,b,c,d=terms[i-2:i+2]
+    return bool(a & b and c & d and min(len(a|b),len(c|d))>=5 and (a|b).isdisjoint(c|d)
+                and not related_speech(rows[i-1],rows[i]))
+
+
+def _story_regions(speech,levels,duration):
+    """Partition *before* scoring so an advert cannot tank the story after it.
+
+    Time is relative to the scanned range. Keep silent gameplay available to
+    motion detection, but do not bridge two conversations through it.
+    """
+    cuts={0.,duration}
+    ads=[]
+    quiet=[]
+    if speech and any(db>-50 for db in levels):
+        begin=None
+        for i in range(len(levels)+1):
+            if i<len(levels) and levels[i]<=-50:
+                if begin is None:begin=i
+            elif begin is not None:
+                if min(i,duration)-begin>=2:
+                    quiet.append((float(begin),min(float(i),duration)))
+                begin=None
+    previous=None
+    terms=[_topic_terms(row['text']) for row in speech]
+    for i,row in enumerate(speech):
+        profile=story_profile(row['text'])
+        if profile['ad_hint'] or profile['technical_hint']:
+            ads.append((row['start'],row['end']))
+            previous=None
+            continue
+        if previous and row['start']>=previous['end']:
+            gap=row['start']-previous['end']
+            last=previous['text']
+            new_topic=_TOPIC_CHANGE.search(row['text'])
+            reset=profile['hook_hint'] and story_profile(last)['payoff_hint']
+            if (new_topic or _topic_pivot(speech,terms,i) or gap>=5 or
+                (reset and last.endswith(('.','!','…'))) or
+                (gap>=2.8 and not related_speech(previous,row)) or
+                (gap>=1.2 and last.endswith(('.','!','…')) and
+                 min(len(meaningful_tokens(last)),len(meaningful_tokens(row['text'])))>=4
+                 and not related_speech(previous,row))):
+                cuts.add((previous['end']+row['start'])/2)
+        previous=row
+    for pair in ads+quiet:cuts.update(pair)
+    edges=sorted(cuts)
+    def region(t):
+        idx=max(0,min(len(edges)-2,bisect_right(edges,t)-1))
+        return edges[idx],edges[idx+1]
+    def covered(intervals):
+        return {edges[k] for a,b in intervals for k in range(bisect_left(edges,a),bisect_left(edges,b))}
+    blocked=covered(ads)
+    silent=covered(quiet)
+    kept=[]
+    for r in speech:
+        lo,hi=region((r['start']+r['end'])/2)
+        if lo in blocked or lo in silent:continue
+        a,b=max(lo,r['start']),min(hi,r['end'])
+        if b-a>=(r['end']-r['start'])*.5:
+            kept.append({**r,'start':a,'end':b,'region':lo})
+    return region,blocked,kept
 
 
 def episode_candidates(duration, levels, words, genre="mixed", minimum=3, maximum=120,
@@ -59,7 +156,8 @@ def episode_candidates(duration, levels, words, genre="mixed", minimum=3, maximu
     duration=float(duration)
     if duration<3 or limit<=0:return []
     maximum=min(120.,max(3.,float(maximum)));minimum=max(3.,min(maximum,float(minimum)))
-    speech=_words(words,duration);starts=[r["start"] for r in speech]
+    region,blocked,speech=_story_regions(_words(words,duration),levels,duration)
+    starts=[r["start"] for r in speech]
     max_utterance=max((r["end"]-r["start"] for r in speech),default=0.)
     visual=sorted(visual_samples or [],key=lambda r:r["time"])
     event_bins=defaultdict(lambda:[0.,0.])
@@ -67,20 +165,24 @@ def episode_candidates(duration, levels, words, genre="mixed", minimum=3, maximu
         if 0<=t<duration:event_bins[int(t)][0]=max(event_bins[int(t)][0],v)
     for t,v in _visual_events(visual):
         if 0<=t<duration:event_bins[int(t)][1]=max(event_bins[int(t)][1],v)
-    events=sorted((i+.5,a,v) for i,(a,v) in event_bins.items() if max(a,v)>=.14)
+    events=sorted((i+.5,a,v) for i,(a,v) in event_bins.items()
+                  if max(a,v)>=.14 and region(i+.5)[0] not in blocked)
     times=[e[0] for e in events]
     # Corroborate audio/visual evidence within a few seconds, not only exact frame.
     def signal_at(t, radius=4):
-        rows=events[bisect_left(times,t-radius):bisect_left(times,t+radius)]
+        lo,hi=region(t)
+        rows=events[bisect_left(times,max(lo,t-radius)):bisect_left(times,min(hi,t+radius))]
         return max((r[1] for r in rows),default=0.),max((r[2] for r in rows),default=0.)
     def nearby_speech(a,b):
         return [r for r in speech[bisect_left(starts,a-max_utterance):bisect_left(starts,b)] if r["end"]>a]
     proposed=[]
     def add(a,b,anchor,event_a,event_b,kind):
-        a=max(0.,a);b=min(duration,b)
+        lo,hi=region(anchor)
+        if lo in blocked:return
+        a=max(lo,a);b=min(hi,b)
         if b-a<minimum:
             extra=minimum-(b-a)
-            a=max(0.,a-extra/2);b=min(duration,a+minimum);a=max(0.,b-minimum)
+            a=max(lo,a-extra/2);b=min(hi,a+minimum);a=max(lo,b-minimum)
         if b-a>maximum:
             # Center around evidence, with more lead-in for action than reaction.
             a=max(a,min(b-maximum,anchor-maximum*.58));b=a+maximum
@@ -90,7 +192,8 @@ def episode_candidates(duration, levels, words, genre="mixed", minimum=3, maximu
         if included:
             start=min(a,included[0]["start"]) if a-included[0]["start"]<=5 else a
             end=max(b,included[-1]["end"]) if included[-1]["end"]-b<=5 else b
-            if end-start<=maximum:a,b=max(0,start),min(duration,end)
+            if end-start<=maximum:a,b=max(lo,start),min(hi,end)
+            if 0<hi-b<=2 and hi-a<=maximum:b=hi
         included=nearby_speech(a,b)
         text=" ".join(r["text"] for r in included)[:3600]
         # Transcript-only classification is cheap and never claims speaker identity.
@@ -101,7 +204,7 @@ def episode_candidates(duration, levels, words, genre="mixed", minimum=3, maximu
         speech_seconds=sum(max(0,min(b,r["end"])-max(a,r["start"])) for r in included)
         density=min(1,speech_seconds/max(1,b-a))
         audio,vis=signal_at(anchor,5)
-        around=events[bisect_left(times,event_a-1):bisect_left(times,event_b+2)]
+        around=events[bisect_left(times,max(lo,event_a-1)):bisect_left(times,min(hi,event_b+2))]
         audio=max(audio,max((e[1] for e in around),default=0))
         vis=max(vis,max((e[2] for e in around),default=0))
         joint=min(audio,vis)
@@ -151,6 +254,7 @@ def episode_candidates(duration, levels, words, genre="mixed", minimum=3, maximu
                ("Речевой эпизод" if kind=="speech" else "Активный эпизод"))
         signals={"audio":round(audio,3),"visual":round(vis,3),"speech":round(density,3),
                  "text":round(lexical,3),"event_revision":REVISION,
+                 "story_in":round(lo-a,3),"story_out":round(hi-a,3),
                  "anchor_offset":round(anchor-a,3),"event_in":round(max(a,min(anchor,event_a))-a,3),
                  "event_out":round(min(b,max(anchor,event_b))-a,3),
                  "speech_context":bool(text),"story_profile":profile,
@@ -173,7 +277,7 @@ def episode_candidates(duration, levels, words, genre="mixed", minimum=3, maximu
         tail={"gaming":7.,"talk":8.}.get(genre,8.)
         add(start-lead,end+tail,anchor,start,end,"action")
     for t,a,v in events:
-        if group and (t-group[-1][0]>5.5 or t-group[0][0]>max(18.,maximum-20.)):
+        if group and (region(t)!=region(group[-1][0]) or t-group[-1][0]>5.5 or t-group[0][0]>max(18.,maximum-20.)):
             flush();group=[]
         group.append((t,a,v))
     flush()
@@ -201,7 +305,7 @@ def episode_candidates(duration, levels, words, genre="mixed", minimum=3, maximu
             gap=r["start"]-previous["end"]
             terminal=previous["text"].endswith((".","!","?","…"))
             continuation=related_speech({"text":" ".join(x["text"] for x in group[-3:])},r)
-            if gap>(5. if continuation else 2.8) or length>maximum-2 or (length>=desired and (terminal or gap>.5) and not continuation):
+            if r['region']!=previous['region'] or gap>(5. if continuation else 2.8) or length>maximum-2 or (length>=desired and (terminal or gap>.5) and not continuation):
                 flush_speech();group=[]
         group.append(r)
     flush_speech()
@@ -235,49 +339,154 @@ def _anchor(c):
     except (TypeError,ValueError):return (a+b)/2
 
 
-def fit_episode(c, duration, minimum, maximum, transcripts=(), *, allow_expand=True):
-    """Fit a real episode, retaining its anchor; avoid cutting spoken words.
+class _Transcript:
+    """Index the VOD once, then inspect only the actual neighbourhood of a cut."""
+    def __init__(self,rows):
+        self.rows=sorted(rows,key=lambda r:r['start'])
+        self.starts=[r['start'] for r in self.rows]
+        self.longest=max((r['end']-r['start'] for r in self.rows),default=0.)
 
-    A 60-second setting is not a reason to add minutes of unrelated footage.
-    """
+    def within(self,a,b):
+        left=bisect_left(self.starts,a-self.longest)
+        return [r for r in self.rows[left:bisect_left(self.starts,b)] if r['end']>a]
+
+    def __bool__(self):
+        return bool(self.rows)
+
+
+def _index(rows):
+    return rows if isinstance(rows,_Transcript) else _Transcript(rows)
+
+
+def _story_bounds(c,duration):
+    sig=c.get('signals') or {}
+    start=float(c['start'])
+    return (max(0.,start+float(sig.get('story_in',-start))),
+            min(duration,start+float(sig.get('story_out',duration-start))))
+
+
+def _clip_speech(rows,lo,hi):
+    for row in rows:
+        a,b=max(lo,row['start']),min(hi,row['end'])
+        aligned=row.get('words') or ()
+        if not aligned and b-a<(row['end']-row['start'])*.5:continue
+        for unit in aligned or (row,):
+            x,y=max(a,unit['start']),min(b,unit['end'])
+            if y>x:yield x,y,str(unit.get('word') or unit.get('text') or '').strip()
+
+
+def _clean_fit(a,b,lo,hi,anchor,minimum,maximum,spoken):
+    """Project both edges onto speech gaps, including the fixed-length case."""
+    spans=[]
+    for x,y,_ in sorted(spoken):
+        if y-x<=.05:continue
+        if spans and x<spans[-1][1]-.001:
+            spans[-1]=(spans[-1][0],max(spans[-1][1],y))
+        else:spans.append((x,y))
+    starts=[x for x,_ in spans]
+    def clean(t):
+        k=bisect_right(starts,t-.025)-1
+        return k<0 or t>=spans[k][1]-.025
+    # When min == max a legal left cut can be implied only by the right
+    # edge of a word minus the requested length (and conversely).
+    edges={lo,hi,anchor,a,b}
+    for x,y in spans:edges.update((x,y))
+    lefts={x-d for x in edges for d in (0.,minimum,maximum)}
+    rights=sorted({x+d for x in edges for d in (0.,minimum,maximum)
+                   if anchor<=x+d<=hi and clean(x+d)})
+    choices=[]
+    for x in sorted(lefts):
+        if not lo<=x<=anchor or not clean(x):continue
+        lower=bisect_left(rights,x+minimum-.0001)
+        upper=bisect_right(rights,x+maximum+.0001)
+        if lower>=upper:continue
+        near=bisect_left(rights,b,lower,upper)
+        for k in (max(lower,near-1),min(near,upper-1)):
+            y=rights[k]
+            cost=abs(x-a)+abs(y-b)
+            if x==anchor or y==anchor:cost+=2.
+            choices.append((cost,x,y))
+    return min(choices)[1:] if choices else None
+
+
+def fit_episode(c, duration, minimum, maximum, transcripts=(), *, allow_expand=True):
+    """Fit around real evidence. Never borrow speech from the next story."""
     bounds=_bounds(c,duration)
-    if not bounds or minimum>maximum:return None
-    a,b=bounds;anchor=_anchor(c);length=b-a
-    if length<minimum:
-        if not allow_expand or minimum-length>min(35.,length):return None
-        need=minimum-length;a=max(0.,a-need*.6);b=min(duration,a+minimum);a=max(0.,b-minimum)
-        if b-a<minimum-.001:return None
-    if b-a>maximum:
-        if maximum<3:return None
-        # Keep climax in the latter half; the old code retained just the first N seconds.
+    if not bounds or minimum>maximum or maximum<3:return None
+    a,b=bounds
+    anchor=_anchor(c)
+    transcript=_index(transcripts)
+    lo,hi=_story_bounds(c,duration)
+    if b-a<minimum and transcript:
+        # Saved candidates from older versions have no region metadata.
+        # Also protect a short reaction next to unconnected speech in music.
+        text=str(c.get('transcript') or '')
+        for r in transcript.within(a-minimum,b+minimum):
+            before,after=r['end']<=a,r['start']>=b
+            if not (before or after):continue
+            first,last=(r,{'text':text}) if before else ({'text':text},r)
+            profile=story_profile(r.get('text'))
+            unrelated=not related_speech(first,last) and _topic_terms(text).isdisjoint(_topic_terms(r.get('text')))
+            if profile['ad_hint'] or profile['technical_hint'] or (unrelated and not str(first.get('text','')).endswith('?')):
+                if before:lo=max(lo,r['end'])
+                if after:hi=min(hi,r['start'])
+    if not lo<=anchor<=hi or hi-lo<minimum-.001:return None
+    if not allow_expand:lo,hi=max(lo,a),min(hi,b)
+    if b-a<minimum:
+        need=minimum-(b-a)
+        if not allow_expand or need>min(35.,b-a):return None
+        a=max(lo,min(hi-minimum,a-need*.6));b=a+minimum
+    elif b-a>maximum:
         a=max(a,min(b-maximum,anchor-maximum*.62));b=a+maximum
-        signal=c.get("signals") or {}
-        # For a long utterance, search nearby legal cuts rather than chop speech.
-        spoken=[r for r in transcripts if float(r["end"])>a-7 and float(r["start"])<b+7]
-        if spoken:
-            lefts=[a]+[float(r["start"]) for r in spoken if abs(float(r["start"])-a)<=6]
-            rights=[b]+[float(r["end"]) for r in spoken if abs(float(r["end"])-b)<=6]
-            def clean(t):return not any(float(r["start"])+.06<t<float(r["end"])-.06 for r in spoken)
-            choices=[(x,y) for x in lefts for y in rights if x<=anchor<=y and minimum<=y-x<=maximum+.001 and clean(x) and clean(y)]
-            if not choices:return None
-            a,b=min(choices,key=lambda ab:abs(ab[0]-a)+abs(ab[1]-b))
-    # Expansion can land outside existing speech; keep legal cuts if possible.
-    if not (0<=a<b<=duration+.001 and minimum-.001<=b-a<=maximum+.001 and a<=anchor<=b):return None
+    # Only the region within one clip length of the anchor is reachable.
+    left,right=max(lo,anchor-maximum),min(hi,anchor+maximum)
+    nearby=transcript.within(left,right)
+    spoken=list(_clip_speech(nearby,lo,hi))
+    if spoken and any(x+.025<t<y-.025 for x,y,_ in spoken for t in (a,b)):
+        cuts=_clean_fit(a,b,left,right,anchor,minimum,maximum,spoken)
+        if cuts is None:return None
+        a,b=cuts
+    if not (lo-.001<=a<b<=hi+.001 and minimum-.001<=b-a<=maximum+.001 and a<=anchor<=b):return None
     result={**c,"start":round(a,3),"end":round(b,3),"seconds":round(b-a,3)}
-    result["signals"]={**(c.get("signals") or {}),"anchor_offset":round(anchor-a,3)}
-    if transcripts:
-        result["transcript"]=" ".join(str(r.get("text") or "") for r in transcripts if float(r["end"])>a and float(r["start"])<b)[:3600]
+    sig=dict(c.get('signals') or {})
+    for key in ('event_in','event_out','story_in','story_out'):
+        if key in sig:
+            offset=float(sig[key])+bounds[0]-a
+            sig[key]=round(offset if key.startswith('story_') else max(0.,min(b-a,offset)),3)
+    sig['anchor_offset']=round(anchor-a,3)
+    result['signals']=sig
+    if transcript:
+        included=[(x,y,s) for x,y,s in spoken if min(y,b)-max(x,a)>(y-x)*.5]
+        text=' '.join(s for _,_,s in included)[:3600]
+        if text!=c.get('transcript',''):
+            result['transcript']=text
+            profile=story_profile(text)
+            if profile['ad_hint'] or profile['technical_hint']:return None
+            density=min(1.,sum(min(b,y)-max(a,x) for x,y,_ in included)/(b-a))
+            conversation_rows=[r for r in _words(nearby,duration)
+                               if min(b,r['end'])-max(a,r['start'])>(r['end']-r['start'])*.5]
+            sig.update(story_profile=profile,speech=round(density,3),speech_context=bool(text),
+                       conversation=classify_heuristic(conversation_rows) if conversation_rows else {})
+            previous=sig.pop('selection',{})
+            if previous:
+                result=attach({**result,'score':previous.get('base_score',c['score'])})
+                result=ranked(result,'short' if allow_expand else 'long')
     return result
 
 
 def select_shorts(candidates,count,min_s,max_s,min_score,duration,transcripts=()):
     if not 0<=count<=MAX_SHORTS:return []
     if count==0:return []
-    result=[]
-    for c in sorted((ranked(x,"short") for x in candidates),key=lambda x:(-float(x.get("score",0)),float(x["start"]))):
+    transcripts=_index(transcripts)
+    fitted=[]
+    for candidate in candidates:
+        c=ranked(candidate,'short')
         if float(c.get("score",0))<min_score or not approved_story(c):continue
         item=fit_episode(c,duration,min_s,max_s,transcripts)
-        if not item or any(_overlap(item,r)>.05 or same_story(item,r) for r in result):continue
+        if item and item['score']>=min_score:fitted.append(item)
+    result=[]
+    for item in sorted(fitted,key=lambda x:(-float(x['score']),float(x['start']))):
+        if any(_overlap(item,r)>.05 or same_story(item,r) for r in result):continue
         result.append(item)
         if len(result)>=count:break
     return result
@@ -290,13 +499,14 @@ def build_episode_plan(candidates,transcripts,duration,target_seconds=1200,min_s
     Retain full episodes first. Trim a final candidate around its actual anchor
     if needed, but never invent filler just to hit the requested duration.
     """
+    transcripts=_index(transcripts)
     target=float(target_seconds)
     valid=[]
     for raw in candidates:
         c=ranked(raw,"long")
         if float(c.get("score",0))>=min_score and approved_story(c):
             row=fit_episode(c,duration,3,min(120.,target),transcripts,allow_expand=False)
-            if row:valid.append(row)
+            if row and row['score']>=min_score:valid.append(row)
     selected=[];used=0.;regions=defaultdict(float)
     bins=max(1,min(24,math.ceil(duration/600)))
     def bucket(c):return min(bins-1,int((c["start"]+c["end"])/2/max(1,duration)*bins))
@@ -324,7 +534,7 @@ def build_episode_plan(candidates,transcripts,duration,target_seconds=1200,min_s
         if c["seconds"]>remaining:
             if remaining<min(12.,c["seconds"]*.58):continue
             c=fit_episode(c,duration,max(3.,remaining*.8),remaining,transcripts,allow_expand=False)
-            if not c or any(_overlap(c,s)>.05 for s in selected):continue
+            if not c or c['score']<min_score or any(_overlap(c,s)>.05 for s in selected):continue
         selected.append(c);used+=c["seconds"];regions[bucket(c)]+=c["seconds"]
     if order=="chronological":selected.sort(key=lambda c:c["start"])
     warnings=[]
@@ -345,6 +555,7 @@ def group_story_shorts(candidates, count, min_s, max_s, min_score, duration, tra
     close same-signal event sequence. No fabricated semantic certainty.
     """
     if count<=0 or count>MAX_SHORTS:return []
+    transcripts=_index(transcripts)
     if not combine:return select_shorts(candidates,count,min_s,max_s,min_score,duration,transcripts)
     pool=[ranked(c,"short") for c in candidates if score_for(c,"short")>=min_score and approved_story(c)]
     singles=select_shorts(pool,min(MAX_SHORTS,max(count*2,count)),min_s,max_s,min_score,duration,transcripts)
@@ -361,34 +572,42 @@ def group_story_shorts(candidates, count, min_s, max_s, min_score, duration, tra
         else:left,right=a,b
         if 3<=right-left<=part_limit:
             if c.get('transcript'):
-                spoken=[r for r in transcripts if float(r['end'])>left and float(r['start'])<right]
+                spoken=transcripts.within(left,right)
                 if spoken:
                     left=max(a,min(left,float(spoken[0]['start'])))
                     right=min(b,max(right,float(spoken[-1]['end'])))
             if right-left>part_limit:continue
-            part_text=' '.join(str(r.get('text') or '') for r in transcripts if float(r['end'])>left and float(r['start'])<right) if transcripts else c.get('transcript','')
-            micros.append({**c,'start':round(left,3),'end':round(right,3),'seconds':round(right-left,3),'transcript':part_text})
+            scope=_story_bounds(c,duration)
+            sig={**signals,'story_in':scope[0]-left,'story_out':scope[1]-left,
+                 'anchor_offset':_anchor(c)-left}
+            for key in ('event_in','event_out'):
+                if key in sig:sig[key]=a+signals[key]-left
+            part=fit_episode({**c,'start':left,'end':right,'signals':sig},duration,3,
+                             right-left,transcripts)
+            if part and part['score']>=min_score:micros.append(part)
     micros.sort(key=lambda r:r['start'])
-    def tokens(c):return meaningful_tokens(str(c.get('transcript') or ''))
+    def tokens(c):return _topic_terms(str(c.get('transcript') or ''))
     def related(a,b):
         gap=b['start']-a['end']
-        if gap<0 or gap>900:return False
-        if gap<=8 and a['seconds']<min_s and b['seconds']<min_s:return True
-        if same_story(a,b):return gap<=180
+        if gap<0 or gap>90:return False
+        if (_story_bounds(a,duration)[1]<b['end']-.001 or
+            _story_bounds(b,duration)[0]>a['start']+.001):return False
+        topic_a,topic_b=model_topic(a),model_topic(b)
+        if topic_a and topic_b and topic_a!=topic_b:return False
         x,y=tokens(a),tokens(b)
         if x and y:
-            topic_a,topic_b=model_topic(a),model_topic(b)
             if topic_a and topic_a==topic_b and len(x&y)>=1:return True
-            return gap<=180 and len(x&y)>=2 and len(x&y)/max(1,min(len(x),len(y)))>=.26
-        if x or y:return False
+            return gap<=45 and len(x&y)>=2 and len(x&y)/min(len(x),len(y))>=.30
+        if a.get('transcript') or b.get('transcript'):return False
         sig_a=a.get('signals') or {};sig_b=b.get('signals') or {}
-        return gap<=8 and all(float(sig_a.get(k,0))>=.22 and float(sig_b.get(k,0))>=.22 for k in ('audio','visual'))
+        if any(s.get('speech_context') or s.get('speech',0) for s in (sig_a,sig_b)):return False
+        return gap<=2 and all(float(sig_a.get(k,0))>=.22 and float(sig_b.get(k,0))>=.22 for k in ('audio','visual'))
     groups=[]
     for i,a in enumerate(micros):
         parts=[a];total=a['seconds']
         for b in micros[i+1:i+18]:
-            if b['start']-parts[-1]['end']>900:break
-            if not related(parts[-1],b) or total+b['seconds']>max_s:continue
+            if b['start']-a['end']>90:break
+            if total+b['seconds']>max_s or not all(related(p,b) for p in parts):continue
             parts.append(b);total+=b['seconds']
             if len(parts)>=5:break
         if len(parts)>=2 and min_s<=total<=max_s:
@@ -399,7 +618,6 @@ def group_story_shorts(candidates, count, min_s, max_s, min_score, duration, tra
                 'transcript':' '.join(str(r.get('transcript') or '') for r in parts),
                 'signals':parts[0].get('signals') or {},'parts':parts})
     ranked_results=sorted([*singles,*groups],key=lambda r:(
-        -int(bool(r.get('parts')) and all(float(p['seconds'])<min_s for p in r['parts'])),
         -float(r['score']),-len(r.get('parts',[])),r['start']))
     chosen=[];used=[]
     for r in ranked_results:

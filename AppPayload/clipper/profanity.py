@@ -7,8 +7,8 @@ from pathlib import Path
 # Anchored roots and common inflections, rather than arbitrary substring matches.
 # Excludes unrelated words such as хулиган, хлеб, страховка and assassin.
 _RU=re.compile(
-    r'^(?:бля(?:д[ьи]?[а-я]*|т[ьи]?[а-я]*|)|бляд[а-я]*|'
-    r'(?:на|за|по|про|пере|вы|под|об|от|раз|до|при|с|у|в|недо|пиздо|оху)?'
+    r'^(?:б+л+я+(?:[дт][а-я]*)?|'
+    r'(?:на|за|по|про|пере|вы|подъ|объ|отъ?|разъ?|до|при|съ|у|въ|недо|пиздо|оху)?'
     r'еб(?:[ауюиео]|л|н|ш|т)[а-я]*|'
     r'(?:на|за|по|про|пере|вы|под|об|от|раз|до|при|с|у|в|недо)?пизд[а-я]*|'
     r'(?:на|за|по|про|пере|вы|под|об|от|раз|до|при|с|у|в|о|ни|до)?'
@@ -17,10 +17,12 @@ _RU=re.compile(
     r'муда(?:к|ки|ка|ком|чь[а-я]*|чок)|гандон[а-я]*|долбо[её]б[а-я]*)$')
 _EN=re.compile(r'^(?:fuck(?:s|ed|ing|er|ers|in|off|up)?|motherfuck(?:er|ers|ing)?|shit(?:s|ty|ting|head|heads)?|bullshit(?:s|ting)?|bitch(?:es|y|ing)?|asshole(?:s)?|cunt(?:s)?|dick(?:s|head|heads)?|bastard(?:s)?)$')
 _TOKEN=re.compile(r"[A-Za-zА-Яа-яЁё]+")
+_BLYA=re.compile(r'(?<!\w)(?:б+[\s*.\-–—]*л+[\s*.\-–—]*я+(?:[-–—]я+)*(?:[дт][а-яё]*)?|bl(?:y|i|j)a+(?:[dt]h?)?)(?!\w)',re.I)
 _HOMO=str.maketrans({'a':'а','c':'с','e':'е','o':'о','p':'р','x':'х','y':'у','k':'к','b':'в','m':'м','t':'т','h':'н'})
 
 
 def is_profanity(text: str) -> bool:
+    if _BLYA.search(str(text)):return True
     for token in _TOKEN.findall(str(text).casefold()):
         token=token.replace('ё','е')
         if _EN.fullmatch(token):return True
@@ -32,10 +34,59 @@ def is_profanity(text: str) -> bool:
 
 def mask_profanity(text: str) -> str:
     """Replace only profane tokens. Preserve spacing, capitalization of other words and punctuation."""
+    text=_BLYA.sub(lambda m:_TOKEN.sub(lambda w:'*'*len(w[0]),m[0]),str(text))
     return _TOKEN.sub(lambda m:'*'*len(m.group(0)) if is_profanity(m.group(0)) else m.group(0),str(text))
 
+
+def _word_text(word):
+    return str(word.get('word') or word.get('text') or '').strip()
+
+
+def _times(word):
+    try:a,b=float(word['start']),float(word['end'])
+    except (TypeError,KeyError,ValueError):return None
+    return (a,b) if math.isfinite(a+b) and b>=a else None
+
+
+def _hits(words):
+    """Include adjacent ASR fragments, even across a segment or subtitle boundary."""
+    for i,word in enumerate(words):
+        text=_word_text(word)
+        if is_profanity(text):
+            if i+1<len(words) and re.fullmatch(r'б+л+я+[-–—]?',text,re.I):
+                tail=words[i+1]
+                a,b=_times(word),_times(tail)
+                if a and b and -.04<=b[0]-a[1]<=.12 and re.fullmatch(r'[-–—]?[тд]ь[.!?…]*',_word_text(tail),re.I):
+                    yield i,i+1
+                    continue
+            yield i,i
+            continue
+        if text.casefold().strip(' .,-–—*') not in ('б','бл','bl'):continue
+        for j in range(i+1,min(i+3,len(words))):
+            prev,nxt=_times(words[j-1]),_times(words[j])
+            if prev and nxt and not -.08<=nxt[0]-prev[1]<=.18:break
+            text+=_word_text(words[j])
+            if _BLYA.fullmatch(text.strip(' .!?…,;:-–—*')):
+                yield i,j
+                break
+
+
 def mask_cues(cues):
-    return [{**c,'text':mask_profanity(c.get('text','')),**({'words':[{**w,'text':mask_profanity(w.get('text',''))} for w in c['words']]} if c.get('words') else {})} for c in cues]
+    result=[{**c,'text':mask_profanity(c.get('text','')),
+             **({'words':[dict(w) for w in c['words']]} if c.get('words') else {})} for c in cues]
+    tagged=[(c,i,w) for c in result for i,w in enumerate(c.get('words') or [])]
+    for first,last in _hits([w for _,_,w in tagged]):
+        for c,i,w in tagged[first:last+1]:
+            mask=mask_profanity if first==last else lambda s:_TOKEN.sub(lambda m:'*'*len(m[0]),s)
+            for key in ('text','word'):
+                if key in w:w[key]=mask(w[key])
+            # Only split tokens can still be visible in the cue itself.
+            if first!=last:
+                matches=list(re.finditer(r'\S+',c['text']))
+                if len(matches)==len(c['words']):
+                    m=matches[i]
+                    c['text']=c['text'][:m.start()]+mask(m[0])+c['text'][m.end():]
+    return result
 
 
 def normalize_mute_ranges(ranges, duration: float) -> list[dict]:
@@ -61,17 +112,96 @@ def normalize_mute_ranges(ranges, duration: float) -> list[dict]:
     return [{'start':round(r['start'],3),'end':round(r['end'],3)} for r in merged]
 
 
-def detect_mute_ranges(rows, duration: float) -> list[dict]:
-    """Mute a short 0.2-second slice at the recognized word midpoint."""
-    spans=[]
+def _recover_hits(reference,parts,words,spans):
+    """A second ASR pass can skip a short exclamation found during discovery.
+
+    Recover a precise source word or a narrow gap bounded by the same spoken
+    neighbours. Never stretch a whole coarse sentence over a cropped Short.
+    """
+    cursor=0.
+    for part in parts:
+        start=part['start']
+        end=start+part['length']
+        for row in reference:
+            bounds=_times(row)
+            if not bounds or bounds[1]<=start or bounds[0]>=end:continue
+            a,b=bounds
+            timed=[w for w in row.get('words') or [] if _times(w)]
+            hits=list(_hits(timed))
+            if hits:
+                for i,j in hits:
+                    x,y=_times(timed[i])[0],_times(timed[j])[1]
+                    if x>=end or y<=start:continue
+                    if any(s['end']>cursor+x-start and s['start']<cursor+y-start for s in spans):continue
+                    spans.append({'start':cursor+max(start,x-.04)-start,
+                                  'end':cursor+min(end,y+.06)-start})
+                continue
+            if a<start-.01 or b>end+.01:continue
+            left,right=cursor+a-start,cursor+b-start
+            if any(r['end']>left and r['start']<right for r in spans):continue
+            tokens=_TOKEN.findall(_word_text(row).casefold())
+            nearby=[(t,_times(w)) for w in words if left-.25<=_times(w)[0]<right+.25
+                    for t in _TOKEN.findall(_word_text(w).casefold())]
+            for i,j in _hits([{'text':t} for t in tokens]):
+                prev=[t[1] for token,t in nearby if i and token==tokens[i-1]]
+                following=[t[0] for token,t in nearby if j+1<len(tokens) and token==tokens[j+1]]
+                if i==0:prev=[left]
+                if j==len(tokens)-1:following=[right]
+                if len(prev)!=1 or len(following)!=1:continue
+                x,y=prev[0],following[0]
+                if -.06<=y-x<=.85:
+                    center=(x+y)/2
+                    spans.append({'start':max(cursor,min(x-.04,center-.17)),
+                                  'end':min(cursor+part['length'],max(y+.06,center+.17))})
+        cursor+=part['length']
+
+
+def detect_mute_ranges(rows, duration: float, *, reference=(), parts=()) -> list[dict]:
+    """Cover the spoken word, padding into free space, never trimming long vowels."""
+    words=[]
     for row in rows or []:
-        for word in row.get('words') or []:
-            if not is_profanity(word.get('word') or word.get('text') or ''):continue
-            try:a,b=float(word['start']),float(word['end'])
-            except (TypeError,ValueError,KeyError):continue
-            if not math.isfinite(a+b) or b<=a:continue
-            center=(a+b)*.5
-            spans.append({'start':center-.1,'end':center+.1})
+        timed=[w for w in row.get('words') or [] if _times(w) and _word_text(w)]
+        words.extend(timed)
+        text=_word_text(row)
+        bounds=_times(row)
+        if not bounds or not text:continue
+        # A decoder sometimes drops a word from the alignment but retains
+        # it in the segment. Estimate only missing hits, using adjacent anchors.
+        tokens=_TOKEN.findall(text)
+        if not tokens:continue
+        if not timed:
+            a,b=bounds
+            words.extend({'word':t,'start':a+(b-a)*i/len(tokens),'end':a+(b-a)*(i+1)/len(tokens)}
+                         for i,t in enumerate(tokens))
+        elif is_profanity(text):
+            from difflib import SequenceMatcher
+            aligned=[(t.casefold(),_times(w)) for w in timed for t in _TOKEN.findall(_word_text(w))]
+            matcher=SequenceMatcher(None,[t.casefold() for t in tokens],[t for t,_ in aligned],autojunk=False)
+            for op,i,j,k,l in matcher.get_opcodes():
+                if op=='equal' or i==j or any(is_profanity(t) for t,_ in aligned[k:l]):continue
+                if not is_profanity(' '.join(tokens[i:j])):continue
+                a=aligned[k-1][1][1] if k else bounds[0]
+                b=aligned[l][1][0] if l<len(aligned) else bounds[1]
+                if b<a:continue
+                step=(b-a)/(j-i)
+                for n in range(i,j):
+                    x,y=a+step*(n-i),a+step*(n-i+1)
+                    if y-x>1.2:
+                        center=(x+y)/2
+                        x,y=center-.5,center+.5
+                    words.append({'word':tokens[n],'start':x,'end':y})
+    words.sort(key=lambda w:_times(w)[0])
+    spans=[]
+    for i,j in _hits(words):
+        a,b=_times(words[i])[0],_times(words[j])[1]
+        center=(a+b)*.5
+        left=min(a-.05,center-.20)
+        right=max(b+.08,center+.20)
+        if b>a:
+            if i:left=min(a-.012,max(left,_times(words[i-1])[1]))
+            if j+1<len(words):right=max(b+.012,min(right,_times(words[j+1])[0]))
+        spans.append({'start':left,'end':right})
+    if reference and parts:_recover_hits(reference,parts,words,spans)
     return normalize_mute_ranges(spans,duration)
 
 
@@ -90,7 +220,9 @@ def write_mute_commands(path: Path, ranges, duration: float, *, offset: float=0.
 
 def mute_filter(path: Path) -> str:
     from .creator_tools import _ffmpeg_filter_path
-    return f"asendcmd=filename='{_ffmpeg_filter_path(path)}',volume@clippermute=1"
+    # asendcmd switches at frame boundaries. Cap that delay at 10 ms for
+    # 48 kHz audio to cover the first syllable of very short words.
+    return f"asetnsamples=n=480:p=0,asendcmd=filename='{_ffmpeg_filter_path(path)}',volume@clippermute=1"
 
 
 def build_mute_command(source: Path, output: Path, command_file: Path) -> list[str]:

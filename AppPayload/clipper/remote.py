@@ -58,12 +58,19 @@ def clip_rows(rows,start,end,*,offset=0):
         if c['end']<=start or c['start']>=end:continue
         left=max(start,c['start']);right=min(end,c['end'])
         row={**c,'start':round(left-offset,3),'end':round(right-offset,3)}
+        if c.get('words'):
+            row['words']=clip_rows(c['words'],left,right,offset=offset)
+            if row['words'] and len(row['words'])<len(c['words']) and 'text' in c:
+                row['text']=' '.join(str(w.get('word') or w.get('text') or '').strip() for w in row['words'])
         if 'signals' in c and isinstance(c['signals'],dict):
             sig=dict(c['signals'])
             for key in ('anchor_offset','event_in','event_out'):
                 if key in sig:
                     try:sig[key]=round(max(0.,min(right-left,float(c['start'])+float(sig[key])-left)),3)
                     except (ValueError,TypeError):sig.pop(key,None)
+            for key in ('story_in','story_out'):
+                if key in sig:
+                    sig[key]=round(max(start,min(end,c['start']+float(sig[key])))-left,3)
             row['signals']=sig
         if 'seconds' in row:row['seconds']=round(right-left,3)
         result.append(row)
@@ -71,6 +78,7 @@ def clip_rows(rows,start,end,*,offset=0):
 
 def absolute_rows(rows,start):
     return [{**row,'start':round(row['start']+start,3),'end':round(row['end']+start,3),
+             **({'words':absolute_rows(row['words'],start)} if row.get('words') else {}),
              **({'parts':absolute_rows(row['parts'],start)} if 'parts' in row else {})}
             for row in rows]
 
