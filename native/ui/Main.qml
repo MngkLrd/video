@@ -1497,6 +1497,6 @@ ApplicationWindow {
     footer: Rectangle {
         height:win.enlarged?0:21;clip:true;color:Theme.color("surface",backend.lightTheme)
         Hint { anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 18; text:!editorTimeline.exportToken&&editorTimeline.finishedJob&&backend.notice==="Экспорт поставлен в очередь."?"Видео готово":backend.notice; width: parent.width - 160; elide: Text.ElideRight; wrapMode: Text.NoWrap }
-        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"1.0.11 · Studio R5"}
+        Hint{anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"1.0.11 · Studio R6"}
     }
 }
