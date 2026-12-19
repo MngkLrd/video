@@ -34,6 +34,10 @@ def production_options(obj, *, remote=False, audio=True, deps=None, text_availab
         raise ValueError('Неизвестный тип контента.')
     analysis = obj.get('analysis', 'auto')
     requested_analysis=analysis
+    mixed=obj.get('mixed_shorts',False)
+    if type(mixed) is not bool:raise ValueError('Некорректный режим подбора Shorts.')
+    if mixed and (output=='long' or analysis!='auto'):
+        raise ValueError('Для реакций и историй выберите Shorts и автоматический анализ.')
     if analysis=='auto':
         from .components import cached_whisper_models
         analysis='speech' if deps.get('faster_whisper') and cached_whisper_models() and (remote or audio) else ('fast' if remote else 'balanced')
@@ -63,7 +67,7 @@ def production_options(obj, *, remote=False, audio=True, deps=None, text_availab
     if model not in {'tiny', 'base', 'small', 'medium'}:
         raise ValueError('Неизвестная модель распознавания.')
     from .components import installed_ollama_models
-    available=installed_ollama_models()
+    available=installed_ollama_models() if analysis=='semantic' else []
     qwen = obj.get('ollama_model') or next((x for x in ('qwen3.5:4b','qwen2.5:7b','qwen2.5:3b') if x in available),'qwen2.5:3b')
     if not isinstance(qwen,str) or not re.fullmatch(r'qwen[a-zA-Z0-9_.:-]{0,80}',qwen,re.I):
         raise ValueError('Неизвестная модель Qwen.')
@@ -73,7 +77,7 @@ def production_options(obj, *, remote=False, audio=True, deps=None, text_availab
     short_max = _int(obj, 'short_max_seconds', 120, short_min, 600) if count else 60
     pacing=obj.get('short_pacing',False)
     if type(pacing) is not bool:raise ValueError('Некорректная настройка уплотнения Shorts.')
-    pacing=bool(pacing and count)
+    pacing=bool(pacing and count and not mixed)
     if pacing and (remote or audio) and (not deps.get('faster_whisper') or model not in cached):
         raise ValueError('Для уплотнения речевых Shorts нужен Faster Whisper и выбранная установленная модель.')
     subtitles=obj.get('short_subtitles',False)
@@ -133,6 +137,7 @@ def production_options(obj, *, remote=False, audio=True, deps=None, text_availab
     if type(refresh_analysis) is not bool:raise ValueError('Некорректный запрос повторного анализа.')
     combine=obj.get('combine_shorts',False)
     if type(combine) is not bool:raise ValueError('Некорректная настройка объединения Shorts.')
+    if mixed:combine=False
     webcam=obj.get('webcam_mode','off')
     if webcam not in {'off','auto','top-left','top-right','bottom-left','bottom-right','middle-left','middle-right','top-center','bottom-center'}:raise ValueError('Неизвестное положение вебки.')
     split_screen=obj.get('webcam_split_screen',False)
@@ -159,7 +164,7 @@ def production_options(obj, *, remote=False, audio=True, deps=None, text_availab
     return {**bounds,**picture,'long_framing':long_framing,'sparse_visual':analysis=='sparse' or (adaptive_local and hybrid_visual),'sparse_with_audio':adaptive_local,'hybrid_visual':hybrid_visual,'production':True,'episode_revision':REVISION,'requested_analysis':requested_analysis,
             'editorial_brief':brief,'refresh_analysis':refresh_analysis,'resolution':resolution,
             'encoder':encoder,'webcam_layout_revision':4,'webcam_split_screen':split_screen,'webcam_trim_borders':webcam_trim,'short_subtitles':subtitles,'short_pacing':pacing,'caption_censor':caption_censor,'caption_design':caption_design,'censor_profanity':censor,
-            'transcript_mode':'existing' if existing_text else 'recognize','captions_existing_only':bool(text_available and model not in cached),'combine_shorts':combine,'webcam_mode':webcam,'webcam_size':size/100,'webcam_crop':webcam_crop, 'production_output':output, 'genre':genre, 'backend':backend,
+            'transcript_mode':'existing' if existing_text else 'recognize','captions_existing_only':bool(text_available and model not in cached),'combine_shorts':combine,'mixed_shorts':mixed,'webcam_mode':webcam,'webcam_size':size/100,'webcam_crop':webcam_crop, 'production_output':output, 'genre':genre, 'backend':backend,
             'scan_mode':scan, 'adaptive_storyboard':adaptive, 'fast_chunk_seconds':180 if long_mode=='digest' else 120, 'fast_startup_chunk_seconds':15, 'chunk_seconds':600,
             'language':'auto', 'whisper_model':model, 'review_ollama':analysis=='semantic',
             'ollama_model':qwen, 'ollama_review':analysis=='semantic',
@@ -225,7 +230,7 @@ def submit_production(app, obj):
         if not checked['ready']:
             raise ValueError('Предпроверка: '+'; '.join(checked['blockers']))
         a,b=scan_option_range(opts,source['duration'])
-        if opts['short_count'] and not opts['include_long'] and b-a < opts['short_min_seconds']:
+        if opts['short_count'] and not opts['include_long'] and b-a < (5 if opts.get('mixed_shorts') else opts['short_min_seconds']):
             raise ValueError('Исходник короче минимальной длительности Shorts.')
     if not source:
         source=app.add_vod(cleaned,opts['genre'])

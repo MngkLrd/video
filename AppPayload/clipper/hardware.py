@@ -149,9 +149,8 @@ def rewrite_encoder(cmd: list[str], encoder: str) -> list[str]:
     if not is_cpu_render(cmd):
         return cmd[:]
     if encoder == "libx264":
-        # Both x264 encoders compete for CPU while sharing the same frames.
-        # Spend a little more bitrate on the balanced delivery file to avoid
-        # medium's motion search. Leave the master and other profiles alone.
+        # Bound the decode as well as both outputs. A short tail lets delayed
+        # audio filters flush. Keep independent CRFs for the master & delivery.
         result=cmd[:]
         if cmd.count('-c:v')==2 and '[public_v]' in cmd:
             i=cmd.index('[public_v]')
@@ -159,8 +158,13 @@ def rewrite_encoder(cmd: list[str], encoder: str) -> list[str]:
                 preset=cmd.index('-preset',i)+1
                 crf=cmd.index('-crf',i)+1
                 if result[preset]=='medium' and result[crf]=='21':
-                    result[preset]='veryfast'
+                    result[preset]='ultrafast'
                     result[crf]='19'
+                    result[result.index('-preset')+1]='ultrafast'
+                    if '-i' in result and '-t' in result and result.count('-i')==1:
+                        index=result.index('-i')
+                        limit=float(result[result.index('-t')+1])
+                        result[index:index]=['-t',f'{limit+.25:.3f}','-threads:v','2']
         return result
     # Each MP4 has its own output-scoped preset, quality and pixel format.
     if cmd.count('-c:v')==2:

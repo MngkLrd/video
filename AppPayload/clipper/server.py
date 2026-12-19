@@ -158,7 +158,10 @@ class Application:
 
     def job_state(self) -> dict:
         jobs=self.repo.all('jobs')
+        ready_id,ready_files=getattr(getattr(self,'jobs',None),'_ready_shorts',(None,()))
         for job in jobs:
+            if job['id']==ready_id and job['status']=='running' and ready_files:
+                job['production_result']={'schema':2,'partial':True,'files':list(ready_files),'short_count':len(ready_files)}
             if job['kind'] in {'local_auto','remote_auto'}:
                 try:
                     path=self.repo.root/'production_jobs'/f'{job["id"]}.json'

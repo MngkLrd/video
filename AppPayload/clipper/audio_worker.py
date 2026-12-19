@@ -58,7 +58,12 @@ def _run_worker(source, options, *, vod_url, full_duration, cancelled, on_chunk,
         cmd=command or [sys.executable,'-X','utf8','-u','-m','clipper.audio_worker',str(request)]
         def spawn():
             with result.open('wb') as out, errors.open('wb') as err:
-                return subprocess.Popen(cmd,stdin=subprocess.DEVNULL,stdout=out,stderr=err,**process_options())
+                # Let idle OpenMP workers sleep while the frame sampler is
+                # active. Do not change the app environment or user overrides.
+                child_env=os.environ.copy()
+                child_env.setdefault('OMP_WAIT_POLICY','PASSIVE')
+                return subprocess.Popen(cmd,stdin=subprocess.DEVNULL,stdout=out,stderr=err,
+                                        env=child_env,**process_options())
         try:
             guard=launch(spawn,cancelled=cancelled,status=on_status,timeout=25)
         except InterruptedError:raise

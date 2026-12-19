@@ -30,10 +30,10 @@ def gray_filter(value):
 def blur_background_filter(w,h):
     # Render a small version of the background and upscale it after blurring.
     # The foreground stays at native output quality.
-    bw,bh=max(32,w//8*2),max(32,h//8*2)
-    radius=max(2,min(10,min(bw,bh)//12))
-    return (f'scale={bw}:{bh}:force_original_aspect_ratio=increase:force_divisible_by=2,'
-            f'crop={bw}:{bh},boxblur={radius}:2,scale={w}:{h},setsar=1')
+    bw,bh=max(32,w//16*2),max(32,h//16*2)
+    radius=max(2,min(5,min(bw,bh)//12))
+    return (f"crop='max(2,trunc(min(iw,ih*{w}/{h})/2)*2)':'max(2,trunc(min(ih,iw*{h}/{w})/2)*2)',"
+            f'scale={bw}:{bh}:flags=bilinear,boxblur={radius}:2,scale={w}:{h}:flags=fast_bilinear,setsar=1')
 
 
 def picture_graph(w,h,framing,opts,*,source_size=None,prefix=''):
