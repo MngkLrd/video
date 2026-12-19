@@ -63,6 +63,28 @@ class StoryBoundaries(unittest.TestCase):
         self.assertTrue(any('выиграла' in c['transcript'] for c in candidates))
         self.assertTrue(all(c['start']>=2 and 'промокод' not in c['transcript'] for c in candidates))
 
+    def test_offer_and_new_hook_separated_by_comma_with_word_timings(self):
+        tokens='По ссылке вы получите с кидку, представляете, я попал последним патроном в цель!'.split()
+        timed=[cue(i,i+1,t) for i,t in enumerate(tokens)]
+        row={**cue(0,len(tokens),' '.join(tokens)),'words':timed}
+        candidates=episode_candidates(14,[-25]*14,[row])
+        self.assertTrue(any('представляете' in c['transcript'] for c in candidates))
+        self.assertTrue(all(c['start']>=6 and 'кидку' not in c['transcript'] for c in candidates))
+
+    def test_greeting_before_soundcheck_cannot_leak_into_previous_win(self):
+        rows=[cue(0,12,'В итоге мы выиграли этот раунд последним выстрелом из укрытия.'),
+              cue(13.4,18,'Всем привет. Проверка микрофона. Меня слышно?')]
+        pool=episode_candidates(18,[-25]*18,rows)
+        self.assertTrue(pool)
+        self.assertTrue(all(c['end']<=13.21 for c in pool))
+        self.assertTrue(any(c['end']>=12 for c in pool))
+
+    def test_causal_explanation_after_a_pause_finishes_the_same_story(self):
+        rows=[cue(0,8,'Кот спрятал мои ключи в своей миске.'),
+              cue(8.9,14,'Вот почему он отказывался завтракать!')]
+        pool=episode_candidates(14,[-25]*14,rows)
+        self.assertTrue(any(c['start']==0 and c['end']>=14 for c in pool))
+
     def test_continuous_music_does_not_join_two_persistent_subjects(self):
         rows=[cue(0,7,'Капитан ведёт команду в тяжёлый бой за крепость.'),
               cue(7,14,'Капитан приказывает отступить, крепость спасти невозможно.'),

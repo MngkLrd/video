@@ -11,6 +11,7 @@ _STOP=set("""это этот эта эти того тут там здесь т�
 this that these those with from there about just really gonna kinda then have been
 what when were where your they them some like would could should will yeah okay""".split())
 _AD=re.compile(r'\bпромо[\s-]*ко[дт]\b|промокод[ауеом]|рекламная интеграц|по моей ссылке|спонсор (?:ролика|стрима)|партн[её]рск\w+ ссылк|sponsored by|promo code|affiliate link',re.I)
+_OFFER=re.compile(r'\b(?:ссылк[еауи]|промокод\w*)\b[^.!?]{0,48}\b(?:с\s*кидк\w*|бонус\w*|кешбэк\w*)\b',re.I)
 _PAUSE=re.compile(r'стрим (?:сейчас|скоро) начн|техническ\w+ перерыв|провер(?:ка|яем|ю) (?:микрофона?|звука?)|сейчас (?:перезапущу|перезагружу) стрим|be right back|stream starting soon|technical difficulties',re.I)
 _HOOK=re.compile(r'представля|прикин|вдруг|впервые|вот что|неожидан|guess what|imagine|suddenly|never expected',re.I)
 _PAYOFF=re.compile(r'в итоге|в результате|оказал[ао]сь|выяснил|побед|выиграл|поэтому|в конце концов|turned out|in the end|finally|won|that is why',re.I)
@@ -24,7 +25,7 @@ def story_profile(text: str) -> dict:
     words=re.findall(r'[^\W_]+',text.casefold())
     count=Counter(words);n=len(words)
     repeat=max(count.values(),default=0)/max(1,n)
-    ads=bool(_AD.search(text));technical=bool(_PAUSE.search(text))
+    ads=bool(_AD.search(text) or _OFFER.search(text));technical=bool(_PAUSE.search(text))
     hook=bool(_HOOK.search(text));payoff=bool(_PAYOFF.search(text))
     filler=n>=12 and (len(count)/n<.28 or repeat>.45)
     return {'hook_hint':hook,'payoff_hint':payoff,

@@ -48,8 +48,12 @@ def different_subjects(left,right):
     return bool(a and b and a.isdisjoint(b))
 
 
+_EXPLANATION=re.compile(r'^(?:вот почему|именно поэтому|потому что|поэтому|that.s why|because)\s+(?:он[аои]?|я|мы|ты|это|he|she|they|it|we|i)\b',re.I)
+
+
 def subject_change(left,right,gap,unrelated):
     if not unrelated or not left.endswith(('.','!','…')):return False
+    if gap<1.2 and _EXPLANATION.match(right):return False
     if _CHANGE.match(right):return True
     if min(len(left.split()),len(right.split()))<4:return False
     return (gap>=.35 or cues(left)[1] or cues(right)[0]) and different_subjects(left,right)
@@ -127,6 +131,7 @@ class Neighbourhood:
             a,b=left[2],right[2]
             gap=right[0]-left[1]
             shared=meaningful_tokens(a)&meaningful_tokens(b)
+            if gap<1.2 and _EXPLANATION.match(b):continue
             if different_subjects(a,b) or _CHANGE.match(b):return False
             if action_answer(a,b):continue
             if gap>3:return False

@@ -20,7 +20,7 @@ from .voice_activity import reaction_points
 from .short_review import (Neighbourhood,action_answer,cues,different_subjects,
                            diverse,move_points,subject_change)
 
-REVISION = 7
+REVISION = 8
 MAX_SHORTS = 200
 
 
@@ -32,6 +32,10 @@ def _bounds(row, duration):
         return a, min(duration,b)
     except (TypeError, ValueError, KeyError):
         return None
+
+
+_NEW_OPENING=re.compile(r'^(?:представляете|прикиньте|вдруг|кстати|смотрите|сейчас|imagine|anyway)\b',re.I)
+_GREETING=re.compile(r'^(?:всем привет|привет всем|добрый (?:день|вечер)|здравствуйте|hey everyone)\b',re.I)
 
 
 def _words(rows, duration):
@@ -49,7 +53,9 @@ def _words(rows, duration):
             first=0
             for i,token in enumerate(tokens):
                 if (i==len(tokens)-1 or token.endswith(('.','!','?','…')) or
-                    timed[i+1]['start']-timed[i]['end']>=1.2):
+                    timed[i+1]['start']-timed[i]['end']>=1.2 or
+                    (token.endswith((',',':',';','—')) and _NEW_OPENING.match(tokens[i+1]) and
+                     story_profile(' '.join(tokens[first:i+1]))['ad_hint'])):
                     result.append({'start':timed[first]['start'],'end':timed[i]['end'],
                                    'text':' '.join(tokens[first:i+1])})
                     first=i+1
@@ -114,13 +120,19 @@ def _story_regions(speech,levels,duration):
     for i,row in enumerate(speech):
         profile=story_profile(row['text'])
         if profile['ad_hint'] or profile['technical_hint']:
-            ads.append((row['start'],row['end']))
+            # A decoder timestamp may lag the first consonant. Leave room
+            # for it in the gap without trimming the previous speaker.
+            lead=max(0.,row['start']-previous['end']) if previous else 0.
+            ads.append((row['start']-min(.2,lead*.5),row['end']))
             previous=None
             continue
         if previous:
             gap=max(0.,row['start']-previous['end'])
             last=previous['text']
             new_topic=(_TOPIC_CHANGE.search(row['text']) or
+                       (gap>=.5 and _GREETING.match(row['text']) and
+                        (story_profile(last)['payoff_hint'] or
+                         (i+1<len(speech) and story_profile(speech[i+1]['text'])['technical_hint']))) or
                        subject_change(last,row['text'],gap,terms[i-1].isdisjoint(terms[i])))
             reset=profile['hook_hint'] and story_profile(last)['payoff_hint']
             # A promised move, activity in the intervening gameplay and a
