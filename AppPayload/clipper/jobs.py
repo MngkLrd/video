@@ -559,6 +559,12 @@ class JobManager:
         if any(r.get('semantic_status')=='unavailable' for r in result['scenes']):self._ollama_failed=True
         return result
 
+    @staticmethod
+    def _needs_word_timing(opts,length):
+        # Mixed selection needs the gaps between words even without captions.
+        return bool(opts.get('mixed_shorts') or (length<=300 and (
+            opts.get('censor_profanity') or opts.get('short_pacing') or opts.get('short_subtitles'))))
+
     def _short_result(self,job,export_id,scene,dest,audit):
         """Expose a verified MP4 from the active run while the rest are rendering."""
         kind=scene.get('selection_kind') or ('reaction' if (scene.get('signals') or {}).get('micro_moment') else 'story')
@@ -1798,8 +1804,7 @@ class JobManager:
         speech_identity={'source':identity,'model':speech_id} if identity and speech_id else None
         pcm_identity=speech_identity if has_asr else identity
         align_scan=bool(has_asr and episode_mode and scan_mode=='fast_audio' and not digest_mode and
-                        short_count and (opts.get('mixed_shorts') or range_duration<=300) and
-                        (opts.get('censor_profanity') or opts.get('short_pacing') or opts.get('short_subtitles')))
+                        short_count and self._needs_word_timing(opts,range_duration))
         pcm_key=features.key('vod_pcm_asr' if has_asr else 'vod_pcm_levels',pcm_identity,{
             'range':[range_start,range_end],'chunk':stream_chunk_seconds,'startup':int(opts.get('fast_startup_chunk_seconds',15)),
             'language':opts.get('language','auto') if has_asr else None,'digest':digest_mode,'algorithm':'pcm-v1',
@@ -3484,8 +3489,8 @@ class JobManager:
         scan_path=None;cache=None;pcm_path=None
         digest_stats={};visual_samples=[];levels=[];visual_warning=''
         stream_asr=bool(episode_mode and opts.get('production') and needs_speech and meta['audio'])
-        align_scan=bool(stream_asr and not digest_mode and opts.get('short_count') and (opts.get('mixed_shorts') or length<=300) and
-                        (opts.get('censor_profanity') or opts.get('short_pacing') or opts.get('short_subtitles')))
+        align_scan=bool(stream_asr and not digest_mode and opts.get('short_count') and
+                        self._needs_word_timing(opts,length))
         from .analysis_cache import source_identity,whisper_identity
         features=self._features(opts);identity=source_identity(source);speech_id=whisper_identity(model) if needs_speech else None
         speech_identity={'source':identity,'model':speech_id} if identity and speech_id else None

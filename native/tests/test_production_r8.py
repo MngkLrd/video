@@ -40,6 +40,13 @@ class ProductionR8(unittest.TestCase):
         old=self.options(mixed_shorts=False)
         self.assertTrue(old['combine_shorts'] and old['short_pacing'])
 
+    def test_mixed_keeps_word_boundaries_even_without_subtitles_and_mutes(self):
+        for remote in (True,False):
+            opts=self.options(remote,short_subtitles=False,censor_profanity=False)
+            self.assertTrue(JobManager._needs_word_timing(opts,90))
+            self.assertTrue(JobManager._needs_word_timing(opts,10800))
+            self.assertFalse(JobManager._needs_word_timing({'short_subtitles':True},10800))
+
     def test_invalid_settings(self):
         for values in (dict(mixed_shorts=1),dict(analysis='semantic'),dict(output='long')):
             with self.assertRaises(ValueError):self.options(**values)
