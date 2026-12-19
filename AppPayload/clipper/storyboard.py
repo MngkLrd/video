@@ -9,6 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from . import process as subprocess
 from .remote import bounded_twitch_info
 from .short_review import frame_layout
+from .multimodal import motion_grid
 
 CDN=('jtvnw.net','ttvnw.net','twitch.tv','twitchcdn.net','cloudfront.net')
 def _safe(url):
@@ -138,6 +139,8 @@ def scout(board,start,end,cancelled,progress,*,resume=None,on_commit=None):
                     changed=sum(v>42 for v in diffs)/256 if diffs else 0.
                     result.append({'time':round(index/fps-start,3),'motion':motion,'changed':changed,
                                    'layout':frame_layout(pix,16,16)})
+                    if diffs:
+                        result[-1]['motion_grid'] = motion_grid(diffs, 16)
                     prev=pix
                 done+=1
                 if done==1 or done%5==0 or done==len(indices):checkpoint()

@@ -25,6 +25,7 @@ _MID=re.compile(r'^(?:потому что|поэтому|и потом|а он|�
                 r'так что|по этой причине|and then|because|so he)\b',re.I)
 _QUESTION=re.compile(r'^(?:как|почему|зачем|кто|что будет|вы знали|а если|когда|сколько|'
                      r'how|who|why|what if|did you)\b',re.I)
+_FOLLOWUP=re.compile(r'\b(?:ты|тебе|это|этот|этом|тот же|такой|он[аои]?|его|ей|е[её]|им|они|их|там|тогда|it|that|they)\b',re.I)
 _INCOMPLETE=re.compile(r'(?:[,;:–—-]|\b(?:и|но|если|чтобы|потому что|а затем|because|and|but))\s*$',re.I)
 _CHANGE=re.compile(r'^(?:кстати\b|между прочим\b|вот ещё\b|совсем забыл\b|'
                    r'ладно[, ]+теперь\b|ещё одна история\b|by the way\b)',re.I)
@@ -53,12 +54,35 @@ def different_subjects(left,right):
 _EXPLANATION=re.compile(r'^(?:вот почему|именно поэтому|потому что|поэтому|that.s why|because)\s+(?:он[аои]?|я|мы|ты|это|he|she|they|it|we|i)\b',re.I)
 
 
+def closed_line(text,*,pause=False):
+    """Whisper sometimes inserts a comma after a payoff at a long pause."""
+    text=text.rstrip()
+    if pause and text.endswith(',') and cues(text)[1]:return True
+    return not (text.endswith('?') or _INCOMPLETE.search(text))
+
+
 def subject_change(left,right,gap,unrelated):
-    if not unrelated or not left.endswith(('.','!','…')):return False
+    if not unrelated or not left.endswith(('.','!','…','?')):return False
     if gap<1.2 and _EXPLANATION.match(right):return False
     if _CHANGE.match(right):return True
+    if (gap>=.4 and not left.endswith('?') and not _MID.match(right) and
+        (cues(left)[2] or _LAUGH.search(left)) and
+        (re.match(r'^(?:а )?теперь\b',right,re.I) or cues(right)[0])):return True
+    # Word alignments may stretch the first syllable across the actual pause.
+    # Independent questions and new bets still have distinct lexical cues.
+    new_setup=(right.endswith('?') and _QUESTION.match(right)) or (gap>=.65 and _PROMISE.match(right))
+    if (new_setup and not _FOLLOWUP.search(right) and len(meaningful_tokens(right))>=3 and
+            (left.endswith('?') or len(meaningful_tokens(left))>=3) and
+            (gap>=.5 or _subjects(left).isdisjoint(_subjects(right)))):return True
+    # Questions from chat often arrive back-to-back over continuous music.
+    # A question mark should not give the next, unrelated question a free pass.
+    if left.endswith('?') and not right.endswith('?'):
+        # Preserve direct replies, even if they introduce a new subject.
+        return gap>=1.2 and len(right.split())>=5 and different_subjects(left,right)
+    if right.endswith('?') and different_subjects(left,right):return True
     if min(len(left.split()),len(right.split()))<4:return False
-    return (gap>=.35 or cues(left)[1] or cues(right)[0]) and different_subjects(left,right)
+    return (gap>=.35 or cues(left)[1] or cues(right)[0] or
+            min(len(meaningful_tokens(left)),len(meaningful_tokens(right)))>=3) and different_subjects(left,right)
 
 
 @lru_cache(maxsize=4)
@@ -371,24 +395,65 @@ def _similarity(left,right):
     return max(16*text,7*pattern+10*text)+view*(2+3*max(pattern,text))
 
 
-def diverse(items,count,*,cancelled=None):
+def _mixed_pair(items,signatures,conflict,cancelled):
+    """Best compatible pair from a score-sorted pool, returned reaction first.
+
+    The highest-scoring broad scene may contain the *only* reaction. Check
+    alternatives before committing either member. Most cases visit one pair.
+    """
+    reactions=[i for i,c in enumerate(items) if c['selection_kind']=='reaction']
+    stories=[i for i,c in enumerate(items) if c['selection_kind']=='story']
+    if not reactions or not stories:return ()
+    best=-float('inf')
+    pair=()
+    for i in reactions:
+        if cancelled and cancelled():raise InterruptedError('Отбор остановлен.')
+        if items[i]['score']+items[stories[0]]['score']<=best:break
+        for j in stories:
+            total=items[i]['score']+items[j]['score']
+            if total<=best:break
+            if conflict(items[i],items[j]):continue
+            similarity=_similarity(signatures[i],signatures[j])
+            if similarity is not None and total-similarity>best:
+                pair=(i,j)
+                best=total-similarity
+    return pair
+
+
+def diverse(items,count,*,cancelled=None,mixed=False):
     """Greedy, bounded reranking. Only time collisions and actual repeats are excluded."""
     if not items or not count:return []
     def parts(c):return c.get('parts') or (c,)
     def conflict(left,right):
+        if mixed:
+            # Tiny jokes often have fewer than the five distinct words used
+            # by same_story. Do not select the same spoken replay twice.
+            a,b=phrases[id(left)],phrases[id(right)]
+            if len(a)>=4 and a==b:return True
         return any(min(p['end'],q['end'])-max(p['start'],q['start'])>.05 or same_story(p,q)
                    for p in parts(left) for q in parts(right))
     signatures=[_signature(c) for c in items]
+    if mixed:
+        phrases={id(c):re.findall(r'\w+',str(c.get('transcript') or '').casefold()) for c in items}
+    pair=_mixed_pair(items,signatures,conflict,cancelled) if mixed and count>=2 else ()
     remaining=list(range(len(items)))
     repeats=[0.]*len(items)
     types=Counter()
     result=[]
     while remaining and len(result)<count:
         if cancelled and cancelled():raise InterruptedError('Отбор остановлен.')
+        # A long speech block naturally collects more editorial cues than a
+        # one-line punchline. Break close calls in favour of the rarer length
+        # while still allowing a much stronger story to win.
+        lengths=Counter(r['selection_kind'] for r in result) if pair else {}
+        balance=bool(pair and len({items[i]['selection_kind'] for i in remaining})>1)
         def penalty(i):
             kind=signatures[i][2]
-            return repeats[i]+(min(9.,3.*types[kind]) if kind!='other' else 0.)
-        winner=max(remaining,key=lambda i:(items[i]['score']-penalty(i),-i))
+            extra=0.
+            if balance and lengths[items[i]['selection_kind']]*2>len(result):extra=8.
+            return repeats[i]+extra+(min(9.,3.*types[kind]) if kind!='other' else 0.)
+        winner=(pair[len(result)] if len(result)<len(pair)
+                else max(remaining,key=lambda i:(items[i]['score']-penalty(i),-i)))
         item=items[winner]
         result.append({**item,'diversity_penalty':round(penalty(winner),2)})
         if len(result)>=count:break

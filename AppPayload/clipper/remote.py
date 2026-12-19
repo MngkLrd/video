@@ -92,6 +92,26 @@ def ranged_shorts(candidates,count,min_s,max_s,score,start,end,words,*,combine,r
                             review=review,metrics=metrics,cancelled=cancelled)
     return absolute_rows(scenes,start)
 
+def ranged_mixed_shorts(candidates,count,min_s,max_s,score,start,end,words,*,
+                        combine=False,review=True,metrics=None,cancelled=None):
+    """One indexed pass over the existing scan. Mixed clips are always continuous."""
+    from .episode_engine import select_shorts
+    def eligible():
+        for c in candidates:
+            if cancelled and cancelled():raise InterruptedError('Отбор остановлен.')
+            sig=c.get('signals') or {}
+            if sig.get('micro_moment'):
+                # clip_rows clamps offsets. Reject a partial exchange before
+                # projecting onto the chosen range, even if padding still fits.
+                a,b=sig.get('event_in'),sig.get('event_out')
+                if a is None or b is None or not start-.001<=c['start']+a<=c['start']+b<=end+.001:continue
+            if not c.get('parts'):yield c
+    scenes=select_shorts(clip_rows(eligible(),start,end,offset=start),count,min_s,max_s,
+                         score,end-start,clip_rows(words,start,end,offset=start),review=review,
+                         metrics=metrics,cancelled=cancelled,mixed=True)
+    return absolute_rows(scenes,start)
+
+
 def ranged_plan(planner,candidates,words,start,end,*args,**kwargs):
     # Keep planning diversity and all timeline/utterance expansion inside the
     # requested time interval, not the complete VOD.

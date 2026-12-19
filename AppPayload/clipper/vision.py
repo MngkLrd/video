@@ -23,6 +23,7 @@ from . import process as subprocess
 from .supervision import capture as guarded_capture
 from .supervision import launch,process_options,read_blocks
 from .short_review import frame_layout
+from .multimodal import motion_grid
 
 
 
@@ -45,9 +46,12 @@ def scan_frames(video: Path, is_cancelled, interval_s: float = 3, progress=None,
     else:
         filters=f'fps=1/{interval_s},scale={FRAME_W}:{FRAME_H},format=gray'
     trace=tempfile.TemporaryFile(mode='w+b') if keyframes else None
+    # One sample per second does not require decoding every disposable B
+    # frame. Keep reference frames (including B refs), timestamps and fps.
+    skip=['-skip_frame','nokey'] if keyframes else (['-skip_frame','noref'] if background else [])
     cmd = ['ffmpeg', '-hide_banner', '-nostdin', '-loglevel', 'info' if keyframes else 'error',
            *(['-threads','2','-filter_threads','1'] if background else []),
-           *seek,*(['-skip_frame','nokey'] if keyframes else []),'-i',str(video),*length,
+           *seek,*skip,'-i',str(video),*length,
            '-an','-vf',filters,*(['-fps_mode','passthrough'] if keyframes else []),
            *(['-threads','1'] if background else []),
            '-f','rawvideo','-pix_fmt','gray','pipe:1']
@@ -77,6 +81,8 @@ def scan_frames(video: Path, is_cancelled, interval_s: float = 3, progress=None,
                     changed_ratio=sum(v>42 for v in differences)/FRAME_BYTES
             samples.append({'time':round(index*interval_s,3),'motion':round(motion,4),
                             'changed':round(changed_ratio,4),'layout':frame_layout(data,FRAME_W,FRAME_H)})
+            if previous is not None:
+                samples[-1]['motion_grid'] = motion_grid(differences, FRAME_W)
             previous=data;index+=1
             if progress and not keyframes and index%25==0:progress(index*interval_s)
             if keyframes and on_sample and index%50==0:on_sample(index)

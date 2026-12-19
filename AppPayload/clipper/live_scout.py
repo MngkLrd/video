@@ -641,6 +641,55 @@ class LiveScoutManager:
                 live_seconds * float(sync.get("slope", 1.0)))
         return float(alignment.get("offset_seconds") or 0) + live_seconds
 
+    def aligned_chat_peaks(self, source_id: str) -> list[list[float]]:
+        """Return coarse chat bursts for an explicitly matched VOD, never OCR text.
+
+        Events can merge over many minutes. Use the original five-second
+        counters instead, with a local baseline and a distinct-user guard.
+        A rough wall-clock match is insufficient for a short reaction.
+        """
+        if not source_id:
+            return []
+        with self.lock:
+            sessions = self.conn.execute(
+                """SELECT id,alignment_json FROM live_sessions WHERE vod_source_id=?
+                   AND status='stopped' AND chat_messages>=4 AND alignment_json!=''""",
+                (source_id,)).fetchall()
+        peaks = {}
+        for session in sessions:
+            try:
+                align = json.loads(session['alignment_json'])
+                if not isinstance(align, dict) or align.get('mode') not in ('manual', 'audio_fingerprint'):
+                    continue
+                if not 0 <= float(align.get('uncertainty_seconds', 30)) <= 2.5:
+                    continue
+                duration = float(align['vod_duration_seconds'])
+                with self.lock:
+                    rows = self.conn.execute(
+                        """SELECT bucket,chat_new,chat_unique FROM live_buckets
+                           WHERE session_id=? ORDER BY bucket""", (session['id'],)).fetchall()
+                history = {}
+                for bucket, messages, users in rows:
+                    history[bucket] = messages
+                    if messages < 4 or users < 3:
+                        continue
+                    prior = [history[i] for i in range(bucket-12, bucket) if i in history]
+                    if len(prior) < 3:
+                        continue
+                    ratio = messages / max(1.5, statistics.median(prior))
+                    if ratio < 2:
+                        continue
+                    # Bucket midpoint minus an estimated 3 s for viewers to
+                    # respond. Playback delay is already in the VOD mapping.
+                    t = self._map_live_to_vod(align, bucket*5 - .5)
+                    if 0 <= t < duration:
+                        second = round(t, 2)
+                        peaks[second] = max(peaks.get(second, 0), round(min(1., ratio/4), 3))
+            except (TypeError, ValueError, KeyError, AttributeError, OverflowError):
+                # Ignore a stale/incomplete alignment instead of losing the VOD.
+                continue
+        return [[t, peaks[t]] for t in sorted(peaks)]
+
     def _ocr_lines(self, image_b64: str) -> list[str]:
         if not image_b64:
             return []
