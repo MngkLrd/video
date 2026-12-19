@@ -150,24 +150,41 @@ def _recover_hits(reference,parts,words,spans):
                     left,right=_padded_hit(timed,i,j)
                     spans.append({'start':cursor+max(start,left)-start,
                                   'end':cursor+min(end,right)-start})
-                continue
             if a<start-.01 or b>end+.01:continue
             left,right=cursor+a-start,cursor+b-start
-            if any(r['end']>left and r['start']<right for r in spans):continue
             tokens=_TOKEN.findall(_word_text(row).casefold())
-            nearby=[(t,_times(w)) for w in words if left-.25<=_times(w)[0]<right+.25
+            expected=list(_hits([{'text':t} for t in tokens]))
+            if len(hits)>=len(expected):continue
+            window=[(w,times) for w in words if (times:=_times(w))[1]>max(cursor,left-.25)
+                    and times[0]<min(cursor+part['length'],right+.25)]
+            nearby=[(t,times) for w,times in window
                     for t in _TOKEN.findall(_word_text(w).casefold())]
-            for i,j in _hits([{'text':t} for t in tokens]):
+            for i,j in expected:
                 prev=[t[1] for token,t in nearby if i and token==tokens[i-1]]
                 following=[t[0] for token,t in nearby if j+1<len(tokens) and token==tokens[j+1]]
                 if i==0:prev=[left]
                 if j==len(tokens)-1:following=[right]
                 if len(prev)!=1 or len(following)!=1:continue
                 x,y=prev[0],following[0]
-                if -.06<=y-x<=.85:
+                # Another exclamation in this sentence may already be muted.
+                # Recover only THIS gap, never a replacement word or a number.
+                if not .06<=y-x<=1.2:continue
+                if any(r['end']>x and r['start']<y for r in spans):continue
+                if any(u<y and v>x for _,(u,v) in window):continue
+                if y-x>.85:
+                    # Longer pauses need two matching words on EACH side.
+                    # A second recognizer often assigns the following word a
+                    # late start. Leave both edges alone, even for an exclamation.
+                    if i<2 or j+2>=len(tokens) or not _BLYA.fullmatch(''.join(tokens[i:j+1])):continue
+                    before=[t for t,(_,end_t) in nearby if end_t<=x]
+                    after=[t for t,(start_t,_) in nearby if start_t>=y]
+                    if before[-2:]!=tokens[i-2:i] or after[:2]!=tokens[j+1:j+3]:continue
                     center=(x+y)/2
-                    spans.append({'start':max(cursor,min(x-.04,center-.17)),
-                                  'end':min(cursor+part['length'],max(y+.06,center+.17))})
+                    spans.append({'start':center-.31,'end':center+.31})
+                    continue
+                # One 10 ms FFmpeg frame of tolerance at each boundary.
+                spans.append({'start':max(cursor,x-.012),
+                              'end':min(cursor+part['length'],y+.012)})
         cursor+=part['length']
 
 
