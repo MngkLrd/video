@@ -22,6 +22,7 @@ OLLAMA_URL = 'http://127.0.0.1:11434/api/generate'
 from . import process as subprocess
 from .supervision import capture as guarded_capture
 from .supervision import launch,process_options,read_blocks
+from .short_review import frame_layout
 
 
 
@@ -72,7 +73,8 @@ def scan_frames(video: Path, is_cancelled, interval_s: float = 3, progress=None,
                     differences=[abs(a-b) for a,b in zip(previous,data)]
                     motion=sum(differences)/(FRAME_BYTES*255)
                     changed_ratio=sum(v>42 for v in differences)/FRAME_BYTES
-            samples.append({'time':round(index*interval_s,3),'motion':round(motion,4),'changed':round(changed_ratio,4)})
+            samples.append({'time':round(index*interval_s,3),'motion':round(motion,4),
+                            'changed':round(changed_ratio,4),'layout':frame_layout(data,FRAME_W,FRAME_H)})
             previous=data;index+=1
             if progress and not keyframes and index%25==0:progress(index*interval_s)
             if keyframes and on_sample and index%50==0:on_sample(index)

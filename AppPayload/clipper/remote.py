@@ -64,6 +64,9 @@ def clip_rows(rows,start,end,*,offset=0):
                 row['text']=' '.join(str(w.get('word') or w.get('text') or '').strip() for w in row['words'])
         if 'signals' in c and isinstance(c['signals'],dict):
             sig=dict(c['signals'])
+            if left!=c['start']:
+                from .short_review import move_points
+                move_points(sig,c['start']-left)
             for key in ('anchor_offset','event_in','event_out'):
                 if key in sig:
                     try:sig[key]=round(max(0.,min(right-left,float(c['start'])+float(sig[key])-left)),3)
@@ -82,10 +85,11 @@ def absolute_rows(rows,start):
              **({'parts':absolute_rows(row['parts'],start)} if 'parts' in row else {})}
             for row in rows]
 
-def ranged_shorts(candidates,count,min_s,max_s,score,start,end,words,*,combine):
+def ranged_shorts(candidates,count,min_s,max_s,score,start,end,words,*,combine,review=True,metrics=None,cancelled=None):
     from .episode_engine import group_story_shorts
     scenes=group_story_shorts(clip_rows(candidates,start,end,offset=start),count,min_s,max_s,
-                            score,end-start,clip_rows(words,start,end,offset=start),combine=combine)
+                            score,end-start,clip_rows(words,start,end,offset=start),combine=combine,
+                            review=review,metrics=metrics,cancelled=cancelled)
     return absolute_rows(scenes,start)
 
 def ranged_plan(planner,candidates,words,start,end,*args,**kwargs):

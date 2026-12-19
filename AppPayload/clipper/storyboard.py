@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 from concurrent.futures import ThreadPoolExecutor
 from . import process as subprocess
 from .remote import bounded_twitch_info
+from .short_review import frame_layout
 
 CDN=('jtvnw.net','ttvnw.net','twitch.tv','twitchcdn.net','cloudfront.net')
 def _safe(url):
@@ -135,7 +136,8 @@ def scout(board,start,end,cancelled,progress,*,resume=None,on_commit=None):
                     diffs=[abs(a-b) for a,b in zip(pix,prev)] if prev is not None else []
                     motion=sum(diffs)/(256*255) if diffs else 0.
                     changed=sum(v>42 for v in diffs)/256 if diffs else 0.
-                    result.append({'time':round(index/fps-start,3),'motion':motion,'changed':changed})
+                    result.append({'time':round(index/fps-start,3),'motion':motion,'changed':changed,
+                                   'layout':frame_layout(pix,16,16)})
                     prev=pix
                 done+=1
                 if done==1 or done%5==0 or done==len(indices):checkpoint()

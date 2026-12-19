@@ -544,11 +544,20 @@ class JobManager:
         from .story_quality import approved_story,same_story
         from .editorial_signals import score_for
         if not count:return [],{}
-        combine=bool(opts.get('combine_shorts',True))
-        initial=ranged_shorts(pool,count,min_s,max_s,threshold,a,b,words,combine=combine)
+        combine=bool(opts.get('combine_shorts',False))
+        review_metrics={}
+        began=time.monotonic()
+        try:
+            initial=ranged_shorts(pool,count,min_s,max_s,threshold,a,b,words,combine=combine,
+                review=not opts.get('review_ollama'),metrics=review_metrics,
+                cancelled=lambda:event.is_set() or self.stop.is_set())
+        except InterruptedError:raise Cancelled()
+        review_metrics['selection_s']=round(time.monotonic()-began,4)
+        review_metrics['diversified']=sum(c.get('diversity_penalty',0)>0 for c in initial)
         metrics={'candidates':len(pool),'above_threshold':sum(score_for(c,'short')>=threshold for c in pool),
                  'eligible':sum(score_for(c,'short')>=threshold and approved_story(c) for c in pool),
-                 'initial':len(initial),'threshold':threshold,'rejected_groups':0,'replaced':0}
+                 'initial':len(initial),'threshold':threshold,'rejected_groups':0,'replaced':0,
+                 'local_review':review_metrics}
         if not opts.get('review_ollama'):
             return initial,metrics
         model=opts.get('ollama_model','qwen2.5:3b')
@@ -563,7 +572,7 @@ class JobManager:
         metrics['rejected_groups']=len(groups)-len(approved)
         selected=[c for c in initial if len(c.get('parts') or [])<=1]+approved
         if len(selected)<count:
-            reserve=ranged_shorts(pool,20,min_s,max_s,threshold,a,b,words,combine=False)
+            reserve=ranged_shorts(pool,20,min_s,max_s,threshold,a,b,words,combine=False,review=False)
             def conflicts(c):
                 return any(min(c['end'],p['end'])-max(c['start'],p['start'])>.05 or same_story(c,p)
                            for r in selected for p in (r.get('parts') or [r]))
@@ -1614,7 +1623,11 @@ class JobManager:
     def _production_selection(self,job,source,plan,shorts,candidate_count):
         """Snapshot the actual selection for this run, not mutable source-wide analysis."""
         def item(c):
-            return {**{k:c[k] for k in ('start','end','score','title','reason','mode','seconds','sections','editorial_check') if k in c},**({'editorial':c['signals']['editorial']} if (c.get('signals') or {}).get('editorial') else {}),**({'parts':[item(p) for p in c['parts']]} if c.get('parts') else {})}
+            keys=('start','end','score','title','reason','mode','seconds','sections','editorial_check',
+                  'auto_review','diversity_penalty')
+            return {**{k:c[k] for k in keys if k in c},
+                    **({'editorial':c['signals']['editorial']} if (c.get('signals') or {}).get('editorial') else {}),
+                    **({'parts':[item(p) for p in c['parts']]} if c.get('parts') else {})}
         data={'source_id':source['id'],'source_duration':source['duration'],
               'candidate_count':int(candidate_count),'long_seconds':round(sum(c['end']-c['start'] for c in plan['scenes']),3),
               'short_count':len(shorts),'plan_metrics':plan.get('metrics',{}),'long':[item(c) for c in plan['scenes']],
@@ -1628,7 +1641,7 @@ class JobManager:
         """
         source=self.repo.get('sources',job['source_id'])
         opts=json.loads(job['options'])
-        episode_mode=opts.get('episode_revision') in (2, 3, 5, EPISODE_REVISION)
+        episode_mode=opts.get('episode_revision') in (2, 3, 5, 6, EPISODE_REVISION)
         digest_mode=opts.get('long_mode')=='digest'
         scan_genre=opts.get('genre',source['genre'])
         if scan_genre not in GENRES:raise ValueError('Недопустимый профиль контента.')
@@ -1818,6 +1831,8 @@ class JobManager:
                     if cancelled():raise Cancelled()
                     all_scenes.extend(scenes)
                     all_words.extend(words)
+                    if stats.get('voice_chunk_s'):
+                        stage_times['voice_s']=round(stage_times.get('voice_s',0.)+stats['voice_chunk_s'],5)
                     if digest_mode:
                         metrics=stats.get('digest_audio') or {}
                         for key in ('vad_speech_seconds','asr_windows','asr_skipped_seconds'):
@@ -1882,7 +1897,8 @@ class JobManager:
                         startup_timeout=18 if opts.get('production') else 35,max_retries=1 if opts.get('production') else 2,
                         startup_limit=50 if opts.get('production') else 100,
                         startup_chunk_seconds=int(opts.get('fast_startup_chunk_seconds',15)),
-                        build_scenes=not digest_mode,digest_audio=digest_mode,on_status=status,word_timestamps=align_scan)
+                        build_scenes=not digest_mode,digest_audio=digest_mode,on_status=status,word_timestamps=align_scan,
+                        analyze_voice=bool(episode_mode and has_asr and not digest_mode))
                 else:
                     fast_stats={'chunks':0,'elapsed_seconds':0,'pcm_max_buffer_bytes':0,
                                 'decoded_audio_seconds':0,'stream_variant':'cached',
@@ -3405,7 +3421,7 @@ class JobManager:
         vision_limit=opts.get('vision_limit',10)
         if type(vision_limit) is not int or not 1<=vision_limit<=30:
             raise ValueError('ИИ-проверок должно быть 1–30.')
-        episode_mode=opts.get('episode_revision') in (2, 3, 5, EPISODE_REVISION)
+        episode_mode=opts.get('episode_revision') in (2, 3, 5, 6, EPISODE_REVISION)
         if sparse and opts.get('requested_analysis')=='auto' and not digest_mode and length<=180:
             # A long GOP can hide every short visual event. Bound full decoding
             # to short inputs and keep the inexpensive scan on long streams.
@@ -3495,6 +3511,9 @@ class JobManager:
                     nonlocal cursor
                     if cancelled():raise Cancelled()
                     absolute_words.extend(rows);levels.extend(stats.get('audio_levels_dbfs') or [])
+                    if stats.get('voice_chunk_s') and hasattr(self,'_production_timings'):
+                        totals=self._production_timings
+                        totals['voice_s']=round(totals.get('voice_s',0.)+stats['voice_chunk_s'],5)
                     if digest_mode:
                         metrics=stats.get('digest_audio') or {}
                         for key in ('vad_speech_seconds','asr_windows','asr_skipped_seconds'):
@@ -3513,7 +3532,7 @@ class JobManager:
                         genre=opts.get('genre',source['genre']),min_seconds=minimum,max_seconds=maximum,
                         on_process=self._register_fast_process,stall_timeout=40,startup_timeout=30,
                         startup_chunk_seconds=15,prefetch_seconds=120,build_scenes=False,
-                        fast_asr=fast_asr,digest_audio=digest_mode,word_timestamps=align_scan,
+                        fast_asr=fast_asr,digest_audio=digest_mode,word_timestamps=align_scan,analyze_voice=not digest_mode,
                         on_status=lambda msg:self.repo.update_job(job['id'],message=msg))
                 if cursor<end-.25:raise RuntimeError('Локальный аудиоанализ прервался; сохранённые блоки доступны при повторном запуске.')
                 if raw is None and not cancelled():features.put(stream_key,{'words':absolute_words,'levels':levels,'digest_stats':digest_stats})
@@ -3653,7 +3672,7 @@ class JobManager:
         interval=scan_option_range(opts,source['duration']) if opts.get('production') else None
         clips=self.repo.curated_highlights(source['id'],only_approved=bool(opts.get('approved_only',False)),interval=interval)
         if not clips:raise ValueError('Нет найденных моментов в заданном диапазоне. Сначала запустите анализ.')
-        planner=build_episode_plan if opts.get('episode_revision') in (2, 5, EPISODE_REVISION) else (build_factory_plan if opts.get('factory_mode')=='reverse' else build_plan)
+        planner=build_episode_plan if opts.get('episode_revision') in (2, 5, 6, EPISODE_REVISION) else (build_factory_plan if opts.get('factory_mode')=='reverse' else build_plan)
         a,b=interval or (0.,source['duration'])
         plan=ranged_plan(planner,clips,self.repo.transcripts(source['id']),a,b,
                          target_seconds=float(opts.get('target_minutes',30))*60,
@@ -3846,12 +3865,12 @@ class JobManager:
             a,b=scan_option_range(opts,source['duration']) if is_production else (0,source['duration'])
             pool=self.repo.curated_highlights(source['id'],only_approved=bool(opts.get('approved_only',False)),interval=(a,b) if is_production else None)
             speech=(analysis.get('alignment') or self.repo.transcripts(source['id'])) if is_production else []
-            if opts.get('episode_revision') in (2, 5, EPISODE_REVISION) and is_production:
+            if opts.get('episode_revision') in (2, 5, 6, EPISODE_REVISION) and is_production:
                 scene_choices,short_metrics=self._select_production_shorts(pool,speech,a,b,count,min_s,max_s,threshold,opts,event)
                 if short_metrics:plan['metrics']['short_selection']=short_metrics
             else:
                 short_metrics={}
-                scene_choices=ranged_shorts(pool,count,min_s,max_s,threshold,a,b,self.repo.transcripts(source['id']),combine=bool(opts.get('combine_shorts',True))) if opts.get('episode_revision') in (2, 5, EPISODE_REVISION) else short_candidates(pool,count,min_s,max_s,threshold)
+                scene_choices=ranged_shorts(pool,count,min_s,max_s,threshold,a,b,self.repo.transcripts(source['id']),combine=bool(opts.get('combine_shorts',False))) if opts.get('episode_revision') in (2, 5, 6, EPISODE_REVISION) else short_candidates(pool,count,min_s,max_s,threshold)
             if is_production:self._production_selection(job,source,plan,scene_choices,len(pool))
             if is_production and scene_choices:
                 path=Path(source['local_path'])
