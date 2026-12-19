@@ -378,8 +378,14 @@ Rectangle {
     property var pendingSourceRequest: null
     property var resultImportAnchor: null
     function importResult(id,replaceProject){
+        return requestResult(id,replaceProject,null)
+    }
+    function requestResult(id,replaceProject,selection){
         if(!backend.connected||backend.busy||pendingSourceRequest||resultImportAnchor||recoveryPending){message="Сначала завершите текущую операцию или восстановление черновика.";return}
-        resultImportAnchor={signature:snapshot(),cursor:cursor,track:activeTrack,replaceProject:!!replaceProject};message="Импорт результата…";backend.resultToSource(id)
+        resultImportAnchor={signature:snapshot(),cursor:cursor,track:activeTrack,replaceProject:!!replaceProject,selection:selection}
+        message="Импорт результата…"
+        backend.resultToSource(id)
+        return true
     }
     property string speechJob: ""
     property string speechToken: ""
@@ -610,13 +616,16 @@ Rectangle {
         checkpoint();tracks=copy;activeTrack=t.id;selected=c.id;cursor=start;previewRequested(s.id,s.name,sourceIn)
     }
     function addSource(s,preferAudio,replaceExisting) {
+        placeSource(s,preferAudio,replaceExisting,null)
+    }
+    function placeSource(s,preferAudio,replaceExisting,selection) {
         if(recoveryPending){message="Сначала восстановите или отклоните черновик.";return}
         if(!s||!s.local_path||!(s.duration>0)){message="Нужен локальный материал.";return}
         let kind=preferAudio||s.kind==="editor_audio"?"audio":"video"
         if(kind==="audio"&&!s.audio){message="В источнике нет звука.";return}
         if(["saved_short","saved_short_unpinned"].includes(s.kind)&&!Object.prototype.hasOwnProperty.call(pendingSidecars,s.id)){
             if(pendingSourceRequest)return
-            let token=uid("load");pendingSourceRequest={token:token,id:s.id,audio:preferAudio,replaceExisting:!!replaceExisting,signature:snapshot(),cursor:cursor,track:activeTrack};message="Загружаем данные сохранённого Shorts…";backend.loadEditData(s.id,token);return
+            let token=uid("load");pendingSourceRequest={token:token,id:s.id,audio:preferAudio,replaceExisting:!!replaceExisting,signature:snapshot(),cursor:cursor,track:activeTrack,selection:selection};message="Загружаем данные сохранённого Shorts…";backend.loadEditData(s.id,token);return
         }
         let edit=pendingSidecars[s.id],projectWasEmpty=tracks.every(t=>!t.clips.length)&&!(subtitles.cues||[]).length&&!censorRanges.length
         if(edit&&kind==="audio"&&(edit.censor_ranges||[]).length){message="Сначала откройте мастер как видео, чтобы сохранить интервалы цензуры.";return}
@@ -627,6 +636,13 @@ Rectangle {
         let copy=replaceExisting?freshTracks():clone(tracks),link=kind==="video"&&s.audio?uid("link"):""
         let c={id:uid("clip"),source_id:s.id,title:s.name,source_in:0,source_out:Math.min(s.kind==="editor_image"?5:14400,s.duration),timeline_start:start,audio_enabled:kind==="audio",link_id:link,transition_auto:kind==="video"&&!!autoTransitions.enabled}
         c.source_out=Math.min(s.duration,sourceFrame(c,c.source_out))
+        if(selection){
+            let trimmed=EditRange.resultWindow(edit,selection,s)
+            if(!trimmed){message="Не удалось применить границы. Проверьте длительность исходника.";return}
+            c.source_in=trimmed.start
+            c.source_out=trimmed.end
+            edit=trimmed.edit
+        }
         let t=placementTrack(copy,kind,c,kind==="video"&&replaceExisting?"video-1":activeTrack,false)
         if(!t||t.clips.length>=300){message="Нет свободной дорожки нужного типа.";return}
         t.clips.push(c)
@@ -656,7 +672,8 @@ Rectangle {
             censorRanges=edit.censor_ranges||[];sidecarAnchor=timingSignature();captionAnchor=sidecarAnchor;censorAnchor=sidecarAnchor
             if(subtitles.cues.length||censorRanges.length)message="Субтитры и интервалы цензуры исходного мастера доступны для редактирования."
         }else if(replaceExisting)message="Открыт новый Shorts. Предыдущий монтаж можно вернуть через Ctrl+Z."
-        previewRequested(s.id,s.name,0)
+        if(selection)message="Выделенный отрезок открыт в монтаже. Ctrl+Z вернёт предыдущий проект."
+        previewRequested(s.id,s.name,c.source_in)
         if(kind==="video"){showProject();forceActiveFocus();Qt.callLater(fitTime)}
     }
 
@@ -872,7 +889,7 @@ Rectangle {
             if(error){root.message=error;return}
             root.pendingSidecars=Object.assign({},root.pendingSidecars,{[id]:data})
             if(p.signature!==root.snapshot()||p.cursor!==root.cursor||p.track!==root.activeTrack){root.message="Монтаж изменился; повторите добавление материала.";return}
-            root.addSource(root.source(id),p.audio,p.replaceExisting)
+            root.placeSource(root.source(id),p.audio,p.replaceExisting,p.selection)
         }
         function onRecordingSaved(file) {
             if(root.recordAnchor&&!backend.busy){root.recordAnchor=Object.assign({},root.recordAnchor,{path:backend.localFolder(file)});backend.importEditor(file)}
@@ -886,7 +903,7 @@ Rectangle {
                 root.readingFile=false
                 if(!root.emptyProject){root.waitingSource=s;root.clearMarks();root.message="Файл добавлен в медиатеку. Монтаж остался без изменений.";return}
             }
-            let replaceProject=false
+            let replaceProject=false,selection=root.resultImportAnchor?.selection
             if(root.resultImportAnchor){let a=root.resultImportAnchor;root.resultImportAnchor=null;if(a.signature!==root.snapshot()||a.cursor!==root.cursor||a.track!==root.activeTrack||root.recoveryPending){root.message="Результат сохранён в медиатеке. Монтаж изменился; добавьте материал вручную.";return}replaceProject=!!a.replaceProject}
             if(root.recordAnchor&&s.kind==="editor_audio"&&root.recordAnchor.path){
                 let a=root.recordAnchor;root.recordAnchor=null
@@ -894,7 +911,8 @@ Rectangle {
                 let c={id:root.uid("voice"),source_id:s.id,title:"Запись голоса",source_in:0,source_out:s.duration,timeline_start:a.at,audio_enabled:true}
                 if(!t||!root.fits(t,c)||t.clips.length>=300||root.tracks.reduce((n,x)=>n+x.clips.length,0)>=600){root.message="Запись сохранена в медиатеке, но выбранное место занято.";return}
                 root.checkpoint();let ts=root.clone(root.tracks);ts.find(x=>x.id===t.id).clips.push(c);root.tracks=ts;root.selected=c.id;root.activeTrack=t.id
-            } else root.addSource(s,false,replaceProject)
+            } else if(selection)root.placeSource(s,false,replaceProject,selection)
+            else root.addSource(s,false,replaceProject)
         }
         function onSpeechQueued(token,id){if(token!==root.speechToken)return;root.speechJob=id;root.pollSpeech()}
         function onSpeechFailed(token,error){if(token!==root.speechToken)return;root.speechStatus=error;root.speechToken="";root.speechJob="";root.speechReading=false}

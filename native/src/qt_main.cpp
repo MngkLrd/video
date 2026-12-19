@@ -814,6 +814,7 @@ private:
         auto bounded=[&](const QString&key,double fallback,double low,double high){bool ok=false;double v=raw.value(key).toDouble(&ok);return ok&&std::isfinite(v)?std::clamp(v,low,high):fallback;};
         p["media_width"]=bounded("media_width",220,170,700);p["inspector_width"]=bounded("inspector_width",330,230,800);p["timeline_ratio"]=bounded("timeline_ratio",.36,.22,.62);
         p["media_visible"]=raw.value("media_visible",false).toBool();p["inspector_visible"]=raw.value("inspector_visible",false).toBool();
+        p["gallery_mode"]=raw.value("gallery_mode",false).toBool();
         QVariantList collapsed;for(const auto &item:raw.value("collapsed_production").toList()){auto id=item.toString();if(validId(id)&&!collapsed.contains(id))collapsed.append(id);if(collapsed.size()>=300)break;}p["collapsed_production"]=collapsed;
         p["production_filter"]=int(bounded("production_filter",0,0,2));p["library_filter"]=int(bounded("library_filter",0,0,2));p["export_filter"]=int(bounded("export_filter",0,0,3));return p;
     }

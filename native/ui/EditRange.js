@@ -39,6 +39,22 @@ function sliceRows(rows,a,b,join,spoken){
     }
     return result
 }
+// A trim from Results is a new, zero-based view of the same master. Clip the
+// trailing edge before translating the leading edge, including word times.
+function resultWindow(edit,selection,source){
+    const fps=Number(source.fps_num||30)/Number(source.fps_den||1)
+    const frame=t=>Math.round(t*fps)/fps
+    const start=frame(selection.start)
+    const end=Math.min(source.duration,frame(selection.end))
+    if(!Number.isFinite(start+end+fps)||fps<=0||start<0||end-start<1/fps-.00001||end-start>14400)return null
+    function keep(rows,spoken){
+        const head=sliceRows(rows,end,Infinity,false,spoken)
+        return start>0?sliceRows(head,0,start,true,spoken):head
+    }
+    return {start:start,end:end,edit:edit&&Object.assign({},edit,{
+        cues:keep(edit.cues,true),censor_ranges:keep(edit.censor_ranges,false)
+    })}
+}
 function plan(ts,tid,a,b,join,fps,uid){
     const eps=.00001,frame=1/fps
     let lane=ts.find(t=>t.id===tid)

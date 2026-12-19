@@ -36,8 +36,8 @@ ApplicationWindow {
     palette.highlight: Theme.color("accent",backend.lightTheme)
     palette.highlightedText: Theme.color("accentText",backend.lightTheme)
     property bool uiReady:false
-    function restoreUi(){let p=backend.uiPreferences;mediaWidth=Number(p.media_width||220);inspectorWidth=Number(p.inspector_width||330);timelineRatio=Number(p.timeline_ratio||.36);editorMediaVisible=p.media_visible===true;editorInspectorVisible=p.inspector_visible===true;let collapsed={};for(let id of (p.collapsed_production||[]))collapsed[id]=true;collapsedProduction=collapsed;productionFilter=Number(p.production_filter||0);libraryFilter=Number(p.library_filter||0);exportFilter=Number(p.export_filter||0);uiReady=true}
-    function storeUi(){backend.saveUiPreferences({media_width:mediaWidth,inspector_width:inspectorWidth,timeline_ratio:timelineRatio,media_visible:editorMediaVisible,inspector_visible:editorInspectorVisible,collapsed_production:Object.keys(collapsedProduction).filter(id=>collapsedProduction[id]).slice(-300),production_filter:productionFilter,library_filter:libraryFilter,export_filter:exportFilter})}
+    function restoreUi(){let p=backend.uiPreferences;mediaWidth=Number(p.media_width||220);inspectorWidth=Number(p.inspector_width||330);timelineRatio=Number(p.timeline_ratio||.36);editorMediaVisible=p.media_visible===true;editorInspectorVisible=p.inspector_visible===true;let collapsed={};for(let id of (p.collapsed_production||[]))collapsed[id]=true;collapsedProduction=collapsed;productionFilter=Number(p.production_filter||0);galleryMode=p.gallery_mode===true;libraryFilter=Number(p.library_filter||0);exportFilter=Number(p.export_filter||0);uiReady=true}
+    function storeUi(){backend.saveUiPreferences({media_width:mediaWidth,inspector_width:inspectorWidth,timeline_ratio:timelineRatio,media_visible:editorMediaVisible,inspector_visible:editorInspectorVisible,collapsed_production:Object.keys(collapsedProduction).filter(id=>collapsedProduction[id]).slice(-300),production_filter:productionFilter,gallery_mode:galleryMode,library_filter:libraryFilter,export_filter:exportFilter})}
     function scheduleUi(){if(uiReady)uiSaveTimer.restart()}
     Component.onCompleted:{restoreUi();Qt.callLater(focusVod)}
     function focusVod(){if(win.page===0&&win.produceTab===0&&sourceMode.currentIndex===0&&vod.visible)vod.forceActiveFocus()}
@@ -112,6 +112,8 @@ ApplicationWindow {
     function openTask(t){if(!t)return;if(t.page===3)queueJobId=t.id;else if(t.page===5&&backend.liveSelected!==t.id&&!backend.liveBusy)backend.selectLive(t.id);navigate(t.page)}
     property string queueJobId:""
     property int productionFilter: 0
+    property bool galleryMode:false
+    onGalleryModeChanged:scheduleUi()
     property var collapsedProduction: ({})
     property string exportSearch:""
     property int exportFilter:0
@@ -138,7 +140,7 @@ ApplicationWindow {
     property var libraryMenuExport:({})
     property string exportTargetId:""
     property string removeSourceId:""
-    function selectProductionSource(s,opts){if(!s||!s.id)return;reactionMode=false;navigate(0);showProduceStep(0);sourceMode.currentIndex=1;selectedId=s.id;let i=sourceSelect.indexOfValue(s.id);if(i>=0)sourceSelect.currentIndex=i;else {validation.text="Исходник недоступен для автонарезки.";return}vod.text="";startTime.text="";endTime.text="";if(opts)applyPreferences(opts);validation.text="Проверьте параметры и запустите новую нарезку."}
+    function selectProductionSource(s,opts){if(!s||!s.id)return;reactionMode=false;mixedMode=false;navigate(0);showProduceStep(0);sourceMode.currentIndex=1;selectedId=s.id;let i=sourceSelect.indexOfValue(s.id);if(i>=0)sourceSelect.currentIndex=i;else {validation.text="Исходник недоступен для автонарезки.";return}vod.text="";startTime.text="";endTime.text="";if(opts)applyPreferences(opts);validation.text="Проверьте параметры и запустите новую нарезку."}
     function sourceAnalysis(s){if(!s||!s.id)return;analysisTool=s.local_path?1:0;analysisPage.selectSource(s.id);navigate(7)}
     function statsText(j){let st=j.production_result||{},times=st.phase_seconds||{},labels={analysis:"Анализ",analysis_and_selection:"Анализ и отбор",render:"Монтаж",censor:"Цензура",fast_stream_scan:"Анализ потока",legacy_chunk_scan:"Анализ частей",ranking_and_llm:"Отбор / AI",digest_selection:"Выжимка",selection_and_export:"Отбор и экспорт",hq_download_and_render:"Загрузка и монтаж",prefetch_wait_s:"Предзагрузка",verification:"Проверка"};return Object.keys(labels).filter(k=>Number.isFinite(times[k])).map(k=>labels[k]+": "+timecode(times[k]*1000)).join(" · ")}
     function resultMeta(e){let out=[e.kind==="short"?"9:16 · Shorts":"Видео"];let seconds=Number(e.duration||backend.exportDurations[e.id]||0);if(seconds>0)out.push(seconds<1?"< 1 с":timecode(seconds*1000));if(e.width&&e.height)out.push(e.width+"×"+e.height);if(e.subtitles)out.push("SRT");let pace=e.short_pacing;if(pace&&pace.status==="applied"&&Number(pace.removed_seconds)>0)out.push("−"+timecode(pace.removed_seconds*1000)+" пауз");if(e.performance&&Number.isFinite(e.performance.wall_s))out.push("Обработка "+timecode(e.performance.wall_s*1000));if(backend.savedIds.includes(e.id))out.push("Сохранено");return out.join(" · ")}
@@ -158,9 +160,19 @@ ApplicationWindow {
     }
     function resultShortage(j,rows){if(j.status!=="completed"||!jobOptions(j).production)return false;let o=jobOptions(j),st=j.production_result||{},n=rows.filter(e=>e.kind==="short").length;return (Number(o.short_count)>n)||(o.include_long!==false&&o.production_output!=="shorts"&&(!rows.some(e=>e.kind==="long")||(Number(st.long_duration)>0&&Number(o.target_minutes)>0&&st.long_duration+5<o.target_minutes*54)))}
 
-    function jobTitle(j){let o=jobOptions(j);if(o.long_mode==="digest")return "Выжимка стрима · до "+(o.target_minutes||20)+" мин";if(o.long_mode==="conversation")return "Разговорный монтаж · "+(o.retain_percent||70)+"%";let mode=o.production_output||(o.include_long===false?"shorts":o.short_count?"both":"long");return mode==="shorts"?"Shorts · до "+(o.short_count||5)+" шт.":mode==="both"?"Нарезка · "+(o.target_minutes||20)+" мин + Shorts":"Нарезка · цель "+(o.target_minutes||20)+" мин"}
+    function jobTitle(j){let o=jobOptions(j);if(o.mixed_shorts)return "Реакции и истории · до "+o.short_count+(o.include_long?" + 16:9":"");if(o.long_mode==="digest")return "Выжимка стрима · до "+(o.target_minutes||20)+" мин";if(o.long_mode==="conversation")return "Разговорный монтаж · "+(o.retain_percent||70)+"%";let mode=o.production_output||(o.include_long===false?"shorts":o.short_count?"both":"long");return mode==="shorts"?"Shorts · до "+(o.short_count||5)+" шт.":mode==="both"?"Нарезка · "+(o.target_minutes||20)+" мин + Shorts":"Нарезка · цель "+(o.target_minutes||20)+" мин"}
     function jobStatus(s){return ({completed:"Готово",running:"В работе",queued:"Ожидает",failed:"Ошибка",interrupted:"Прервано",cancelled:"Отменено"})[s]||s||"—"}
-    function jobFiles(j,exports){let rows=exports.filter(e=>e.job_id===j.id),stats=j.production_result||{};if(stats.schema===2&&Array.isArray(stats.files)){let byId=new Map(rows.map(e=>[e.id,e]));return stats.files.filter(e=>e.id&&byId.has(e.id)).map(e=>Object.assign({},byId.get(e.id),e))}if(jobOptions(j).production&&j.status!=="completed")return [];let seen=new Set();return rows.filter(e=>{let k=e.path||e.id;if(seen.has(k))return false;seen.add(k);return true})}
+    function jobFiles(j,exports){
+        const rows=exports.filter(e=>e.job_id===j.id),stats=j.production_result||{}
+        // Qt exposes nested arrays as QVariantList, not always as a JS Array.
+        if(stats.schema===2&&stats.files&&typeof stats.files.filter==="function"){
+            const byId=new Map(rows.map(e=>[e.id,e]))
+            return stats.files.filter(e=>e&&e.id&&byId.has(e.id)).map(e=>Object.assign({},byId.get(e.id),e))
+        }
+        if(jobOptions(j).production&&j.status!=="completed")return []
+        const seen=new Set()
+        return rows.filter(e=>{const key=e.path||e.id;if(seen.has(key))return false;seen.add(key);return true})
+    }
     function eligibleShorts(rows){return rows.filter(e=>e.kind==="short"&&e.id&&!backend.savedIds.includes(e.id)).map(e=>e.id)}
     function saveJobShorts(rows){let ids=eligibleShorts(rows).filter(id=>selectedShorts.includes(id));if(ids.length)backend.saveShorts(ids.slice(0,100))}
     function selectJobShorts(rows){let ids=eligibleShorts(rows),all=ids.length&&ids.every(id=>selectedShorts.includes(id));selectedShorts=all?selectedShorts.filter(id=>!ids.includes(id)):Array.from(new Set(selectedShorts.concat(ids)))}
@@ -246,19 +258,28 @@ ApplicationWindow {
     // Keep inactive controls in the editable preset. The launch payload still depends on output mode.
     // Temporary selection mode. No saved field is replaced by the reaction range.
     property bool reactionMode: false
-    readonly property bool reactions: reactionMode && sourceMode.currentIndex !== 2
+    property bool mixedMode: false
+    readonly property bool mixed: mixedMode && sourceMode.currentIndex !== 2
+    readonly property bool reactions: (reactionMode || mixedMode) && sourceMode.currentIndex !== 2
+    readonly property bool withLong: mixed ? mixedLong.checked : !reactions && output.currentIndex!==0
+    function selectRange(kind) {
+        mixedMode=kind===2
+        reactionMode=kind===1
+    }
     readonly property bool forShorts: reactions || output.currentIndex !== 1
     readonly property string shortDescription: (count.value===1 ? "1 Short" : "До " + count.value + " Shorts") +
         (count.value===1 ? "  ·  " : " по ") + (reactions ? "5–15" : minShort.value + "–" + maxShort.value) + " с"
     readonly property string cutDescription: !profileReady ? "Загрузка параметров…" :
+        mixed ? "До " + mixedCount.value + " Shorts  ·  5–15 и " + storyMin.value + "–" + storyMax.value + " с" + (withLong ? " + 16:9" : "") :
         reactions ? shortDescription :
         (output.currentIndex !== 0 ? "Видео до " + minutes.value + " мин" : "") +
         (output.currentIndex === 2 ? "  +  " : "") + (forShorts ? shortDescription : "")
     function launchOptions() {
         let p = productionOptions()
         if (reactions) {
-            Object.assign(p, {output:"shorts", analysis:"auto", long_mode:"highlights",
-                short_min_seconds:5, short_max_seconds:15, short_subtitles:captions.checked,
+            Object.assign(p, {output:withLong?"both":"shorts", analysis:"auto", long_mode:"highlights",
+                mixed_shorts:mixed, short_count:mixed?mixedCount.value:count.value,
+                short_min_seconds:mixed?storyMin.value:5, short_max_seconds:mixed?storyMax.value:15, short_subtitles:captions.checked,
                 short_pacing:false, combine_shorts:false, editorial_brief:"",
                 webcam_split_screen:split.checked,
                 webcam_mode:webcam.checked ? ["auto","top-left","top-right","bottom-left","bottom-right","middle-left","middle-right","top-center","bottom-center"][webcamPosition.currentIndex] : "off"})
@@ -438,6 +459,15 @@ ApplicationWindow {
             !temporary.combine_shorts && !temporary.short_pacing && !temporary.ollama_model &&
             JSON.stringify(profileOptions())===savedProfile
         reactionSwitch.clicked()
+        reactionOk = reactionOk && !reactions && JSON.stringify(launchOptions())===JSON.stringify(productionOptions())
+        mixedSwitch.clicked()
+        let mix=launchOptions()
+        reactionOk = reactionOk && mix.mixed_shorts && mix.analysis==="auto" && mix.short_min_seconds>=15 &&
+            mix.short_count>=2 && mix.short_max_seconds>=mix.short_min_seconds && !mix.combine_shorts && !mix.short_pacing
+        mixedLong.checked=true
+        reactionOk = reactionOk && launchOptions().output==="both" && JSON.stringify(profileOptions())===savedProfile
+        mixedLong.checked=Qt.binding(function(){return output.currentIndex===2})
+        mixedSwitch.clicked()
         reactionOk = reactionOk && !reactions && JSON.stringify(launchOptions())===JSON.stringify(productionOptions())
         let longOptions=productionOptions();page=2;batchMode=true;timelineExpanded=true;prepareEditor();let editorRouteOk=!batchMode&&!timelineExpanded&&page===2;chooseTool(2);let sound=inspectorMode===1;chooseTool(5);let captionsOk=inspectorMode===2;chooseTool(0)
         page=4;let aiOk=page===4;page=7;let toolsOk=page===7;page=8;let subtitlesOk=page===8;page=5;let liveOk=page===5;page=0
@@ -793,8 +823,8 @@ ApplicationWindow {
                         RowLayout {
                             visible: win.produceTab!==0 && win.reactions
                             Layout.fillWidth: true
-                            StudioLabel { text: "Короткие реакции  ·  5–15 с"; color: win.accent; font.weight: Font.DemiBold; Layout.fillWidth: true }
-                            ActionButton { text: "Обычный режим"; onClicked: win.reactionMode=false }
+                            StudioLabel { text: win.mixed ? "Реакции и истории" : "Короткие реакции  ·  5–15 с"; color: win.accent; font.weight: Font.DemiBold; Layout.fillWidth: true }
+                            ActionButton { text: "Обычный режим"; onClicked: win.selectRange(0) }
                         }
                         ColumnLayout {
                             Layout.fillWidth: true; spacing: win.height<760 ? 9 : 13; visible: win.produceTab===0
@@ -808,7 +838,7 @@ ApplicationWindow {
                                     sourceMode.currentIndex===1 && sourceSelect.currentValue ? backend.thumbnailUrlAt(sourceSelect.currentValue,1) : ""
                                 portrait: win.forShorts
                                 contain: shortFraming.currentIndex===1
-                                both: !win.reactions && output.currentIndex===2
+                                both: win.withLong && win.forShorts
                                 flipped: mirror.checked
                                 description: win.cutDescription
                                 quality: resolution.currentText
@@ -896,52 +926,32 @@ ApplicationWindow {
                                     (win.forShorts&&captions.checked?"  ·  Субтитры":"") + (win.forShorts&&webcam.checked?"  ·  Камера":"") +
                                     (censor.checked?"  ·  Приглушение":"") + (win.forShorts&&!win.reactions&&pacing.checked?"  ·  Без пауз":"")
                             }
-                            Button {
-                                id: reactionSwitch
-                                objectName: "reactionSwitch"
+                            RowLayout {
                                 visible: sourceMode.currentIndex!==2
-                                Layout.fillWidth:true; implicitHeight:68
-                                text: "Короткие реакции"; checked: win.reactions
-                                Accessible.name: text + ", 5–15 секунд, без склейки и сокращения пауз"
-                                onClicked: win.reactionMode=!win.reactionMode
-                                background: Rectangle {
-                                    radius: 10
-                                    color: win.reactions ? Theme.color("selected",backend.lightTheme) : reactionSwitch.hovered ? Theme.color("hover",backend.lightTheme) : win.panel
-                                    border.color: win.reactions || reactionSwitch.visualFocus ? win.accent : win.borderColor
-                                    Behavior on color { ColorAnimation { duration: 130 } }
+                                Layout.fillWidth:true
+                                spacing:6
+                                ChoiceButton {
+                                    text:"Профиль"; detail:"Мои настройки"; selected:!win.reactions
+                                    onClicked:win.selectRange(0)
                                 }
-                                contentItem: RowLayout {
-                                    spacing: 12
-                                    Row {
-                                        Layout.leftMargin: 8; spacing: 2
-                                        Repeater {
-                                            model: [7,15,23,11,18,8]
-                                            delegate: Rectangle {
-                                                required property int modelData
-                                                width: 3; height: modelData; radius: 2
-                                                anchors.verticalCenter: parent.verticalCenter; color: win.accent
-                                            }
-                                        }
-                                    }
-                                    ColumnLayout {
-                                        Layout.fillWidth:true; spacing:3
-                                        StudioLabel { text:"Короткие реакции   ·   5–15 с"; font.weight:Font.DemiBold; font.pixelSize:14 }
-                                        StudioLabel {
-                                            text: win.reactions ? "Авто без Qwen. Профиль не изменится." : "Реплика и реакция без склейки разговоров"
-                                            color: win.muted; wrapMode:Text.WordWrap; Layout.fillWidth:true
-                                        }
-                                    }
-                                    Rectangle {
-                                        Layout.rightMargin: 8
-                                        implicitWidth: 34; implicitHeight: 20; radius: 10
-                                        color: win.reactions ? win.accent : Theme.color("borderStrong",backend.lightTheme)
-                                        Rectangle {
-                                            x: win.reactions ? 17 : 3; y: 3; width: 14; height: 14; radius: 7
-                                            color: win.reactions ? Theme.color("accentText",backend.lightTheme) : "white"
-                                            Behavior on x { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
-                                        }
-                                    }
+                                ChoiceButton {
+                                    id:reactionSwitch; objectName:"reactionSwitch"
+                                    text:"Реакции"; detail:"5–15 с"; selected:win.reactionMode
+                                    Accessible.name:"Короткие реакции от пяти до пятнадцати секунд"
+                                    onClicked:win.selectRange(win.reactionMode?0:1)
                                 }
+                                ChoiceButton {
+                                    id:mixedSwitch; objectName:"mixedSwitch"
+                                    text:"Реакции + истории"; detail:"Две длины за раз"; selected:win.mixed
+                                    Accessible.name:"Реакции и истории за один анализ без Qwen"
+                                    onClicked:win.selectRange(win.mixed?0:2)
+                                }
+                            }
+                            Hint {
+                                visible: win.reactions
+                                Layout.fillWidth:true; wrapMode:Text.WordWrap
+                                text:win.mixed ? "Один анализ без Qwen. Длину историй и видео 16:9 можно выбрать в «Формате»." :
+                                                "Реплика и реакция без склейки и сокращения пауз. Профиль сохранится."
                             }
                             RowLayout {
                                 Layout.fillWidth:true; visible:sourceMode.currentIndex!==2&&!win.reactions
@@ -966,7 +976,7 @@ ApplicationWindow {
                                 Repeater{model:[{name:"Длинное видео",detail:"16:9 · нарезка",i:1},{name:"Shorts",detail:"9:16 · клипы",i:0},{name:"Оба формата",detail:"Видео + клипы",i:2}];delegate:ChoiceButton{required property var modelData;text:modelData.name;detail:modelData.detail;ratioStyle:modelData.i===1?1:modelData.i===0?2:3;selected:output.currentIndex===modelData.i;enabled:output.enabled||selected;onClicked:output.currentIndex=modelData.i}}
                             }
                             RowLayout {
-                                visible: win.forShorts
+                                visible: win.forShorts && !win.mixed
                                 StudioLabel { text: "Количество Shorts" }
                                 StudioSpinBox { id: count; from: 1; to: 200; value: 5; editable: true; help:"Можно запросить до 200 Shorts. Фактическое число зависит от найденных пригодных моментов." }
                             }
@@ -977,9 +987,26 @@ ApplicationWindow {
                                 StudioLabel { text: "–" }
                                 StudioSpinBox { id: maxShort; from: 3; to: 600; value: 60; editable: true }
                             }
-                            Hint{visible:!win.reactions&&output.currentIndex!==0;text:"Целевая длительность, мин."}
                             RowLayout {
-                                Layout.fillWidth:true;visible:!win.reactions&&output.currentIndex!==0
+                                visible:win.mixed
+                                StudioLabel {text:"Всего Shorts, до"}
+                                StudioSpinBox {id:mixedCount; from:2; to:200; value:Math.max(2,count.value); editable:true}
+                                Hint {text:"включая реакции"; Layout.fillWidth:true; wrapMode:Text.WordWrap}
+                            }
+                            RowLayout {
+                                visible:win.mixed
+                                StudioLabel {text:"Истории, сек."}
+                                StudioSpinBox {id:storyMin; from:15; to:600; value:Math.max(15,minShort.value); editable:true}
+                                StudioLabel {text:"–"}
+                                StudioSpinBox {id:storyMax; from:storyMin.value; to:600; value:Math.max(storyMin.value,maxShort.value<15?60:maxShort.value); editable:true}
+                            }
+                            StudioCheckBox {
+                                id:mixedLong; objectName:"mixedLong"; visible:win.mixed
+                                text:"Также собрать длинное видео 16:9"; checked:output.currentIndex===2
+                            }
+                            Hint{visible:win.withLong;text:"Целевая длительность, мин."}
+                            RowLayout {
+                                Layout.fillWidth:true;visible:win.withLong
                                 Repeater{model:[10,20,40];delegate:ChoiceButton{required property int modelData;text:modelData+" мин";selected:minutes.value===modelData;onClicked:minutes.value=modelData}}
                                 StudioSpinBox{id:minutes;from:1;to:240;value:20;editable:true;Layout.preferredWidth:100}
                             }
@@ -991,8 +1018,8 @@ ApplicationWindow {
                                 StudioSpinBox { id: retain; from: 10; to: 100; value: 70; editable: true }
                                 StudioCombo { id: focus; Layout.fillWidth: true; model: ["Речь", "Речь + игровые коллы"] }
                             }
-                            Hint{text:"Кадрирование длинного видео";visible:!win.reactions&&output.currentIndex!==0}
-                            StudioCombo {id:longFraming;Layout.fillWidth:true;visible:!win.reactions&&output.currentIndex!==0;model:["Вписать (размытый фон)","Заполнить"]}
+                            Hint{text:"Кадрирование длинного видео";visible:win.withLong}
+                            StudioCombo {id:longFraming;Layout.fillWidth:true;visible:win.withLong;model:["Вписать (размытый фон)","Заполнить"]}
                             StudioLabel {text:"Как поместить видео в Shorts · 9:16";visible:win.forShorts;font.bold:true}
                             ShortsFraming {
                                 id:shortFraming;Layout.fillWidth:true;visible:win.forShorts
@@ -1008,7 +1035,7 @@ ApplicationWindow {
                                 ColumnLayout{Layout.fillWidth:true;Hint{text:"Тип контента"}StudioCombo {id:genre;Layout.fillWidth:true;model:["Смешанный","Игры","Разговорный","Авто"]}}
                                 ColumnLayout{Layout.fillWidth:true;visible:!win.reactions;Hint{text:"Метод"}StudioCombo {id:analysis;Layout.fillWidth:true;model:["Автоматически","Быстрый","Речь","Смысловой Qwen","Звук и кадры","Ключевые кадры"]}}
                             }
-                            Hint{Layout.fillWidth:true;text:win.reactions?"Короткие клипы по 5–15 с. Поиск по речи при наличии Whisper, без Qwen.":analysis.currentIndex===0?"Авто учитывает речь, реакции и движение. Для анализа речи нужен Whisper.":analysis.currentIndex===3?"Whisper и Qwen: смысловая оценка речи.":"Используются сигналы выбранного метода анализа."}
+                            Hint{Layout.fillWidth:true;text:win.mixed?"Реакции 5–15 с и цельные истории без склеек. Для анализа речи нужен Whisper.":win.reactions?"Короткие клипы по 5–15 с. Поиск по речи при наличии Whisper, без Qwen.":analysis.currentIndex===0?"Авто учитывает речь, реакции и движение. Для анализа речи нужен Whisper.":analysis.currentIndex===3?"Whisper и Qwen: смысловая оценка речи.":"Используются сигналы выбранного метода анализа."}
                             StudioField { id: brief; Layout.fillWidth: true; visible: !win.reactions && analysis.currentIndex === 3; placeholderText: "Какие моменты искать (необязательно)"; maximumLength: 500 }
                             RowLayout {
                                 StudioLabel { text: "Разрешение" }
@@ -1147,7 +1174,7 @@ ApplicationWindow {
                         ActionButton{text:"Очередь";quiet:true;onClicked:win.navigate(3)}
                     }
                     RowLayout {
-                        Layout.fillWidth:true; spacing:22
+                        id:resultFilters; Layout.fillWidth:true; spacing:width<440?12:22
                         Repeater {
                             model:["Все","В работе","Готово"]
                             delegate: StudioTab {
@@ -1159,6 +1186,20 @@ ApplicationWindow {
                             }
                         }
                         Item { Layout.fillWidth:true }
+                        RowLayout {
+                            spacing:3
+                            HeaderIcon {
+                                objectName:"listMode"; text:"Список"; glyph:"list"; checked:!win.galleryMode
+                                help:"Показать задачи и файлы списком"
+                                onClicked:win.galleryMode=false
+                            }
+                            ActionButton {
+                                objectName:"galleryMode"; text:"Галерея"; glyph:"media"; checked:win.galleryMode
+                                iconOnly:resultFilters.width<420
+                                quiet:true; help:"Галерея клипов с предпросмотром при наведении"
+                                onClicked:win.galleryMode=true
+                            }
+                        }
                     }
                     Rectangle { Layout.fillWidth:true; implicitHeight:1; color:win.borderColor; Layout.topMargin:-10 }
                     Item {
@@ -1202,7 +1243,37 @@ ApplicationWindow {
                             ActionButton { Layout.alignment:Qt.AlignHCenter; visible:win.productionFilter!==0; text:"Все задачи"; onClicked:win.productionFilter=0 }
                         }
                     }
-                    ListView{id:productionList;objectName:"productionResults";Layout.fillWidth:true;Layout.fillHeight:true;clip:true;spacing:10;ScrollBar.vertical:ScrollBar{policy:ScrollBar.AlwaysOn;interactive:true}model:win.visibleJobs;visible:win.visibleJobs.length>0;delegate:ProductionJobCard{width:ListView.view.width-13}}
+                    // Pending jobs and errors are still accessible before a batch has any ready clips.
+                    ListView {
+                        id:productionList; objectName:"productionResults"
+                        Layout.fillWidth:true; Layout.fillHeight:true; clip:true; spacing:10
+                        ScrollBar.vertical:ScrollBar{policy:ScrollBar.AlwaysOn;interactive:true}
+                        model:win.visibleJobs
+                        visible:win.visibleJobs.length>0 && (!win.galleryMode || resultGallery.count===0)
+                        delegate:ProductionJobCard{width:ListView.view.width-13}
+                    }
+                    ResultGallery {
+                        id:resultGallery; objectName:"resultGallery"
+                        Layout.fillWidth:true; Layout.fillHeight:true
+                        studio:win; review:trimReview; jobs:win.visibleJobs; filterIndex:win.productionFilter
+                        visible:win.galleryMode && resultGallery.count>0 && resultGallery.jobs.length>0
+                        onMoreRequested: clip => {win.libraryMenuExport=clip;exportActions.popup()}
+                    }
+                    ResultReview {
+                        id:trimReview; studio:win
+                        onApplyRange: (id,start,end) => {
+                            if(editorTimeline.recoveryPending) {
+                                trimReview.warning="Восстановите или отклоните черновик в монтаже."
+                                return
+                            }
+                            win.prepareEditor()
+                            player.pause()
+                            composition.stop()
+                            win.compositionMode=true
+                            editorTimeline.requestResult(id,true,{start:start,end:end})
+                            trimReview.close()
+                        }
+                    }
                     RowLayout {
                         Layout.fillWidth:true
                         ActionButton { text:"Открыть медиатеку"; glyph:"media"; quiet:true; onClicked:win.navigate(1) }
@@ -1599,8 +1670,8 @@ ApplicationWindow {
         AiPage {
             id:aiPage
             active:win.page===4
-            onUseWhisper:function(name){win.reactionMode=false;whisper.currentIndex=Math.max(0,whisper.find(name));analysis.currentIndex=2;win.navigate(0)}
-            onUseQwen:function(name){win.reactionMode=false;win.preferredQwen=name;qwen.currentIndex=Math.max(0,qwen.find(name));analysis.currentIndex=3;win.navigate(0)}
+            onUseWhisper:function(name){win.selectRange(0);whisper.currentIndex=Math.max(0,whisper.find(name));analysis.currentIndex=2;win.navigate(0)}
+            onUseQwen:function(name){win.selectRange(0);win.preferredQwen=name;qwen.currentIndex=Math.max(0,qwen.find(name));analysis.currentIndex=3;win.navigate(0)}
         }
         LiveScout {id:liveScoutPage;active:win.page===5 }
         SettingsPage { active:win.page===6;onResetLayoutRequested:{win.mediaWidth=220;win.inspectorWidth=330;win.timelineRatio=.30;win.editorMediaVisible=true;win.editorInspectorVisible=true;win.storeUi()} }
@@ -1701,10 +1772,19 @@ ApplicationWindow {
                     StudioCheckBox{visible:resultCard.modelData.kind==="short";enabled:backend.savedIds.indexOf(resultCard.modelData.id)<0;checked:backend.savedIds.indexOf(resultCard.modelData.id)>=0||win.selectedShorts.indexOf(resultCard.modelData.id)>=0;onClicked:win.selectedShorts=checked?win.selectedShorts.concat([resultCard.modelData.id]):win.selectedShorts.filter(x=>x!==resultCard.modelData.id)}
                 }
                 Hint {text:win.resultMeta(resultCard.modelData); Layout.fillWidth:true; elide:Text.ElideRight; maximumLineCount:1}
+                StudioLabel {
+                    visible:!!resultCard.modelData.selection_kind
+                    Layout.fillWidth:true; elide:Text.ElideRight
+                    color:win.muted; font.pixelSize:11
+                    text:(resultCard.modelData.selection_kind==="reaction"?"Реакция":"История")+
+                         (resultCard.modelData.selection_reason?"  ·  "+resultCard.modelData.selection_reason:"")
+                    help:text
+                }
                 Item { Layout.fillHeight:true }
                 RowLayout {
                     Layout.fillWidth:true; spacing:3
                     ActionButton { text:"В монтаж"; glyph:"film"; enabled:backend.connected&&!backend.busy;onClicked:win.openResultForEdit(resultCard.modelData.id) }
+                    HeaderIcon { text:"Обрезать"; glyph:"split"; help:"Посмотреть и обрезать ролик"; enabled:backend.connected&&!!resultCard.modelData.path; onClicked:trimReview.inspect(resultCard.modelData) }
                     ActionButton { text:"SRT"; quiet:true; glyph:"text"; iconOnly:resultCard.tight; help:"Редактировать субтитры SRT"; enabled:backend.connected;onClicked:win.openSubtitleEditor(resultCard.modelData.id) }
                     Item { Layout.fillWidth:true }
                     ActionButton { text:"Экспорт"; glyph:"download"; iconOnly:resultCard.tight; help:"Экспортировать видео"; enabled:!!resultCard.modelData.path;onClicked:win.exportResult(resultCard.modelData) }
@@ -1773,6 +1853,6 @@ ApplicationWindow {
     footer: Rectangle {
         height:win.enlarged?0:21;clip:true;color:Theme.color("surface",backend.lightTheme)
         Hint { anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 18; text:!editorTimeline.exportToken&&editorTimeline.finishedJob&&backend.notice==="Экспорт поставлен в очередь."?"Видео готово":backend.notice; width: parent.width - 160; elide: Text.ElideRight; wrapMode: Text.NoWrap }
-        Hint{font.pixelSize:11;anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"1.0.11 · Studio R7"}
+        Hint{font.pixelSize:11;anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter;text:"1.0.11 · Studio R8"}
     }
 }
