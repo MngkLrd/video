@@ -262,7 +262,8 @@ def scan_pcm_source(source: StreamSource, *, seconds_per_chunk: int=120,
                     refresh_source: Callable[[],StreamSource] | None=None,
                     prefetch_seconds: float=120., on_status=None, startup_timeout=None,
                     startup_chunk_seconds: int=15, transport='direct', temp_root=None,
-                    build_scenes=True, fast_asr=True, digest_audio=False, word_timestamps=False) -> dict:
+                    build_scenes=True, fast_asr=True, digest_audio=False, word_timestamps=False,
+                    analyze_voice=False) -> dict:
     """Stream PCM through bounded queue with restart at last committed checkpoint.
 
     Any incomplete chunk is discarded on retry. Checkpoint callback must commit
@@ -355,6 +356,7 @@ def scan_pcm_source(source: StreamSource, *, seconds_per_chunk: int=120,
                 max_buffer=max(max_buffer,len(raw)+len(pending)+q.qsize()*32768)
                 sample_count=len(raw)//2
                 seconds=sample_count/sample_rate
+                voice_seconds=0.
                 if speech:
                     samples=np.frombuffer(raw,dtype='<i2').astype(np.float32)/32768.
                     levels=pcm_levels(samples)
@@ -411,6 +413,18 @@ def scan_pcm_source(source: StreamSource, *, seconds_per_chunk: int=120,
                             if len(aligned)!=len(row['words']):
                                 segment['text']=' '.join(w['word'].strip() for w in aligned)
                         words.append(segment)
+                    if analyze_voice and not digest_audio and words:
+                        from .voice_activity import measure_voice
+                        if cancelled():raise InterruptedError('Анализ остановлен.')
+                        voice_start=time.monotonic()
+                        try:
+                            words=measure_voice(words,samples,sample_rate)
+                        except (ImportError,ArithmeticError,ValueError):
+                            # The optional measurements must not invalidate a
+                            # completed transcription or restart a VOD download.
+                            analyze_voice=False
+                            if on_status:on_status('Анализ голоса недоступен. Продолжаю по речи и громкости.')
+                        voice_seconds=time.monotonic()-voice_start
                 else:words=[]
                 scenes=create_candidates(seconds,levels,words,genre,min_seconds,max_seconds,20) if build_scenes else []
                 from .remote import absolute_rows
@@ -427,6 +441,7 @@ def scan_pcm_source(source: StreamSource, *, seconds_per_chunk: int=120,
                        'fetch_wait_seconds':round(decode_elapsed,2),
                        'prefetch_peak_bytes':prefetch_peak,
                        'asr_seconds':round(asr_elapsed,2),
+                       'voice_chunk_s':round(voice_seconds,5),
                        'speed_x':round((end_offset-start_seconds)/max(.01,time.monotonic()-began),2),
                        # One-second RMS bins are forwarded to the checkpoint owner;
                        # they are never retained by the streaming decoder itself.
