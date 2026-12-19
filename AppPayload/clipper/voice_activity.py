@@ -10,7 +10,8 @@ import re
 from collections import defaultdict
 from statistics import median
 
-_LAUGH=re.compile(r'(?:[ах]+ха[хах]+|(?:ха[ -]?){2,}|(?:he|ha){3,}|\[(?:смех|laughter)\])',re.I)
+# Repeated syllables only. Avoid treating fragments of ordinary words as laughter.
+_LAUGH=re.compile(r'(?:\b(?:а?ха(?:[ -]?ха)*х|а?ха(?:[ -]?ха)+|хе(?:[ -]?хе)+х?|хи(?:[ -]?хи)+х?|(?:he|ha){3,})\b|\[(?:смех|laughter)\])',re.I)
 _SENTENCES=re.compile(r'(?<=[.!?…])\s+(?=[А-ЯЁA-Z0-9])')
 
 

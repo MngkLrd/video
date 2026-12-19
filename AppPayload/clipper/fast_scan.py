@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import importlib
 import math
+import re
 import array
 import sys
 import queue
@@ -157,6 +158,49 @@ def transcribe_pcm(audio: np.ndarray, model_name: str, language: str, cancelled:
     return rows
 
 
+def _speech_in_gap(samples):
+    """Consult the bundled Whisper VAD only on a suspected decoder echo."""
+    from faster_whisper.vad import get_speech_timestamps
+    spans=get_speech_timestamps(samples,min_silence_duration_ms=300,speech_pad_ms=0)
+    return sum(s['end']-s['start'] for s in spans)>=len(samples)*.5
+
+
+def _repair_context_echo(rows,previous,samples,transcribe,cancelled,status=None):
+    """Repair one bounded prefix when prior speech is repeated after a long ASR hole.
+
+    All timings are relative to the current PCM chunk. Never append speculative
+    text to the original echo or shift the untouched remainder of the chunk.
+    """
+    if not previous or not rows or rows[0]['start']<7:return rows
+    gap,stop=rows[0]['start'],rows[0]['end']
+    if stop>26 or stop<=gap or (len(rows)>1 and rows[1]['start']<stop):return rows
+    def phrases(text):
+        tokens=re.findall(r'\w+',text.casefold())
+        return {tuple(tokens[i:i+4]) for i in range(len(tokens)-3)
+                if len(set(tokens[i:i+4]))>=3}
+    old=phrases(previous)
+    if not old.intersection(phrases(rows[0]['text'])):return rows
+    if cancelled():raise InterruptedError('Анализ остановлен.')
+    try:
+        if not _speech_in_gap(samples[:round(gap*SAMPLE_RATE)]):return rows
+        if status:status(f'Whisper · перепроверяю пропуск речи ({stop:.0f} сек)')
+        fresh=transcribe(samples[:round(stop*SAMPLE_RATE)])
+    except InterruptedError:raise
+    except (ImportError,RuntimeError,ValueError,OSError):
+        # This optional recovery must not discard an otherwise usable chunk.
+        return rows
+    if cancelled():raise InterruptedError('Анализ остановлен.')
+    if (len(fresh)<2 or fresh[0]['start']>2 or fresh[-1]['end']<gap or
+            any(not 0<=r['start']<r['end']<=stop for r in fresh) or
+            any(a['end']>b['start'] for a,b in zip(fresh,fresh[1:]))):return rows
+    covered=sum(max(0.,min(gap,r['end'])-r['start']) for r in fresh)
+    text=' '.join(r['text'] for r in fresh)
+    if covered<gap*.45 or len(phrases(text)-old)<5 or old.intersection(phrases(fresh[-1]['text'])):
+        return rows
+    if status:status('Whisper · восстановлена речь на границе блоков')
+    return fresh+rows[1:]
+
+
 class StreamReadFailure(RuntimeError):
     """Recoverable FFmpeg stream EOF, timeout or decode failure."""
 
@@ -296,6 +340,7 @@ def scan_pcm_source(source: StreamSource, *, seconds_per_chunk: int=120,
     decode_elapsed=0.;asr_elapsed=0.;prefetch_peak=0
     digest_totals={"asr_windows":0,"vad_speech_seconds":0.,"asr_skipped_seconds":0.,"unverified_vad_blocks":0,"batch_blocks":0}
     overlap=np.empty(0,dtype=np.float32) if speech else None
+    previous_text=''
     while offset < source.duration-.25:
         if cancelled():raise InterruptedError('Анализ отменён пользователем.')
         flags=subprocess.CREATE_NO_WINDOW if os.name=='nt' else 0
@@ -413,6 +458,10 @@ def scan_pcm_source(source: StreamSource, *, seconds_per_chunk: int=120,
                             if len(aligned)!=len(row['words']):
                                 segment['text']=' '.join(w['word'].strip() for w in aligned)
                         words.append(segment)
+                    if context_len and not digest_audio and fast_asr and model_name=='tiny' and word_timestamps:
+                        repair_start=time.monotonic()
+                        words=_repair_context_echo(words,previous_text,samples,speech_pass,cancelled,on_status)
+                        asr_elapsed+=time.monotonic()-repair_start
                     if analyze_voice and not digest_audio and words:
                         from .voice_activity import measure_voice
                         if cancelled():raise InterruptedError('Анализ остановлен.')
@@ -453,6 +502,8 @@ def scan_pcm_source(source: StreamSource, *, seconds_per_chunk: int=120,
                 offset=end_offset
                 length=int(context_seconds*SAMPLE_RATE)
                 if speech:overlap=samples[-length:].copy() if length else np.empty(0,dtype=np.float32)
+                if speech and length and model_name=='tiny' and word_timestamps:
+                    previous_text=' '.join(r['text'] for r in words if r['end']>seconds-context_seconds)
             # FFmpeg is stopped in finally; avoid waiting for it to drain oversized tail.
         except StreamReadFailure as exc:
             diagnostic=_ffmpeg_diagnostic(errfile)

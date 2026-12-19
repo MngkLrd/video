@@ -6,6 +6,8 @@ from collections import Counter
 from functools import lru_cache
 
 from .story_quality import story_profile,meaningful_tokens,same_story
+from .voice_activity import _LAUGH
+from .profanity import is_profanity
 
 _PROMISE=re.compile(
     r'\b(?:смотри(?:те)?|спорим|держи(?:те)? пари|вот сейчас|проверим|попробую|'
@@ -88,6 +90,76 @@ def action_answer(left,right):
     setup=bool(_PROMISE.search(left))
     _,result,reaction=cues(right)
     return setup and (result or reaction)
+
+
+_FAILED=re.compile(r'\b(?:промазал[аи]?|не вышло|проиграл[аи]?|не попал[аи]?|упал[аи]?|умер(?:ла)?|missed|i died|we lost)\b',re.I)
+_SURPRISE=re.compile(r'\b(?:да ладно|не может быть|обалдеть|не ожидал[аи]?|вот это да|офигеть|no way|oh my god)\b',re.I)
+
+
+def has_content(text):
+    """A laugh, filler or expletive cannot be the line that earns a reaction."""
+    clean=_SURPRISE.sub(' ',_LAUGH.sub(' ',text))
+    return any(len(t)>=3 and t not in {'вот','так','это','как','что','ага','ну','блин','типа','жесть'}
+               and not is_profanity(t) for t in re.findall(r'[^\W\d_]+',clean.casefold()))
+
+
+def micro_moments(rows):
+    """Short exchanges inside continuous speech. Require a line AND a response."""
+    def adjacent(i):
+        if i<=0 or i>=len(rows):return False
+        left,right=rows[i-1:i+1]
+        return (left['region']==right['region'] and -.08<=right['start']-left['end']<=1.35 and
+                not _CHANGE.match(right['text']) and not different_subjects(left['text'],right['text']))
+
+    def beginning(i):
+        # A decoder window may end in the middle of a sentence. Only walk
+        # back through contiguous, unfinished turns, never across a reset.
+        for _ in range(3):
+            if not adjacent(i):break
+            left,right=rows[i-1:i+1]
+            if (left['text'].endswith(('.','!','?','…')) or right['start']-left['end']>.32
+                    or cues(right['text'])[0]):break
+            i-=1
+        return i
+
+    for i,r in enumerate(rows):
+        text=r['text']
+        laugh=_LAUGH.search(text)
+        surprise=_SURPRISE.search(text)
+        failure=_FAILED.search(text)
+        if not (laugh or surprise or failure or r.get('voice_burst')):continue
+        if r['end']-r['start']>5.5 or len(text)>200:continue
+        if laugh:
+            # Repeated transcript markers and adjacent laughter loops.
+            if len(_LAUGH.findall(text))>2 or len(laugh[0])>18:continue
+            if any(adjacent(j) and _LAUGH.search(rows[k]['text'])
+                   for j,k in ((i,i-1),(i+1,i+1))):continue
+        first=i
+        if failure and (_PROMISE.search(text[:failure.start()]) or adjacent(i)):
+            first=i if _PROMISE.search(text[:failure.start()]) else beginning(i-1)
+            promise=' '.join(s['text'] for s in rows[first:i])+' '+text[:failure.start()]
+            if not _PROMISE.search(promise):continue
+            reason='обещание и неожиданный исход'
+        elif laugh or surprise or r.get('voice_burst'):
+            reason='реплика и смех' if laugh else 'реплика и резкая реакция'
+            # Include the line before a standalone reaction, and its question
+            # if present. A reaction at the start of a turn needs context.
+            opening=laugh or surprise
+            if not has_content(text) or (opening and opening.start()<3):
+                if not adjacent(i) or not has_content(rows[i-1]['text']):continue
+                first=beginning(i-1)
+            elif not laugh and not adjacent(i):continue
+            elif laugh:first=beginning(i)
+            if adjacent(first) and cues(rows[first-1]['text'])[0]:
+                first=beginning(first-1)
+            if first==i and not laugh:continue
+            if first==i and len(text[:laugh.start()].split())<2:continue
+            if rows[first]['text'].endswith('?') and i==first+1 and not has_content(text):continue
+        else:continue
+        if r['end']-rows[first]['start']>11:continue
+        excerpt=' '.join(s['text'] for s in rows[first:i+1])
+        if _FILLER.match(excerpt) or story_profile(excerpt)['repetitive_hint']:continue
+        yield first,i,reason
 
 
 def move_points(sig,delta):

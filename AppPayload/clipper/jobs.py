@@ -1657,7 +1657,7 @@ class JobManager:
         """
         source=self.repo.get('sources',job['source_id'])
         opts=json.loads(job['options'])
-        episode_mode=opts.get('episode_revision') in (2, 3, 5, 6, 7, 8, EPISODE_REVISION)
+        episode_mode=opts.get('episode_revision') in (2, 3, 5, 6, 7, 8, 9, EPISODE_REVISION)
         digest_mode=opts.get('long_mode')=='digest'
         scan_genre=opts.get('genre',source['genre'])
         if scan_genre not in GENRES:raise ValueError('Недопустимый профиль контента.')
@@ -3437,7 +3437,7 @@ class JobManager:
         vision_limit=opts.get('vision_limit',10)
         if type(vision_limit) is not int or not 1<=vision_limit<=30:
             raise ValueError('ИИ-проверок должно быть 1–30.')
-        episode_mode=opts.get('episode_revision') in (2, 3, 5, 6, 7, 8, EPISODE_REVISION)
+        episode_mode=opts.get('episode_revision') in (2, 3, 5, 6, 7, 8, 9, EPISODE_REVISION)
         if sparse and opts.get('requested_analysis')=='auto' and not digest_mode and length<=180:
             # A long GOP can hide every short visual event. Bound full decoding
             # to short inputs and keep the inexpensive scan on long streams.
@@ -3709,7 +3709,7 @@ class JobManager:
         interval=scan_option_range(opts,source['duration']) if opts.get('production') else None
         clips=self.repo.curated_highlights(source['id'],only_approved=bool(opts.get('approved_only',False)),interval=interval)
         if not clips:raise ValueError('Нет найденных моментов в заданном диапазоне. Сначала запустите анализ.')
-        planner=build_episode_plan if opts.get('episode_revision') in (2, 5, 6, 7, 8, EPISODE_REVISION) else (build_factory_plan if opts.get('factory_mode')=='reverse' else build_plan)
+        planner=build_episode_plan if opts.get('episode_revision') in (2, 5, 6, 7, 8, 9, EPISODE_REVISION) else (build_factory_plan if opts.get('factory_mode')=='reverse' else build_plan)
         a,b=interval or (0.,source['duration'])
         plan=ranged_plan(planner,clips,self.repo.transcripts(source['id']),a,b,
                          target_seconds=float(opts.get('target_minutes',30))*60,
@@ -3902,12 +3902,12 @@ class JobManager:
             a,b=scan_option_range(opts,source['duration']) if is_production else (0,source['duration'])
             pool=self.repo.curated_highlights(source['id'],only_approved=bool(opts.get('approved_only',False)),interval=(a,b) if is_production else None)
             speech=(analysis.get('alignment') or self.repo.transcripts(source['id'])) if is_production else []
-            if opts.get('episode_revision') in (2, 5, 6, 7, 8, EPISODE_REVISION) and is_production:
+            if opts.get('episode_revision') in (2, 5, 6, 7, 8, 9, EPISODE_REVISION) and is_production:
                 scene_choices,short_metrics=self._select_production_shorts(pool,speech,a,b,count,min_s,max_s,threshold,opts,event)
                 if short_metrics:plan['metrics']['short_selection']=short_metrics
             else:
                 short_metrics={}
-                scene_choices=ranged_shorts(pool,count,min_s,max_s,threshold,a,b,self.repo.transcripts(source['id']),combine=bool(opts.get('combine_shorts',False))) if opts.get('episode_revision') in (2, 5, 6, 7, 8, EPISODE_REVISION) else short_candidates(pool,count,min_s,max_s,threshold)
+                scene_choices=ranged_shorts(pool,count,min_s,max_s,threshold,a,b,self.repo.transcripts(source['id']),combine=bool(opts.get('combine_shorts',False))) if opts.get('episode_revision') in (2, 5, 6, 7, 8, 9, EPISODE_REVISION) else short_candidates(pool,count,min_s,max_s,threshold)
             if is_production:self._production_selection(job,source,plan,scene_choices,len(pool))
             if is_production and scene_choices:
                 path=Path(source['local_path'])

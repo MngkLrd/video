@@ -14,13 +14,13 @@ from .analysis import _audio_events, _visual_events, _interesting_text, seconds_
 
 from .story_quality import story_profile, same_story, meaningful_tokens, model_topic, approved_story
 
-from .editorial_signals import attach, ranked, score_for, related_speech, evidence as editorial_evidence
+from .editorial_signals import _LINK, attach, ranked, score_for, related_speech, evidence as editorial_evidence
 from .conversation_semantics import classify_heuristic, LABELS as CONVERSATION_LABELS
 from .voice_activity import reaction_points
 from .short_review import (Neighbourhood,action_answer,cues,different_subjects,
-                           diverse,move_points,subject_change)
+                           diverse,has_content,micro_moments,move_points,subject_change)
 
-REVISION = 9
+REVISION = 10
 MAX_SHORTS = 200
 
 
@@ -214,7 +214,9 @@ def episode_candidates(duration, levels, words, genre="mixed", minimum=3, maximu
     def voice_between(a,b):
         return reactions[bisect_left(voice_times,a):bisect_left(voice_times,b)]
     for r in speech:
-        r['reaction']=max((p[1] for p in voice_between(r['start'],r['end'])),default=0.)
+        points=voice_between(r['start'],r['end'])
+        r['reaction']=max((p[1] for p in points),default=0.)
+        r['voice_burst']=any(s>=.55 and 'pitch' in tags and 'pulses' in tags for _,s,tags in points)
     starts=[r["start"] for r in speech]
     max_utterance=max((r["end"]-r["start"] for r in speech),default=0.)
     visual=sorted(visual_samples or [],key=lambda r:r["time"])
@@ -235,9 +237,15 @@ def episode_candidates(duration, levels, words, genre="mixed", minimum=3, maximu
     def nearby_speech(a,b):
         return [r for r in speech[bisect_left(starts,a-max_utterance):bisect_left(starts,b)] if r["end"]>a]
     proposed=[]
-    def add(a,b,anchor,event_a,event_b,kind):
+    def add(a,b,anchor,event_a,event_b,kind,micro=None):
         lo,hi=region(anchor)
         if lo in blocked:return
+        if micro:
+            left,right,reason=micro
+            lo,hi=max(lo,left),min(hi,right)
+            if hi-lo<minimum or event_b-event_a>maximum or lo>event_a or hi<event_b:return
+            a=max(lo,event_b-maximum,min(a,hi-minimum))
+            b=min(hi,max(b,a+minimum),a+maximum)
         a=max(lo,a);b=min(hi,b)
         if b-a<minimum:
             extra=minimum-(b-a)
@@ -252,7 +260,7 @@ def episode_candidates(duration, levels, words, genre="mixed", minimum=3, maximu
             start=min(a,included[0]["start"]) if a-included[0]["start"]<=5 else a
             end=max(b,included[-1]["end"]) if included[-1]["end"]-b<=5 else b
             if end-start<=maximum:a,b=max(lo,start),min(hi,end)
-            if 0<hi-b<=2 and hi-a<=maximum:b=hi
+            if not micro and 0<hi-b<=2 and hi-a<=maximum:b=hi
         included=nearby_speech(a,b)
         text=" ".join(r["text"] for r in included)[:3600]
         # Transcript-only classification is cheap and never claims speaker identity.
@@ -301,6 +309,10 @@ def episode_candidates(duration, levels, words, genre="mixed", minimum=3, maximu
         # Pure repeated/continuous loud music or motion is not an event:
         # baseline filtering creates no proposals for a uniform signal.
         evidence=[]
+        if micro:
+            if profile['ad_hint'] or profile['technical_hint'] or profile['repetitive_hint']:return
+            evidence.append(reason)
+            score=min(1.,max(.47,score+.10)+.06*voice)
         if kind=='arc' and not (profile['ad_hint'] or profile['technical_hint'] or profile['repetitive_hint']):
             score=min(1.,score+.055)
             evidence.append('завязка и реакция в одном отрезке')
@@ -336,6 +348,9 @@ def episode_candidates(duration, levels, words, genre="mixed", minimum=3, maximu
             if (abs(stop-b)<.001 and 0<stop<=len(levels)-2 and
                     levels[stop-1]>-45 and max(levels[stop:stop+2])<=-50):
                 signals['audio_before_pause']=True
+        if micro:
+            signals['micro_moment']=reason
+            title='Короткая реакция'
         candidate=attach({"start":round(a,3),"end":round(b,3),"score":round(100*min(1,score),1),
                         "title":title+" · "+seconds_label(anchor),
                         "reason":", ".join(evidence) or "изменение активности",
@@ -364,6 +379,7 @@ def episode_candidates(duration, levels, words, genre="mixed", minimum=3, maximu
         density=min(1.,sum(x["end"]-x["start"] for x in group)/max(1.,b-a))
         hints=editorial_evidence(txt,b-a,density,0,0)
         emotional=max(hints["rage"],hints["conflict"],hints["expression"],max(x['reaction'] for x in group))>=.47
+        if emotional and not has_content(txt) and not any(x['voice_burst'] for x in group):return
         if (b-a<max(6.,minimum*.65) or len(txt.split())<7) and not emotional:return
         def emphasis(r):
             h=editorial_evidence(r["text"],r["end"]-r["start"],1,0,0)
@@ -387,6 +403,14 @@ def episode_candidates(duration, levels, words, genre="mixed", minimum=3, maximu
                 flush_speech();group=[]
         group.append(r)
     flush_speech()
+    # Limit padding to existing room, even if the next speaker starts at once.
+    for first,last,reason in micro_moments(speech):
+        if _TOPIC_CHANGE.search(speech[first]['text']):continue
+        a,b=speech[first]['start'],speech[last]['end']
+        left=max(a-1.25,speech[first-1]['end'] if first else 0.)
+        right=min(b+1.75,speech[last+1]['start'] if last+1<len(speech) else duration)
+        focus=(speech[last]['start']+b)/2
+        add(a-.2,b+.45,focus,a,b,'micro',(left,right,reason))
     # A quiet setup can be more than the fixed action lead-in away from
     # the climax. Offer one complete arc before overlapping candidates compete.
     setup=None
@@ -417,6 +441,9 @@ def episode_candidates(duration, levels, words, genre="mixed", minimum=3, maximu
         # Preserve a short peak nested in a substantially longer useful speech block.
         for p in picked:
             if not _duplicates(c,p):continue
+            # Keep the full-length story available for long exports and for
+            # users whose minimum exceeds the duration of the micro moment.
+            if bool(c['signals'].get('micro_moment'))!=bool(p['signals'].get('micro_moment')):continue
             ratio=min(c["end"]-c["start"],p["end"]-p["start"])/max(.01,max(c["end"]-c["start"],p["end"]-p["start"]))
             if ratio>=.65 or (score_for(c,"short")<=score_for(p,"short") and score_for(c,"long")<=score_for(p,"long")):return False
         picked.append(c);return True
@@ -530,6 +557,15 @@ def fit_episode(c, duration, minimum, maximum, transcripts=(), *, allow_expand=T
     anchor=_anchor(c)
     transcript=_index(transcripts)
     lo,hi=_story_bounds(c,duration)
+    source=c.get('signals') or {}
+    if source.get('micro_moment'):
+        # A re-cut may adjust handles, never delete either side of the exchange.
+        micro_start=bounds[0]+source['event_in']
+        micro_end=bounds[0]+source['event_out']
+        if micro_end-micro_start>maximum+.001:return None
+        if b-a>maximum:
+            a=max(micro_end-maximum,min(a,micro_start))
+            b=a+maximum
     if b-a<minimum and transcript:
         # Saved candidates from older versions have no region metadata.
         # Also protect a short reaction next to unconnected speech in music.
@@ -560,6 +596,7 @@ def fit_episode(c, duration, minimum, maximum, transcripts=(), *, allow_expand=T
         if cuts is None:return None
         a,b=cuts
     if not (lo-.001<=a<b<=hi+.001 and minimum-.001<=b-a<=maximum+.001 and a<=anchor<=b):return None
+    if source.get('micro_moment') and (a>micro_start+.001 or b<micro_end-.001):return None
     result={**c,"start":round(a,3),"end":round(b,3),"seconds":round(b-a,3)}
     sig=dict(c.get('signals') or {})
     move_points(sig,bounds[0]-a)
@@ -654,6 +691,47 @@ def _review_cut(c,base,transcripts,duration,min_s,max_s,metrics):
     return best
 
 
+def _prefer_complete_reactions(fitted,transcripts):
+    """Compare only legal Auto Shorts sharing a reaction, after re-cutting.
+
+    A longer speech block can win on density despite clipping a reply or
+    appending a different conversation. Keep extensions with shared context.
+    """
+    def local(c):
+        return c.get('mode')=='episode_signals' and not (c.get('signals') or {}).get('editorial')
+    cores=[]
+    for c in fitted:
+        sig=c.get('signals') or {}
+        if local(c) and sig.get('micro_moment'):
+            cores.append((c['start']+sig['event_in'],c['start']+sig['event_out'],c['transcript']))
+    if not cores or not transcripts:return fitted
+    cores.sort()
+    starts=[a for a,_,_ in cores]
+    span=max(b-a for a,b,_ in cores)
+    def mixed(c):
+        if not local(c) or (c.get('signals') or {}).get('micro_moment'):return False
+        x,y=c['start'],c['end']
+        for a,b,text in cores[bisect_left(starts,x-span):bisect_left(starts,y)]:
+            if min(y,b)-max(x,a)<min(.65,(b-a)*.35):continue
+            if x>a+.15 or y<b-.15:return True
+            for left,right,before in ((x,a,True),(b,y,False)):
+                if right-left<1.:continue
+                rows=[r for r in transcripts.within(left,right)
+                      if min(r['end'],right)-max(r['start'],left)>.15]
+                if not rows:continue
+                extra=' '.join(r['text'] for r in rows)
+                l,r=(extra,text) if before else (text,extra)
+                if _TOPIC_CHANGE.search(r) or different_subjects(l,r):return True
+                gap=right-rows[-1]['end'] if before else rows[0]['start']-left
+                # Only a leading connective can link two otherwise unrelated
+                # topics. A new question can contain its own "because" clause.
+                if (gap>=.45 and len(_topic_terms(extra))>=2 and not l.endswith('?')
+                        and _topic_terms(extra).isdisjoint(_topic_terms(text))
+                        and not _LINK.match(r.lstrip(' \t–—-«"'))):return True
+        return False
+    return [c for c in fitted if not mixed(c)]
+
+
 def select_shorts(candidates,count,min_s,max_s,min_score,duration,transcripts=(),*,
                   review=True,budget=None,metrics=None,cancelled=None):
     if not 0<=count<=MAX_SHORTS:return []
@@ -673,7 +751,8 @@ def select_shorts(candidates,count,min_s,max_s,min_score,duration,transcripts=()
             item=_review_cut(c,item,transcripts,duration,min_s,max_s,metrics)
         if item and item['score']>=min_score:fitted.append(item)
     fitted.sort(key=lambda x:(-float(x['score']),float(x['start'])))
-    if review:return diverse(fitted,count,cancelled=cancelled)
+    if review:
+        return diverse(_prefer_complete_reactions(fitted,transcripts),count,cancelled=cancelled)
     result=[]
     for item in fitted:
         if any(_overlap(item,r)>.05 or same_story(item,r) for r in result):continue
@@ -693,6 +772,7 @@ def build_episode_plan(candidates,transcripts,duration,target_seconds=1200,min_s
     target=float(target_seconds)
     valid=[]
     for raw in candidates:
+        if (raw.get('signals') or {}).get('micro_moment'):continue
         c=ranked(raw,"long")
         if float(c.get("score",0))>=min_score and approved_story(c):
             row=fit_episode(c,duration,3,min(120.,target),transcripts,allow_expand=False)
@@ -756,6 +836,7 @@ def group_story_shorts(candidates, count, min_s, max_s, min_score, duration, tra
     for c in pool:
         if cancelled and cancelled():raise InterruptedError('Отбор остановлен.')
         a,b=float(c['start']),float(c['end']);signals=c.get('signals') or {}
+        if signals.get('micro_moment'):continue
         # Evidence span plus a short reaction/lead-in; never blindly chop all scenes.
         if (signals.get('selection') or {}).get('flags',{}).get('monologue',0)>=.55:
             continue
